@@ -49,6 +49,8 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (eval-and-compile
+  (require 'cl-lib)
+  (require 'lisp-mode)
   (require 'easymenu)
   (require 'align)
   (require 'compile)
@@ -157,7 +159,8 @@ https://www.gams.com/latest/docs/UG_GamsCall.html#UG_GamsCall_ListOfCommandLineP
 (defcustom gams-statement-file (concat user-emacs-directory "gams-statement.txt")
   "The name of the file in which user specific statements are stored.
 If you register new statements and dollar control options, they are saved
-in the file specified by this variable."
+in this file as versioned Lisp data.  Legacy generated settings are
+read on startup and converted the next time settings are saved."
   :type 'file
   :group 'gams)
 
@@ -795,11 +798,128 @@ Taken from `org-level-color-stars-only'."
   "The list of combinations of items defined by users.")
 (defvar gams-user-identifier-item-alist-initial nil)
 
+(defconst gams--statement-variables
+  '((:commands . gams-user-command-alist)
+    (:options . gams-user-option-alist)
+    (:statements . gams-user-statement-list)
+    (:dollar-controls . gams-user-dollar-control-list)
+    (:outline-items . gams-user-outline-item-alist)
+    (:identifier-items . gams-user-identifier-item-alist))
+  "Settings stored in version 1 of the statement file.")
+
+(defun gams--check-statement-value (key value)
+  "Signal an error if VALUE does not have the expected shape for KEY."
+  (unless (and
+           (listp value) (cl-list-length value)
+           (cl-every
+            (lambda (entry)
+              (pcase key
+                ((or :statements :dollar-controls) (stringp entry))
+                ((or :commands :options)
+                 (and (consp entry) (stringp (car entry)) (stringp (cdr entry))))
+                ((or :outline-items :identifier-items)
+                 (and (consp entry) (stringp (car entry))
+                      (consp (cdr entry)) (null (cddr entry))
+                      (listp (cadr entry)) (cl-list-length (cadr entry))
+                      (cl-every (lambda (flag) (memq flag '(0 1)))
+                                (cadr entry))))))
+            value))
+    (error "Invalid GAMS setting for %S" key)))
+
+(defun gams--read-statement-data ()
+  "Read and validate the current buffer as versioned or legacy GAMS settings."
+  (goto-char (point-min))
+  (let (forms settings)
+    (while (progn
+             (forward-comment (point-max))
+             (not (eobp)))
+      (push (let ((read-circle nil)) (read (current-buffer))) forms))
+    (setq forms (nreverse forms))
+    (if (keywordp (car-safe (car forms)))
+        (let ((fields (car forms)))
+          (unless (null (cdr forms))
+            (error "Expected a single GAMS settings list"))
+          (while fields
+            (let ((key (pop fields)))
+              (unless (and (or (eq key :version)
+                               (assq key gams--statement-variables))
+                           (consp fields) (not (plist-member settings key)))
+                (error "Unknown, incomplete or duplicate GAMS setting %S" key))
+              (setq settings (plist-put settings key (pop fields)))))
+          (unless (eql (plist-get settings :version) 1)
+            (error "Unsupported GAMS settings version %S" (plist-get settings :version)))
+          (cl-remf settings :version))
+      (dolist (form forms)
+        (pcase form
+          (`(setq ,variable (quote ,value))
+           (let ((field (rassq variable gams--statement-variables)))
+             (unless field (error "Unknown legacy GAMS variable %S" variable))
+             (setq settings (plist-put settings (car field) value))))
+          (_ (error "Unsupported expression in legacy GAMS settings")))))
+    (dolist (field gams--statement-variables)
+      (gams--check-statement-value (car field) (plist-get settings (car field))))
+    settings))
+
+(defun gams--read-statement-file (file)
+  "Return validated settings from FILE, or nil if it does not exist."
+  (when (file-exists-p file)
+    (with-temp-buffer
+      (insert-file-contents file)
+      (with-syntax-table emacs-lisp-mode-syntax-table
+        (gams--read-statement-data)))))
+
+(defun gams--save-statement-setting (key value previous)
+  "Save VALUE for KEY, checking PREVIOUS against the latest settings in the file."
+  (gams--check-statement-value key value)
+  (let* ((file (file-truename gams-statement-file))
+         (visiting (find-buffer-visiting file))
+         (print-length nil)
+         (print-level nil)
+         (print-escape-newlines t)
+         temporary)
+    (when (and visiting (buffer-modified-p visiting))
+      (user-error "Save pending edits to %s first" file))
+    (unless (file-writable-p file) (user-error "Cannot write %s" file))
+    (with-temp-buffer
+      (let ((buffer-file-name file))
+        (set-buffer-modified-p t)
+        (lock-buffer)
+        (unwind-protect
+            (let ((data (gams--read-statement-file file)))
+              (when (and (plist-member data key)
+                         (not (equal (plist-get data key) previous))
+                         (not (equal (plist-get data key) value)))
+                (user-error "GAMS setting %S in %s changed on disk" key file))
+              (setq data (plist-put data key value))
+              (insert "(:version 1")
+              (while data
+                (insert "\n " (symbol-name (pop data)) " ")
+                (let ((entries (pop data)))
+                  (insert "(")
+                  (while entries
+                    (prin1 (pop entries) (current-buffer))
+                    (when entries (insert "\n  ")))
+                  (insert ")")))
+              (insert ")\n")
+              (setq temporary (make-temp-file
+                               (expand-file-name ".gams-" (file-name-directory file))))
+              (let ((coding-system-for-write 'utf-8-unix))
+                (write-region (point-min) (point-max) temporary nil 'silent))
+              (when (file-exists-p file)
+                (set-file-modes temporary (file-modes file)))
+              (rename-file temporary file t)
+              (setq temporary nil))
+          (unlock-buffer)
+          (when temporary (delete-file temporary)))))))
+
 (if (and (not gams-statement-file-already-read)
          (file-exists-p gams-statement-file))
     (condition-case err
         (progn
-          (load-file gams-statement-file)
+          (let ((data (gams--read-statement-file gams-statement-file)))
+            (dolist (field gams--statement-variables)
+              (when (plist-member data (car field))
+                (set-default (cdr field) (plist-get data (car field))))))
           (setq gams-statement-file-already-read t))
       (error
        (message "Error(s) in %s!  Need to check; %s"
@@ -807,7 +927,7 @@ Taken from `org-level-color-stars-only'."
        (sleep-for 1))))
 
 (setq gams-user-identifier-item-alist-initial
-      gams-user-identifier-item-alist)
+      (copy-tree gams-user-identifier-item-alist))
 
 ;; Variables for Emacs version.
 (defvar gams-win32 (memq system-type '(ms-dos windows-nt cygwin)))
@@ -2682,7 +2802,7 @@ menu (`C-cC-to'), they are store in this variable and saved into the file
 defined by `gams-statement-file'.")
 
 (defvar gams-user-command-alist-initial nil)
-(setq gams-user-command-alist-initial gams-user-command-alist)
+(setq gams-user-command-alist-initial (copy-tree gams-user-command-alist))
 
 (defvar gams-command-alist nil
   "The list of combinations of options.
@@ -2702,7 +2822,7 @@ menu (`C-cC-to'), they are store in this variable and saved into the file
 defined by `gams-statement-file'.")
 
 (defvar gams-user-option-alist-initial nil)
-(setq gams-user-option-alist-initial gams-user-option-alist)
+(setq gams-user-option-alist-initial (copy-tree gams-user-option-alist))
 
 (defvar gams-option-alist nil
   "The list of combinations of options.
@@ -3194,60 +3314,13 @@ PROMPT is the message for prompt."
 NAME is the name of a new statement or dollar-control registered.  If FLAG is
 non-nil, it is a dollar-control."
   (interactive)
-  (let* ((curr-buff (current-buffer))
-         (temp-buff " *gams-register*")
-         (temp-file gams-statement-file)
-         (temp-list (if flag
-                        gams-user-dollar-control-list
-                      gams-user-statement-list))
-         (list-name
-          (if flag
-              "gams-user-dollar-control-list"
-            "gams-user-statement-list"))
-         temp-cont  new-list)
-    (save-excursion
-      ;; Make a new list.
-      (setq new-list (append (list name) temp-list))
-      ;; Switch to the temporary buffer.
-      (get-buffer-create temp-buff)
-      (set-buffer temp-buff)
-      (erase-buffer)
-      ;; Write the content of the list.
-      (gams-stat-write-list new-list flag)
-      ;; Check whether the variable is defined correctly.
-      (eval-buffer)
-      ;; Store the content of buffer
-      (setq temp-cont (gams-buffer-substring (point-min) (point-max)))
-      ;; Delete the list-name part.
-      (set-buffer (find-file-noselect temp-file))
-      (goto-char (point-min))
-      ;; Check whether the list-name part exists or not.
-      (if (not (re-search-forward
-                 (concat
-                  "\\(setq\\) " list-name)
-                 nil t))
-          ;; If it doesn't exists, do nothing.
-          nil
-        ;; If it exists, delete it.
-        (let (point-beg point-en)
-          (goto-char (match-beginning 1))
-          (beginning-of-line)
-          (setq point-beg (point))
-          (forward-sexp 1)
-          (forward-line 1)
-          (setq point-en (point))
-          (delete-region point-beg point-en)))
-      ;; Insert the content.
-      (goto-char (point-min))
-      (insert temp-cont)
-      (eval-buffer)
-      ;; Save buffer of gams-statement-file.
-      (save-buffer (find-buffer-visiting temp-file))
-      (kill-buffer (find-buffer-visiting temp-file))
-      ;; kill the temporary buffer.
-      (kill-buffer temp-buff)
-      (gams-statement-update)
-      (set-buffer curr-buff))))
+  (let* ((key (if flag :dollar-controls :statements))
+         (variable (cdr (assq key gams--statement-variables)))
+         (previous (symbol-value variable))
+         (value (cons name previous)))
+    (gams--save-statement-setting key value previous)
+    (set variable value)
+    (gams-statement-update)))
 
 (defun gams-stat-write-list (list &optional flag)
   "Write the content of LIST in a buffer.
@@ -4955,69 +5028,21 @@ Save to the file `gams-statement-file'."
   "Update option.
 If COM is non-nil, update command."
   (if com
-      (and gams-user-command-alist
-           (not (equal gams-user-command-alist gams-user-command-alist-initial)))
-    (and gams-user-option-alist
-         (not (equal gams-user-option-alist gams-user-option-alist-initial)))))
+      (not (equal gams-user-command-alist gams-user-command-alist-initial))
+    (not (equal gams-user-option-alist gams-user-option-alist-initial))))
 
 (defun gams-register-option-command (&optional com)
-  "Save the content of `gams-user-option-alist'.
-Save to the file `gams-statement-file'.
-Non-nil of COM -> command."
+  "Save the current options, or commands if COM is non-nil."
   (interactive)
-  (if (gams-option-updated com)
-      (progn
-        (let* ((temp-buff " *gams-option*")
-               (temp-file gams-statement-file)
-               (temp-alist (if com gams-user-command-alist gams-user-option-alist))
-               (alist-name (if com "gams-user-command-alist" "gams-user-option-alist"))
-               temp-cont)
-          (save-excursion
-            ;; Switch to the temporary buffer.
-            (get-buffer-create temp-buff)
-            (switch-to-buffer temp-buff)
-            ;;      (set-buffer temp-buff)
-            (erase-buffer)
-            ;; Write the content of the alist.
-            (insert (concat "(setq " alist-name " '(\n"))
-            (goto-char (point-max))
-            (mapc #'(lambda (x)
-                       (insert
-                        (concat "(\"" (car x) "\" . \"" (cdr x) "\")\n"))
-                       (goto-char (point-max))) temp-alist)
-            (insert "))\n")
-            ;; Check whether the variable is defined correctly.
-            (eval-buffer)
-            ;; Store the content of buffer
-            (setq temp-cont (gams-buffer-substring (point-min) (point-max)))
-            ;; Delete the list-name part.
-            (switch-to-buffer (find-file-noselect temp-file))
-            ;;      (set-buffer (find-file-noselect temp-file))
-            (goto-char (point-min))
-            ;; Check whether the list-name part exists or not.
-            (if (not (re-search-forward
-                       (concat
-                        "\\(setq\\) " alist-name)
-                       nil t))
-                ;; If it doesn't exists, do nothing.
-                nil
-              ;; If it exists, delete it.
-              (let (point-beg point-en)
-                (goto-char (match-beginning 1))
-                (beginning-of-line)
-                (setq point-beg (point))
-                (forward-sexp 1)
-                (forward-line 1)
-                (setq point-en (point))
-                (delete-region point-beg point-en)))
-            ;; Insert the content.
-            (goto-char (point-min))
-            (insert temp-cont)
-            ;; Save buffer of gams-statement-file.
-            (save-buffer (find-buffer-visiting temp-file))
-            (kill-buffer (find-buffer-visiting temp-file))
-            ;; kill the temporary buffer.
-            (kill-buffer temp-buff))))))
+  (when (gams-option-updated com)
+    (if com
+        (progn
+          (gams--save-statement-setting :commands gams-user-command-alist
+                                        gams-user-command-alist-initial)
+          (setq gams-user-command-alist-initial (copy-tree gams-user-command-alist)))
+      (gams--save-statement-setting :options gams-user-option-alist
+                                    gams-user-option-alist-initial)
+      (setq gams-user-option-alist-initial (copy-tree gams-user-option-alist)))))
 
 (defun gams-opt-edit (&optional com)
   "Edit the option combination on the current line.
@@ -10414,65 +10439,12 @@ To register the viewable item combinations, use `gams-sil-select-item'."
     new-list))
 
 (defun gams-register-sil-item ()
-  "Persist `gams-user-identifier-item-alist' into `gams-statement-file'."
+  "Save the user's identifier display settings."
   (interactive)
-  (if (and gams-user-identifier-item-alist
-           (not (equal gams-user-identifier-item-alist gams-user-identifier-item-alist-initial)))
-      (progn
-        (let* ((temp-buff " *gams-item*")
-               (temp-file gams-statement-file)
-               (temp-alist gams-user-identifier-item-alist)
-               (alist-name "gams-user-identifier-item-alist")
-               temp-cont)
-          (save-excursion
-            ;; Switch to the temporary buffer.
-            (get-buffer-create temp-buff)
-            (switch-to-buffer temp-buff)
-            ;;      (set-buffer temp-buff)
-            (erase-buffer)
-            ;; Write the content of the alist.
-            (insert (concat "(setq " alist-name " '(\n"))
-            (goto-char (point-max))
-            (while temp-alist
-              (insert
-               (concat
-                "(\"" (car (car temp-alist)) "\" ("
-                (gams-sil-item-make-number-list (car (cdr (car temp-alist))))
-                "))\n"))
-              (goto-char (point-max))
-              (setq temp-alist (cdr temp-alist)))
-            (insert "))\n")
-            ;; Check whether the variable is defined correctly.
-            (eval-buffer)
-            ;; Store the content of buffer
-            (setq temp-cont (gams-buffer-substring (point-min) (point-max)))
-            ;; Delete the list-name part.
-            (switch-to-buffer (find-file-noselect temp-file))
-            (goto-char (point-min))
-            ;; Check whether the list-name part exists or not.
-            (if (not (re-search-forward
-                      (concat
-                       "\\(setq\\) " alist-name)
-                      nil t))
-                ;; If it doesn't exists, do nothing.
-                nil
-              ;; If it exists, delete it.
-              (let (point-beg point-en)
-                (goto-char (match-beginning 1))
-                (beginning-of-line)
-                (setq point-beg (point))
-                (forward-sexp 1)
-                (forward-line 1)
-                (setq point-en (point))
-                (delete-region point-beg point-en)))
-            ;; Insert the content.
-            (goto-char (point-min))
-            (insert temp-cont)
-            ;; Save buffer of gams-statement-file.
-            (save-buffer (find-buffer-visiting temp-file))
-            (kill-buffer (find-buffer-visiting temp-file))
-            ;; kill the temporary buffer.
-            (kill-buffer temp-buff))))))
+  (unless (equal gams-user-identifier-item-alist gams-user-identifier-item-alist-initial)
+    (gams--save-statement-setting :identifier-items gams-user-identifier-item-alist
+                                  gams-user-identifier-item-alist-initial)
+    (setq gams-user-identifier-item-alist-initial (copy-tree gams-user-identifier-item-alist))))
 
 (defun gams-sil-item-add ()
   "Add the current SIL view combination to the saved list."
@@ -12099,7 +12071,7 @@ Optional NOMESS suppresses the informational message."
   "The list of combinations of items defined by users.")
 
 (defvar gams-user-outline-item-alist-initial nil)
-(setq gams-user-outline-item-alist-initial gams-user-outline-item-alist)
+(setq gams-user-outline-item-alist-initial (copy-tree gams-user-outline-item-alist))
 
 (defvar gams-outline-item-alist nil
   "The list of combinations of options combining process and user prefs.")
@@ -13977,66 +13949,12 @@ To register the viewable item combinations, use `gams-ol-select-item'."
     new-list))
 
 (defun gams-register-ol-item ()
-  "Save the content of `gams-user-outline-item-alist' into the file
-`gams-statement-file'."
+  "Save the user's outline display settings."
   (interactive)
-  (if (and gams-user-outline-item-alist
-           (not (equal gams-user-outline-item-alist gams-user-outline-item-alist-initial)))
-      (progn
-        (let* ((temp-buff " *gams-item*")
-               (temp-file gams-statement-file)
-               (temp-alist gams-user-outline-item-alist)
-               (alist-name "gams-user-outline-item-alist")
-               temp-cont)
-          (save-excursion
-            ;; Switch to the temporary buffer.
-            (get-buffer-create temp-buff)
-            (switch-to-buffer temp-buff)
-            ;;      (set-buffer temp-buff)
-            (erase-buffer)
-            ;; Write the content of the alist.
-            (insert (concat "(setq " alist-name " '(\n"))
-            (goto-char (point-max))
-            (while temp-alist
-              (insert
-               (concat
-                "(\"" (car (car temp-alist)) "\" ("
-                (gams-ol-item-make-number-list (car (cdr (car temp-alist))))
-                "))\n"))
-              (goto-char (point-max))
-              (setq temp-alist (cdr temp-alist)))
-            (insert "))\n")
-            ;; Check whether the variable is defined correctly.
-            (eval-buffer)
-            ;; Store the content of buffer
-            (setq temp-cont (gams-buffer-substring (point-min) (point-max)))
-            ;; Delete the list-name part.
-            (switch-to-buffer (find-file-noselect temp-file))
-            (goto-char (point-min))
-            ;; Check whether the list-name part exists or not.
-            (if (not (re-search-forward
-                       (concat
-                        "\\(setq\\) " alist-name)
-                       nil t))
-                ;; If it doesn't exists, do nothing.
-                nil
-              ;; If it exists, delete it.
-              (let (point-beg point-en)
-                (goto-char (match-beginning 1))
-                (beginning-of-line)
-                (setq point-beg (point))
-                (forward-sexp 1)
-                (forward-line 1)
-                (setq point-en (point))
-                (delete-region point-beg point-en)))
-            ;; Insert the content.
-            (goto-char (point-min))
-            (insert temp-cont)
-            ;; Save buffer of gams-statement-file.
-            (save-buffer (find-buffer-visiting temp-file))
-            (kill-buffer (find-buffer-visiting temp-file))
-            ;; kill the temporary buffer.
-            (kill-buffer temp-buff))))))
+  (unless (equal gams-user-outline-item-alist gams-user-outline-item-alist-initial)
+    (gams--save-statement-setting :outline-items gams-user-outline-item-alist
+                                  gams-user-outline-item-alist-initial)
+    (setq gams-user-outline-item-alist-initial (copy-tree gams-user-outline-item-alist))))
 
 (defun gams-ol-item-add ()
   (interactive)
