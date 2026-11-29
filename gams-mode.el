@@ -57,6 +57,7 @@
 
 ;; Silence byte-compiler warnings for external variables
 (defvar company-backends)  ; From company-mode
+(defvar w32-quote-process-args)
 
 ;; Forward declarations
 (declare-function gams-buffer-substring "gams-mode")
@@ -3491,16 +3492,51 @@ named 225*."
       (setq lst-file (gams-get-lst-filename-sub)))
     lst-file))
 
+(defun gams-command-lst-file (command)
+  "Return the literal filename for the o or output option in COMMAND."
+  (let* ((case-fold-search t)
+         (dos-shell (gams-command-dos-shell-p))
+         (part (if dos-shell
+                   "\\(?:\\^\"\\(?:\\^[^\"\n]\\|[^\"\n^]\\)*\\^\"\\|\"[^\n\"]*\"\\|[^ \t\n\"^]+\\|\\^[^\"\n]\\|\\^\\)"
+                 "\\(?:'[^'\n]*'\\|\"[^\"\n]*\"\\|\\\\[^\n]\\|[^ \t\n'\"\\\\]+\\)"))
+         (token (concat "\\(?:" part "\\)+"))
+         (pos 0)
+         expect-file file)
+    (while (and (not file) (string-match token command pos))
+      (let ((arg (match-string 0 command))
+            (offset 0))
+        (setq pos (match-end 0))
+        (with-temp-buffer
+          (while (string-match part arg offset)
+            (let ((piece (match-string 0 arg)))
+              (setq offset (match-end 0))
+              (insert
+               (cond
+                ((and dos-shell (string-prefix-p "^\"" piece))
+                 (replace-regexp-in-string "\\^\\(.\\)" "\\1"
+                                           (substring piece 2 -2)))
+                ((or (string-prefix-p "\"" piece)
+                     (and (not dos-shell) (string-prefix-p "'" piece)))
+                 (substring piece 1 -1))
+                ((and (not dos-shell) (string-prefix-p "\\" piece))
+                 (substring piece 1))
+                (t piece)))))
+          (let ((value (buffer-string)))
+            (cond
+             (expect-file (setq file value))
+             ((string-match-p "\\`\\(?:o\\|output\\)\\'" value)
+              (setq expect-file t))
+             ((string-match "\\`\\(?:o\\|output\\)=\\(.+\\)\\'" value)
+              (setq file (match-string 1 value))))))))
+    file))
+
 (defun gams-search-lst-file ()
   "Search lst file name."
   (let (reg val qstr beg end)
     (save-excursion
       (goto-char (point-min))
-      (if (and (looking-at "^*#!")
-               (re-search-forward "[ \t]+\\(o\\|output\\)=\\([^ \n]+\\)"
-                                  (line-end-position) t))
-          (setq val (gams-buffer-substring (match-beginning 2)
-                                           (match-end 2)))
+      (if (setq val (gams-command-lst-file (or (gams-get-builtin "#!") "")))
+          val
         ;;
         (setq reg (concat "^"
                           (gams-regexp-opt (list gams-comment-prefix))
@@ -4038,8 +4074,14 @@ COMMAND is command line string."
     (goto-char (point-max))
     (set (make-local-variable 'gams-process-command-name) "execute")
     (set-process-sentinel
-     (setq p (start-process "execute" pbuff-name shell-file-name
-                            gams-shell-c command))
+     (setq p
+           ;; cmd.exe parses its command string itself after /c.
+           (if (and (eq system-type 'windows-nt) (gams-command-dos-shell-p))
+               (let ((w32-quote-process-args nil))
+                 (start-process "execute" pbuff-name shell-file-name
+                                gams-shell-c command))
+             (start-process "execute" pbuff-name shell-file-name
+                            gams-shell-c command)))
      'gams-process-sentinel)
     (if gams-use-process-filter
         (set-process-filter p 'gams-process-filter)
@@ -4149,6 +4191,21 @@ PROC is process name and STRING is output string from process."
         (open-line 1)
         (insert comment-start keyword newdef comment-end)))))
 
+(defun gams-command-dos-shell-p ()
+  "Return non-nil when the command shell uses DOS quoting."
+  (or (and (fboundp 'w32-shell-dos-semantics)
+           (w32-shell-dos-semantics))
+      (and shell-file-name
+           (let ((case-fold-search t))
+             (string-match-p (concat "\\`\\(?:" gams-w32-system-shells "\\)\\'")
+                             (file-name-nondirectory shell-file-name))))))
+
+(defun gams-quote-command-argument (argument)
+  "Quote the literal ARGUMENT for the current command shell."
+  (if (gams-command-dos-shell-p)
+      (shell-quote-argument argument)
+    (concat "'" (replace-regexp-in-string "'" "'\"'\"'" argument t t) "'")))
+
 (defun gams-start-processor (&optional ask)
   "Start GAMS on the current file.
 If ASK is non-nil, you can edit command line."
@@ -4157,14 +4214,16 @@ If ASK is non-nil, you can edit command line."
       (message "Save this buffer before executing GAMS.")
     (gams-set-lst-filename)
     (let* ((builtin "#!")
-           (fname (file-name-nondirectory buffer-file-name))
+           (fname (gams-quote-command-argument
+                   (file-name-nondirectory buffer-file-name)))
            arg newarg out-opt)
-      (when (string-match " " fname)
-        (if (string-match gams-w32-system-shells shell-file-name)
-            (setq fname (concat "\"" fname "\""))
-          (setq fname (concat "'" fname "'"))))
       (when gams-lst-file
-        (setq out-opt (concat " o=" gams-lst-file "")))
+        ;; A POSIX shell on Windows re-quotes arguments for native GAMS.
+        ;; Pass o and its value separately so only the filename is quoted.
+        (setq out-opt (concat (if (and gams-win32
+                                      (not (gams-command-dos-shell-p)))
+                                 " o " " o=")
+                             (gams-quote-command-argument gams-lst-file))))
       (setq arg
             (or
              ;; if built-in processor specified, use it
