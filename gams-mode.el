@@ -7382,27 +7382,36 @@ This is used when aligning MPSGE blocks."
   "Path to the template file being added.")
 (setq-default gams-add-template-file nil)
 
+(defvar gams--template-file-hash nil
+  "Digest of the template file at the last successful load or save.")
+
+(defun gams--template-buffer-hash ()
+  "Return a digest of the decoded template text in the current buffer."
+  (secure-hash 'sha256 (encode-coding-string (buffer-string) 'utf-8-unix)))
+
 (defun gams-temp-load-template-file (file)
-  "FILE is `gams-template-file'."
-  (condition-case err
-      (progn
-        (set-buffer (get-buffer-create " *gams-temporary*"))
-        (erase-buffer)
-        (insert-file-contents file)
-        (goto-char (point-min))
-        (setq gams-user-template-alist
-              (with-demoted-errors "Error reading gams-template-file: %S"
-                (car (read-from-string
-                      (buffer-substring (point-min) (point-max))))))
-        (setq gams-user-template-alist-init
-              (with-demoted-errors "Error reading gams-template-file: %S"
-                (car (read-from-string
-                      (buffer-substring (point-min) (point-max))))))
-        (setq gams-template-file-already-loaded t))
-    (error
-     (message "Error(s) in %s!  Need to check; %s"
-              file (error-message-string err))
-     (sleep-for 1))))
+  "Validate the template list in FILE and make it the active list."
+  (with-temp-buffer
+    (insert-file-contents file)
+    (with-syntax-table emacs-lisp-mode-syntax-table
+      (let* ((read-circle nil)
+             (templates
+              (condition-case err
+                  (read (current-buffer))
+                (error (error "Invalid template file %s: %s"
+                              file (error-message-string err))))))
+        (forward-comment (point-max))
+        (unless (and (eobp) (listp templates)
+                     (ignore-errors (cl-list-length templates))
+                     (cl-every (lambda (entry)
+                                 (and (consp entry) (stringp (car entry))
+                                      (stringp (cdr entry))))
+                               templates))
+          (error "Invalid template data in %s" file))
+        (setq gams--template-file-hash (gams--template-buffer-hash)
+              gams-user-template-alist-init (copy-tree templates)
+              gams-user-template-alist templates
+              gams-template-file-already-loaded t)))))
 
 (defun gams-template ()
   "Start the GAMS-TEMPLATE mode."
@@ -7410,20 +7419,12 @@ This is used when aligning MPSGE blocks."
   (let ((file (expand-file-name gams-template-file))
         (cur-buf (current-buffer))
         flag)
-    (if (not (file-exists-p file))
-        (progn
-          (message
-           (format "Template file `%s' does not exist. Create it? type `y' if yes." file))
-          (let (key)
-            (setq key (read-char))
-            (if (not (equal key 121))
-                (setq flag t)
-              (setq gams-user-template-alist nil)
-              (setq gams-user-template-alist-init nil)
-              (setq gams-template-file-already-loaded t)
-              (gams-temp-create-template-file file nil))))
-      (when (not gams-template-file-already-loaded)
-        (gams-temp-load-template-file file)))
+    (unless gams-template-file-already-loaded
+      (cond ((file-exists-p file)
+             (gams-temp-load-template-file file))
+            ((y-or-n-p (format "Template file %s does not exist. Create it? " file))
+             (gams-temp-create-template-file file nil))
+            (t (setq flag t))))
     (when (not flag)
       (let* ((temp-buffer (get-buffer-create gams-temp-buffer)))
         ;; Store window configuration.
@@ -7820,7 +7821,9 @@ The following commands are available in this mode.
       (if (equal 1 line-num)
           nil
         (setq gams-user-template-alist
-              (gams-temp-alist-change temp-alist temp-name)))
+              (gams-temp-alist-change temp-alist temp-name))
+        (when gams-save-template-change
+          (gams-temp-write-alist-to-file)))
       (gams-temp-show-list)
       (goto-char (point-min))
       (forward-line (- line-num 2))
@@ -7839,7 +7842,9 @@ The following commands are available in this mode.
       (if (equal sig-max-num line-num)
           nil
         (setq gams-user-template-alist
-              (gams-temp-alist-change temp-alist temp-name t)))
+              (gams-temp-alist-change temp-alist temp-name t))
+        (when gams-save-template-change
+          (gams-temp-write-alist-to-file)))
       (gams-temp-show-list)
       (goto-char (point-min))
       (forward-line (1+ line-num))
@@ -8089,6 +8094,8 @@ Key-bindings are almost the same as GAMS mode.
   "Update the value of `gams-user-template-alist'.
 ALIST is `gams-user-template-alist'."
   (let ((coding-system-for-write 'utf-8)
+        (print-length nil)
+        (print-level nil)
         (standard-output (current-buffer)))
     (erase-buffer)
     (insert (format ";;; -*- coding: %s -*-\n"
@@ -8101,72 +8108,76 @@ ALIST is `gams-user-template-alist'."
 TYPE should be the string \"reg\" (register), \"del\" (delete), or
 \"red\" (re-edit).  Optional CONT supplies the template content when
 adding or updating an entry."
-  (let ((cur-buff (current-buffer))
-        (temp-buff " *gams-temporary*"))
-    ;; Cases:
-    (cond
-    ;; register
-     ((equal type "reg")
-      (setq gams-user-template-alist
-            (append (list (cons name cont))
-                    gams-user-template-alist)))
-    ;; delete
-     ((equal type "del")
-      (setq gams-user-template-alist
-            (delete
-             (assoc name gams-user-template-alist)
-             gams-user-template-alist)))
-    ;; red
-     ((equal type "red")
-      (setcdr (assoc name gams-user-template-alist) cont)))
-    ;; reedit. not yet.
-    ;; Write the content of gams-user-template-alist in the temporary
-    ;; buffer.
-    ;; If gams-save-template-change is non-nil, save the temporary buffer
-    ;; as gams-template-file.
-    (when gams-save-template-change
-          ;; Move to the temporary buffer
-          (switch-to-buffer (get-buffer-create temp-buff))
-          (unwind-protect
-              (progn
-                (gams-temp-write-alist gams-user-template-alist)
-                (write-file gams-template-file))
-            (kill-buffer (find-buffer-visiting gams-template-file))
-            (switch-to-buffer cur-buff)))))
+  (cond
+   ((equal type "reg")
+    (push (cons name cont) gams-user-template-alist))
+   ((equal type "del")
+    (setq gams-user-template-alist
+          (delete (assoc name gams-user-template-alist) gams-user-template-alist)))
+   ((equal type "red")
+    (setcdr (assoc name gams-user-template-alist) cont)))
+  (when gams-save-template-change
+    (gams-temp-write-alist-to-file)))
+
+(defun gams--write-template-file (file alist expected-hash)
+  "Write ALIST atomically if FILE matches EXPECTED-HASH, then return its digest.
+A nil EXPECTED-HASH means that FILE must be new."
+  (let* ((target (file-truename file))
+         (visiting (find-buffer-visiting target))
+         temporary)
+    (when (and visiting (buffer-modified-p visiting))
+      (user-error "Save pending edits to %s first" target))
+    (unless (file-writable-p target) (user-error "Cannot write %s" target))
+    (with-temp-buffer
+      (let ((buffer-file-name target))
+        (set-buffer-modified-p t)
+        (lock-buffer)
+        (unwind-protect
+            (progn
+              (gams-temp-write-alist alist)
+              (setq temporary (make-temp-file
+                               (expand-file-name ".gams-" (file-name-directory target))))
+              (let ((coding-system-for-write 'utf-8-unix))
+                (write-region (point-min) (point-max) temporary nil 'silent))
+              (unless (equal expected-hash
+                             (when (file-exists-p target)
+                               (with-temp-buffer
+                                 (insert-file-contents target)
+                                 (gams--template-buffer-hash))))
+                (user-error "Template file %s changed on disk" target))
+              (when expected-hash
+                (set-file-modes temporary (file-modes target)))
+              (let ((digest (gams--template-buffer-hash)))
+                (rename-file temporary target (and expected-hash t))
+                (setq temporary nil)
+                digest))
+          (unlock-buffer)
+          (when temporary (delete-file temporary)))))))
 
 (defun gams-temp-create-template-file (file alist)
-  "Write ALIST of templates to FILE as the template data store."
-  (let ((tfile (expand-file-name file)))
-    (with-current-buffer (get-buffer-create " *gams-temporary*")
-      (unwind-protect
-          (progn
-            (gams-temp-write-alist alist)
-            (write-file tfile)
-            (kill-buffer (find-buffer-visiting tfile)))
-        (when (buffer-live-p (current-buffer))
-          (kill-buffer (current-buffer)))))))
+  "Create FILE containing ALIST and make it the active template list."
+  (setq gams--template-file-hash (gams--write-template-file file alist nil)
+        gams-user-template-alist-init (copy-tree alist)
+        gams-user-template-alist alist
+        gams-template-file-already-loaded t))
 
 (defun gams-temp-write-alist-to-file ()
-  "Persist `gams-user-template-alist' to `gams-template-file'."
+  "Save pending changes to the loaded template list."
   (interactive)
-  (save-excursion
-    (when gams-user-template-alist
-      (if (equal gams-user-template-alist gams-user-template-alist-init)
-          (message "No change added to the original template list.")
-        (gams-temp-write-alist-to-file-internal)))))
+  (when gams-template-file-already-loaded
+    (if (equal gams-user-template-alist gams-user-template-alist-init)
+        (message "No change added to the original template list.")
+      (gams-temp-write-alist-to-file-internal))))
 
 (defun gams-temp-write-alist-to-file-internal ()
-  "Persist `gams-user-template-alist' to `gams-template-file'."
+  "Persist the loaded template list and refresh its saved snapshot."
   (interactive)
-  (let ((file (expand-file-name gams-template-file)))
-    (set-buffer (get-buffer-create " *gams-temporary*"))
-    (unwind-protect
-        (progn
-          (gams-temp-write-alist gams-user-template-alist)
-          (write-file file)
-          (message
-           (format "Saved template to %s" gams-template-file)))
-      (kill-buffer (find-buffer-visiting gams-template-file)))))
+  (when gams-template-file-already-loaded
+    (setq gams--template-file-hash
+          (gams--write-template-file gams-template-file gams-user-template-alist
+                                     gams--template-file-hash)
+          gams-user-template-alist-init (copy-tree gams-user-template-alist))
+    (message "Saved template to %s" gams-template-file)))
 
 (defun gams-temp-alist-change (alist ele &optional flag)
   "Reorder ALIST (a template alist) by moving ELE up or down.
@@ -8204,7 +8215,7 @@ If FLAG is non-nil move ELE down, otherwise move it up."
            ;; If flag is t
            (flag
             ;; If ele is the last element, do nothing.
-            (if (not (equal alist-b (nth (- (length temp-alist) 1) temp-alist)))
+            (if (cdr alist-b)
                 (progn
                   ;; alist-b
                   (setq list-a (car alist-b))
@@ -8240,16 +8251,14 @@ BEGIN and END are points."
   (let (file key change)
     ;; Save gams-user-template-alist before switching to other
     ;; `gams-template-file'.
-    (when gams-user-template-alist
+    (when gams-template-file-already-loaded
       (when (not (equal gams-user-template-alist gams-user-template-alist-init))
         (message
          (concat "`gams-user-template-alist' has changed."
                  " Save it? Type `y' if yes"))
         (setq key (read-char))
         (when (equal key (string-to-char "y"))
-          (gams-temp-write-alist-to-file-internal)
-          (setq gams-user-template-alist-init
-                gams-user-template-alist))))
+          (gams-temp-write-alist-to-file))))
     ;; Specify the template file you want to switch to.
     (setq file
           (read-file-name "Select gams-template-file: "
@@ -8257,22 +8266,21 @@ BEGIN and END are points."
 
     (when file
       (if (file-exists-p file)
-          (progn (setq change t)
-                 (gams-temp-load-template-file file))
+          (progn (gams-temp-load-template-file file)
+                 (setq change t))
         (message (format "`%s' does not exist. Create it? Type `y' if yes." file))
         (setq key (read-char))
         (when (equal key (string-to-char "y"))
-          (setq gams-user-template-alist nil)
-          (setq gams-user-template-alist-init nil)
-          (setq gams-template-file-already-loaded t)
           (gams-temp-create-template-file file nil)
           (setq change t))))
     (when change
       (setq gams-template-file file)
       (let* ((temp-buffer (get-buffer-create gams-temp-buffer))
-             (cur-buf (current-buffer)))
-        ;; Store window configuration.
-        (setq gams-temp-window (current-window-configuration))
+             (cur-buf (if (eq major-mode 'gams-template-mode)
+                          gams-prog-file-buff
+                        (current-buffer))))
+        (unless (eq major-mode 'gams-template-mode)
+          (setq gams-temp-window (current-window-configuration)))
         (switch-to-buffer temp-buffer)
         (gams-template-mode)
         (setq gams-prog-file-buff cur-buf)))))

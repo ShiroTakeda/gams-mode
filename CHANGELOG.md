@@ -8,6 +8,20 @@ Maintainer: Shiro Takeda
 Change logs of GAMS mode.
 ====================================================
 
+Unreleased
+----------------------------------
+
+* Fix template loading, saving, and conflict detection.
+* Store GAMS user settings in a versioned property list. Read legacy `setq`
+  entries as data and migrate them on the next save. Validate all settings
+  before applying them, and use `prin1` to preserve quotes and backslashes
+  when writing values.
+* Fix quoting of GAMS input and listing paths. Quote `.gms` and `.lst` paths
+  for the active shell and preserve the command string passed to `cmd.exe`.
+  On Windows POSIX shells, pass the output filename as a separate argument.
+  Parse quoted listing paths in `*#!` commands for both `o` and `output`,
+  with or without an equals sign.
+
 Version 7.3
 ----------------------------------
 
