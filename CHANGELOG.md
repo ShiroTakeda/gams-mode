@@ -11,6 +11,7 @@ Change logs of GAMS mode.
 Unreleased
 ----------------------------------
 
+* Remove gams-clean-files-and-folders to prevent accidental deletion.
 * Select the template edit buffer before enabling its major mode.
 * Fix template loading, saving, and conflict detection.
 * Store GAMS user settings in a versioned property list. Read legacy `setq`

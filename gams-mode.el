@@ -2,9 +2,9 @@
 
 ;; Author: Shiro Takeda
 ;; Maintainer: Shiro Takeda
-;; Copyright (C) 2001-2025 Shiro Takeda
+;; Copyright (C) 2001-2026 Shiro Takeda
 ;; First Created: Sun Aug 19, 2001 12:48 PM
-;; Version: 7.3
+;; Version: 8.0
 ;; Package-Requires: ((emacs "25.1"))
 ;; Keywords: languages, tools, GAMS
 ;; URL: https://github.com/ShiroTakeda/gams-mode
@@ -3512,29 +3512,6 @@ universal argument ARG, always prompt for a filename."
             (message "Selected GDX file does not exist: %s" gdx-file)))
       ;; Open the default GDX file if it exists
       (browse-url (expand-file-name default-gdx-file)))))
-
-(defun gams-clean-files-and-folders ()
-  "Delete GAMS-created files in the current directory.
-
-Delete files matching *.g00, *.gdx, *.lst, *.log, *.lxi, *.ref, and folders
-named 225*."
-  (interactive)
-  (let* ((current-dir default-directory)
-         (file-patterns '( "*.g00" "*.gdx" "*.lst" "*.log" "*.lxi" "*.ref"))
-         (folder-pattern "225*")
-         (files-to-delete (apply 'append (mapcar (lambda (pattern)
-                                                   (file-expand-wildcards (concat current-dir pattern)))
-                                                 file-patterns)))
-         (folders-to-delete (file-expand-wildcards (concat current-dir folder-pattern) t)))
-    ;; Delete files
-    (dolist (file files-to-delete)
-      (when (file-exists-p file)
-        (delete-file file)))
-    ;; Delete folders
-    (dolist (folder folders-to-delete)
-      (when (and (file-directory-p folder) (not (string-match "/\\.\\.?$" folder)))
-        (delete-directory folder t)))
-    (message "Clean folder from GAMS-created files and folders.")))
 
 (defun gams-set-lst-filename ()
   "Set LST file name."
