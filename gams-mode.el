@@ -7755,6 +7755,7 @@ The following commands are available in this mode.
   (interactive)
   ;; kill template buffers.
   (kill-buffer gams-temp-cont-buffer)
+  (pop-to-buffer gams-temp-edit-buffer)
   (gams-template-edit-mode))
 
 (defun gams-temp-reedit ()
@@ -7982,7 +7983,6 @@ Key-bindings are almost the same as GAMS mode.
 '\\[gams-insert-single-quotation] - Insert single quotations.
 
 '\\[gams-insert-comment] - Insert comment template."
-  (pop-to-buffer gams-temp-edit-buffer)
   (setq major-mode 'gams-template-edit-mode)
   (setq mode-name "TEMPLATE-EDIT")
   (use-local-map gams-template-edit-map)

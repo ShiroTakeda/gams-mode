@@ -11,6 +11,7 @@ Change logs of GAMS mode.
 Unreleased
 ----------------------------------
 
+* Select the template edit buffer before enabling its major mode.
 * Fix template loading, saving, and conflict detection.
 * Store GAMS user settings in a versioned property list. Read legacy `setq`
   entries as data and migrate them on the next save. Validate all settings
@@ -21,6 +22,7 @@ Unreleased
   On Windows POSIX shells, pass the output filename as a separate argument.
   Parse quoted listing paths in `*#!` commands for both `o` and `output`,
   with or without an equals sign.
+  
 
 Version 7.3
 ----------------------------------
