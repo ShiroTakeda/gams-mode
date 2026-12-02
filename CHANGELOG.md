@@ -11,6 +11,10 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Document `gams-user-data-file` in place of `gams-statement-file` in the manual, and remove the entry for the deleted `gams-clean-files-and-folders`.
+* Document `gams-user-data-file` in the manual in place of
+  `gams-statement-file`, and describe the obsolete alias and the migration
+  from the old default file.
 * Rename `gams-statement-file` to `gams-user-data-file` and change its default
   value to "~/.emacs.d/gams-user-data.txt". Also rename
   `gams-statement-file-already-read` to `gams-user-data-file-already-read`.
