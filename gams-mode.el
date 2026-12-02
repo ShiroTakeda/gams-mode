@@ -794,6 +794,8 @@ Taken from `org-level-color-stars-only'."
 (setq-default gams-inlinecom-symbol-end nil)
 
 (defvar gams-statement-file-already-read nil)
+(defvar gams--statement-file-keys (make-hash-table :test 'equal)
+  "Map each statement file's true name to the keys loaded or saved for it.")
 (defvar gams-user-identifier-item-alist nil
   "The list of combinations of items defined by users.")
 (defvar gams-user-identifier-item-alist-initial nil)
@@ -873,6 +875,7 @@ Taken from `org-level-color-stars-only'."
   (gams--check-statement-value key value)
   (let* ((file (file-truename gams-statement-file))
          (visiting (find-buffer-visiting file))
+         (known-keys (gethash file gams--statement-file-keys))
          (print-length nil)
          (print-level nil)
          (print-escape-newlines t)
@@ -886,9 +889,10 @@ Taken from `org-level-color-stars-only'."
         (lock-buffer)
         (unwind-protect
             (let ((data (gams--read-statement-file file)))
-              (when (and (plist-member data key)
-                         (not (equal (plist-get data key) previous))
-                         (not (equal (plist-get data key) value)))
+              (when (if (plist-member data key)
+                        (and (not (equal (plist-get data key) previous))
+                             (not (equal (plist-get data key) value)))
+                      (memq key known-keys))
                 (user-error "GAMS setting %S in %s changed on disk" key file))
               (setq data (plist-put data key value))
               (insert "(:version 1")
@@ -908,7 +912,8 @@ Taken from `org-level-color-stars-only'."
               (when (file-exists-p file)
                 (set-file-modes temporary (file-modes file)))
               (rename-file temporary file t)
-              (setq temporary nil))
+              (setq temporary nil)
+              (puthash file (cl-adjoin key known-keys) gams--statement-file-keys))
           (unlock-buffer)
           (when temporary (delete-file temporary)))))))
 
@@ -916,10 +921,14 @@ Taken from `org-level-color-stars-only'."
          (file-exists-p gams-statement-file))
     (condition-case err
         (progn
-          (let ((data (gams--read-statement-file gams-statement-file)))
+          (let* ((file (file-truename gams-statement-file))
+                 (data (gams--read-statement-file file))
+                 keys)
             (dolist (field gams--statement-variables)
               (when (plist-member data (car field))
-                (set-default (cdr field) (plist-get data (car field))))))
+                (set-default (cdr field) (plist-get data (car field)))
+                (push (car field) keys)))
+            (puthash file keys gams--statement-file-keys))
           (setq gams-statement-file-already-read t))
       (error
        (message "Error(s) in %s!  Need to check; %s"
@@ -4187,59 +4196,45 @@ PROC is process name and STRING is output string from process."
       (gams-smart-split-window gams-default-pop-window-height)
       (switch-to-buffer gams-ps-gms-buffer))))
 
+(defun gams--builtin-bounds (keyword)
+  "Return the bounds of KEYWORD's value in the leading comment lines.
+If absent, return nil and leave point just after the leading comments."
+  (goto-char (point-min))
+  (let* ((prefix (concat "[ \t]*" (regexp-quote comment-start)))
+         (directive (concat prefix (regexp-quote keyword) "[ \t]*")))
+    (while (and (not (eobp)) (looking-at prefix) (not (looking-at directive)))
+      (forward-line 1))
+    (when (looking-at directive)
+      (goto-char (match-end 0))
+      (let ((beg (point))
+            (end (line-end-position)))
+        (when (and (stringp comment-end) (not (string= comment-end ""))
+                   (search-forward comment-end end t))
+          (setq end (match-beginning 0)))
+        (cons beg end)))))
+
 (defun gams-get-builtin (keyword)
-  "Get built-in string specified by KEYWORD in current buffer."
+  "Get the value of KEYWORD from the leading comments in the current buffer."
   (save-excursion
     (save-restriction
       (widen)
-      (goto-char (point-min))
-      (if (re-search-forward
-           (concat
-            "^" (regexp-quote (concat comment-start keyword)))
-            (line-end-position) t)
-          (let ((peol (progn (end-of-line) (point))))
-            (gams-buffer-substring
-             (progn
-               (goto-char (match-end 0))
-               (skip-chars-forward " \t")
-               (point))
-             (if (and comment-end
-                      (stringp comment-end)
-                      (string< "" comment-end)
-                      (re-search-forward
-                       (concat (regexp-quote comment-end)
-                               "\\|$")
-                       peol 1))
-                 (match-beginning 0)
-               peol)))))))
+      (let ((bounds (gams--builtin-bounds keyword)))
+        (when bounds
+          (gams-buffer-substring (car bounds) (cdr bounds)))))))
 
 (defun gams-update-builtin (keyword newdef)
-  "Update built-in KEYWORD to NEWDEF."
+  "Set KEYWORD to NEWDEF in the leading comments of the current buffer."
   (save-excursion
     (save-restriction
       (widen)
-      (goto-char (point-min))
-      (if (re-search-forward
-           (concat "^"
-                   (regexp-quote (concat comment-start keyword)))
-                   (line-end-position) t)
-          (let ((peol (progn (end-of-line) (point))))
-            (goto-char (match-end 0))
-            (skip-chars-forward " \t")
-            (delete-region
-             (point)
-             (if (and comment-end (stringp comment-end)
-                      (string< "" comment-end)
-                      (search-forward comment-end peol t))
-                 (progn (goto-char (match-beginning 0)) (point))
-               peol))
-            (insert newdef))
-        (while (and (progn (skip-chars-forward " \t")
-                           (looking-at (regexp-quote comment-start)))
-                    (not (eobp)))
-          (forward-line 1))
-        (open-line 1)
-        (insert comment-start keyword newdef comment-end)))))
+      (let ((bounds (gams--builtin-bounds keyword)))
+        (if bounds
+            (progn
+              (goto-char (car bounds))
+              (delete-region (point) (cdr bounds))
+              (insert newdef))
+          (unless (bolp) (insert "\n"))
+          (insert comment-start keyword newdef comment-end "\n"))))))
 
 (defun gams-command-dos-shell-p ()
   "Return non-nil when the command shell uses DOS quoting."
@@ -4293,7 +4288,7 @@ If ASK is non-nil, you can edit command line."
                       (y-or-n-p "Use this command line also in the future? "))
 		 (progn
 		   (gams-update-builtin builtin newarg)
-		   (message "The command line is inserted in the fisrt line in this file!")))
+		   (message "Updated the command line in the file header")))
              newarg)
          arg)))))
 
