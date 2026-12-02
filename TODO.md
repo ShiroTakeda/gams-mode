@@ -12,20 +12,17 @@ Time-stamp: <2026-12-02 14:33:40 st>
 
 ## Items from the code review of gams-mode.el (2026-12-02)
 
-Line numbers refer to gams-mode.el at the time of the review. Item 5 has
-high priority, items 6-11 medium priority. Item 1 (gams-mode-hook run twice),
-item 2 (kill-all-local-variables in gams-ps-mode), item 3 (a second GAMS
-process in the same process buffer), and item 4 (killed buffers in
-gams-process-sentinel) have been fixed. Note on item 4: in Emacs 31 a killed
-GMS buffer keeps its buffer-file-name, so the log file error was not
-reproduced, and the sentinel restored the selected window, so it did not steal
-focus; the fix still guards against both.
-
-### TODO 5. Protect gams-kill-emacs-hook against errors.
-
-The save functions signal user-error on conflicts (line 891). In older Emacs an
-error in kill-emacs-hook may abort exiting (unverified); in Emacs 28+ the
-remaining saves are skipped. Wrap each save in with-demoted-errors or similar.
+Line numbers refer to gams-mode.el at the time of the review. Items 6-11
+have medium priority. All high priority items have been fixed: item 1
+(gams-mode-hook run twice), item 2 (kill-all-local-variables in
+gams-ps-mode), item 3 (a second GAMS process in the same process buffer),
+item 4 (killed buffers in gams-process-sentinel), and item 5 (errors in
+gams-kill-emacs-hook). Note on item 4: in Emacs 31 a killed GMS buffer keeps
+its buffer-file-name, so the log file error was not reproduced, and the
+sentinel restored the selected window, so it did not steal focus; the fix
+still guards against both. Note on item 5: in Emacs 28, 30, and 31 an error
+in kill-emacs-hook did not abort exiting, but it skipped the remaining saves;
+Emacs 25-27 were not checked.
 
 ### TODO 6. Do not pass user strings as format strings to message.
 

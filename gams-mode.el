@@ -13952,12 +13952,20 @@ To register the viewable item combinations, use `gams-ol-select-item'."
         "default")))))
 
 (defun gams-kill-emacs-hook ()
+  "Save GAMS mode templates and user data when Emacs exits.
+An error in one save is reported as a message, so that it neither
+prevents Emacs from exiting nor skips the remaining saves."
   (when (not gams-save-template-change)
-    (gams-temp-write-alist-to-file))
-  (gams-register-option)
-  (gams-register-command)
-  (gams-register-ol-item)
-  (gams-register-sil-item))
+    (with-demoted-errors "GAMS mode: cannot save templates: %S"
+      (gams-temp-write-alist-to-file)))
+  (with-demoted-errors "GAMS mode: cannot save options: %S"
+    (gams-register-option))
+  (with-demoted-errors "GAMS mode: cannot save commands: %S"
+    (gams-register-command))
+  (with-demoted-errors "GAMS mode: cannot save outline items: %S"
+    (gams-register-ol-item))
+  (with-demoted-errors "GAMS mode: cannot save identifier items: %S"
+    (gams-register-sil-item)))
 
 (add-hook 'kill-emacs-hook 'gams-kill-emacs-hook)
 

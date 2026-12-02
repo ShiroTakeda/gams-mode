@@ -11,6 +11,9 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Keep saving GAMS mode data at exit when one save fails. Each save in
+  `gams-kill-emacs-hook` now reports its error as a message instead of
+  skipping the remaining saves.
 * Make `gams-process-sentinel` robust against killed buffers and deleted
   frames. Do nothing if the process buffer has been killed, skip the log file
   if the GMS file name is unknown, and scroll the process window without
