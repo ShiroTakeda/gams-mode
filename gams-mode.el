@@ -4209,9 +4209,6 @@ PROC is process name and STRING is output string from process."
 
 (define-derived-mode gams-ps-mode fundamental-mode "GAMS-PS"
   "Mode for GAMS process buffer."
-  (kill-all-local-variables)
-  (setq major-mode 'gams-ps-mode)
-  (setq mode-name "GAMS-PS")
   (mapc
    'make-local-variable
    '(gams-ps-compile-start-time

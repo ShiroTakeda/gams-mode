@@ -11,6 +11,9 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Keep the syntax and abbrev tables of `gams-ps-mode`. Remove the call to
+  `kill-all-local-variables` from its body, which discarded the state set up
+  by `define-derived-mode`.
 * Run `gams-mode-hook` only once when `gams-mode` starts. The hook was run
   twice because `define-derived-mode` also runs it. The mode line icon is
   now added directly instead of through `gams-mode-hook`.
