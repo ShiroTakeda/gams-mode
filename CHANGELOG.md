@@ -11,6 +11,9 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Run `gams-mode-hook` only once when `gams-mode` starts. The hook was run
+  twice because `define-derived-mode` also runs it. The mode line icon is
+  now added directly instead of through `gams-mode-hook`.
 * Document `gams-user-data-file` in place of `gams-statement-file` in the manual, and remove the entry for the deleted `gams-clean-files-and-folders`.
 * Document `gams-user-data-file` in the manual in place of
   `gams-statement-file`, and describe the obsolete alias and the migration

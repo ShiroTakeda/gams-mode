@@ -3192,9 +3192,8 @@ The following commands are available in the ‘GAMS’ mode:
   (make-local-variable 'gams-temp-window)
   (when (and gams-display-small-logo
              (fboundp 'find-image))
-    (add-hook 'gams-mode-hook 'gams-add-mode-line))
-  ;; Run hook
-  (run-hooks 'gams-mode-hook)
+    (gams-add-mode-line))
+  ;; `gams-mode-hook' is run by `define-derived-mode' after the body.
   (setq buffer-invisibility-spec '((gams . t) (outline . t)))
   (if (and (not (equal gams-font-lock-keywords nil))
            font-lock-mode)
