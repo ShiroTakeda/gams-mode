@@ -11,6 +11,7 @@ Change logs of GAMS mode.
 Unreleased
 ----------------------------------
 
+* Match template cursor markers literally during insertion.
 * Restore the window layout when canceling template creation.
 * Report nonzero exit codes and signals when GAMS terminates.
 * Read and update saved GAMS commands in leading comments.

@@ -8215,17 +8215,17 @@ If FLAG is non-nil move ELE down, otherwise move it up."
     temp-alist))
 
 (defun gams-temp-replace (begin end)
-  "Replace a mark with cursor in the inserted template.
-BEGIN and END are points."
+  "Remove the first literal template marker between BEGIN and END.
+Leave point at the removed marker and return its position, or move to END
+and return nil if no marker is found."
   (interactive)
-  (let ((mark gams-template-mark) po)
-    (goto-char begin)
-    (if (re-search-forward (format "\\(%s\\)" mark) end t)
-        (progn
-          (goto-char (setq po (match-beginning 0)))
-          (replace-match ""))
-      (goto-char end))
-    po))
+  (goto-char begin)
+  (if (search-forward gams-template-mark end t)
+      (progn
+        (delete-region (match-beginning 0) (match-end 0))
+        (point))
+    (goto-char end)
+    nil))
 
 (defun gams-temp-change-template-file ()
   "Change to other `gams-template-file'."
