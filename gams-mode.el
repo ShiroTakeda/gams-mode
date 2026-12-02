@@ -3971,16 +3971,17 @@ Otherwise split window conventionally."
 
 ;;; From epop.el
 (defun gams-process-sentinel (proc state)
-  "Display the end of process buffer.
-PROC is the process name and STATE is the process state."
-  (let ((state-mess state))
+  "Report the result of PROC using its exit status and GAMS log.
+STATE is the event description supplied to the process sentinel."
+  (let ((status (process-status proc))
+        (state-mess state))
     (when (string-match "\\([^\n]+\\)\n" state-mess)
       (setq state-mess
             (substring state-mess
                        0 (string-match "\n" state-mess))))
     (cond
      ;; If process-status is exit or signal.
-     ((memq (process-status proc) '(signal exit))
+     ((memq status '(signal exit))
       (save-excursion
         (let ((sw (selected-window)) w err temp)
           (set-buffer (process-buffer proc))
@@ -4034,13 +4035,21 @@ PROC is the process name and STATE is the process state."
 	  (when (fboundp 'next-error-select-buffer)
 	    (next-error-select-buffer (current-buffer)))
           (select-window sw)
-          (if err
+          (let* ((code (process-exit-status proc))
+                 (failure (cond ((eq status 'signal)
+                                 (format "terminated by signal %d" code))
+                                ((not (zerop code))
+                                 (format "exited with code %d" code)))))
+            (cond
+             (err
+              (message "GAMS ended with `%s' errors%s!  C-cC-v or [F10]= LST file."
+                       err (if failure (format " (%s)" failure) "")))
+             (failure
+              (message "GAMS process %s.  See the process buffer." failure))
+             (t
               (message (concat
-                        (format "GAMS ended with `%s' errors!  " err)
-                        "C-cC-v or [F10]= LST file."))
-            (message (concat
-                      "GAMS process has finished.  "
-                      "C-cC-v or [F10]= LST file, [F11]= OUTLINE.")))))))))
+                        "GAMS process has finished.  "
+                        "C-cC-v or [F10]= LST file, [F11]= OUTLINE.")))))))))))
 
 ;; Error detection in process buffer using compile mode
 (defvar gams-process-error-regexp
