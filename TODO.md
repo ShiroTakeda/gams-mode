@@ -12,16 +12,10 @@ Time-stamp: <2026-12-02 14:33:40 st>
 
 ## Items from the code review of gams-mode.el (2026-12-02)
 
-Line numbers refer to gams-mode.el at the time of the review. Items 3-5 have
-high priority, items 6-11 medium priority. Item 1 (gams-mode-hook run twice)
-and item 2 (kill-all-local-variables in gams-ps-mode) have been fixed.
-
-### TODO 3. Prevent a second GAMS process in the same process buffer.
-
-gams-start-processor and gams-start-process-other-window do not check for a
-running process. A second run erases the buffer, resets the local variables of
-the running process, and starts another GAMS writing the same LST file. Check
-get-buffer-process before starting and ask whether to kill the old process.
+Line numbers refer to gams-mode.el at the time of the review. Items 4-5 have
+high priority, items 6-11 medium priority. Item 1 (gams-mode-hook run twice),
+item 2 (kill-all-local-variables in gams-ps-mode), and item 3 (a second GAMS
+process in the same process buffer) have been fixed.
 
 ### TODO 4. Handle killed buffers in gams-process-sentinel.
 
@@ -98,6 +92,12 @@ same file (line 3174). Use \\' instead of $ in "\\.\\(GMS\\|gms\\)$".
 - Enable package-lint, which is commented out in .github/workflows/ci.yaml.
 - Consider splitting gams-mode.el (over 17,000 lines) by feature (LST, outline,
   SIL, LXI, templates). This is a large refactoring and needs discussion.
+
+### TODO 14. Check that killing a GAMS process stops gams.exe on Windows.
+
+GAMS is started through the shell, so on Windows Emacs kills cmd.exe, and
+gams.exe may keep running and writing the LST file (unverified). This affects
+gams-kill-processor and gams--confirm-kill-running-process.
 
 
 

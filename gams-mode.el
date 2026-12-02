@@ -4285,12 +4285,27 @@ If absent, return nil and leave point just after the leading comments."
       (shell-quote-argument argument)
     (concat "'" (replace-regexp-in-string "'" "'\"'\"'" argument t t) "'")))
 
+(defun gams--confirm-kill-running-process ()
+  "Kill the running GAMS process of the current buffer after confirmation.
+Signal `user-error' if the user does not want to kill it."
+  (let* ((pbuff (get-buffer (gams-get-process-buffer)))
+         (proc (and pbuff (get-buffer-process pbuff))))
+    (when (process-live-p proc)
+      (unless (yes-or-no-p
+               "A GAMS process is running for this file.  Kill it and start a new one? ")
+        (user-error "GAMS process is still running"))
+      ;; Prevent the sentinel of the old process from writing into the
+      ;; buffer that the new process will use.
+      (set-process-sentinel proc #'ignore)
+      (delete-process proc))))
+
 (defun gams-start-processor (&optional ask)
   "Start GAMS on the current file.
 If ASK is non-nil, you can edit command line."
   (interactive)
   (if (not (buffer-file-name))
       (message "Save this buffer before executing GAMS.")
+    (gams--confirm-kill-running-process)
     (gams-set-lst-filename)
     (let* ((builtin "#!")
            (fname (gams-quote-command-argument

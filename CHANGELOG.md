@@ -11,6 +11,9 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Ask before starting GAMS when a GAMS process for the same file is still
+  running. If confirmed, the old process is killed without running its
+  sentinel; otherwise GAMS is not started.
 * Keep the syntax and abbrev tables of `gams-ps-mode`. Remove the call to
   `kill-all-local-variables` from its body, which discarded the state set up
   by `define-derived-mode`.
