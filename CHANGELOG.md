@@ -11,6 +11,12 @@ Change logs of GAMS mode.
 Unreleased
 ----------------------------------
 
+* Rename `gams-statement-file` to `gams-user-data-file` and change its default
+  value to "~/.emacs.d/gams-user-data.txt". Also rename
+  `gams-statement-file-already-read` to `gams-user-data-file-already-read`.
+  The old names remain as obsolete aliases. If the new file does not exist,
+  data in the old default file "~/.emacs.d/gams-statement.txt" are read and
+  written to the new file on the next save. The old file is left unchanged.
 * Match template cursor markers literally during insertion.
 * Restore the window layout when canceling template creation.
 * Report nonzero exit codes and signals when GAMS terminates.

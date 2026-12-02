@@ -156,11 +156,20 @@ https://www.gams.com/latest/docs/UG_GamsCall.html#UG_GamsCall_ListOfCommandLineP
   :type 'string
   :group 'gams)
 
-(defcustom gams-statement-file (concat user-emacs-directory "gams-statement.txt")
-  "The name of the file in which user specific statements are stored.
-If you register new statements and dollar control options, they are saved
-in this file as versioned Lisp data.  Legacy generated settings are
-read on startup and converted the next time settings are saved."
+(define-obsolete-variable-alias 'gams-statement-file 'gams-user-data-file "8.1")
+
+(defcustom gams-user-data-file (concat user-emacs-directory "gams-user-data.txt")
+  "The name of the file in which user specific data are stored.
+If you register new GAMS commands, command line options, statements,
+dollar control options, or items for the outline and identifier list
+buffers, they are saved in this file as versioned Lisp data.  Legacy
+generated settings are read on startup and converted the next time
+settings are saved.
+
+If this file does not exist but the file used before version 8.1
+\(\"gams-statement.txt\" in `user-emacs-directory') does, the data are
+read from the old file and written to this file on the next save.
+The old file is left unchanged."
   :type 'file
   :group 'gams)
 
@@ -793,23 +802,29 @@ Taken from `org-level-color-stars-only'."
 (setq-default gams-inlinecom-symbol-start nil)
 (setq-default gams-inlinecom-symbol-end nil)
 
-(defvar gams-statement-file-already-read nil)
-(defvar gams--statement-file-keys (make-hash-table :test 'equal)
-  "Map each statement file's true name to the keys loaded or saved for it.")
+(define-obsolete-variable-alias 'gams-statement-file-already-read
+  'gams-user-data-file-already-read "8.1")
+(defvar gams-user-data-file-already-read nil
+  "Non-nil means that `gams-user-data-file' has already been read.")
+(defvar gams--user-data-file-keys (make-hash-table :test 'equal)
+  "Map each user data file's true name to the keys loaded or saved for it.")
+(defconst gams--legacy-user-data-file
+  (concat user-emacs-directory "gams-statement.txt")
+  "The default user data file used before version 8.1.")
 (defvar gams-user-identifier-item-alist nil
   "The list of combinations of items defined by users.")
 (defvar gams-user-identifier-item-alist-initial nil)
 
-(defconst gams--statement-variables
+(defconst gams--user-data-variables
   '((:commands . gams-user-command-alist)
     (:options . gams-user-option-alist)
     (:statements . gams-user-statement-list)
     (:dollar-controls . gams-user-dollar-control-list)
     (:outline-items . gams-user-outline-item-alist)
     (:identifier-items . gams-user-identifier-item-alist))
-  "Settings stored in version 1 of the statement file.")
+  "Settings stored in version 1 of the user data file.")
 
-(defun gams--check-statement-value (key value)
+(defun gams--check-user-data-value (key value)
   "Signal an error if VALUE does not have the expected shape for KEY."
   (unless (and
            (listp value) (cl-list-length value)
@@ -828,7 +843,7 @@ Taken from `org-level-color-stars-only'."
             value))
     (error "Invalid GAMS setting for %S" key)))
 
-(defun gams--read-statement-data ()
+(defun gams--read-user-data ()
   "Read and validate the current buffer as versioned or legacy GAMS settings."
   (goto-char (point-min))
   (let (forms settings)
@@ -844,7 +859,7 @@ Taken from `org-level-color-stars-only'."
           (while fields
             (let ((key (pop fields)))
               (unless (and (or (eq key :version)
-                               (assq key gams--statement-variables))
+                               (assq key gams--user-data-variables))
                            (consp fields) (not (plist-member settings key)))
                 (error "Unknown, incomplete or duplicate GAMS setting %S" key))
               (setq settings (plist-put settings key (pop fields)))))
@@ -854,28 +869,40 @@ Taken from `org-level-color-stars-only'."
       (dolist (form forms)
         (pcase form
           (`(setq ,variable (quote ,value))
-           (let ((field (rassq variable gams--statement-variables)))
+           (let ((field (rassq variable gams--user-data-variables)))
              (unless field (error "Unknown legacy GAMS variable %S" variable))
              (setq settings (plist-put settings (car field) value))))
           (_ (error "Unsupported expression in legacy GAMS settings")))))
-    (dolist (field gams--statement-variables)
-      (gams--check-statement-value (car field) (plist-get settings (car field))))
+    (dolist (field gams--user-data-variables)
+      (gams--check-user-data-value (car field) (plist-get settings (car field))))
     settings))
 
-(defun gams--read-statement-file (file)
+(defun gams--read-user-data-file (file)
   "Return validated settings from FILE, or nil if it does not exist."
   (when (file-exists-p file)
     (with-temp-buffer
       (insert-file-contents file)
       (with-syntax-table emacs-lisp-mode-syntax-table
-        (gams--read-statement-data)))))
+        (gams--read-user-data)))))
 
-(defun gams--save-statement-setting (key value previous)
+(defun gams--user-data-source-file ()
+  "Return the true name of the file from which user data are read.
+This is `gams-user-data-file' unless that file does not exist and
+`gams--legacy-user-data-file' does.  In that case return the legacy
+file so that its data are migrated on the next save."
+  (file-truename
+   (if (and (not (file-exists-p gams-user-data-file))
+            (file-exists-p gams--legacy-user-data-file))
+       gams--legacy-user-data-file
+     gams-user-data-file)))
+
+(defun gams--save-user-data (key value previous)
   "Save VALUE for KEY, checking PREVIOUS against the latest settings in the file."
-  (gams--check-statement-value key value)
-  (let* ((file (file-truename gams-statement-file))
+  (gams--check-user-data-value key value)
+  (let* ((file (file-truename gams-user-data-file))
+         (source (gams--user-data-source-file))
          (visiting (find-buffer-visiting file))
-         (known-keys (gethash file gams--statement-file-keys))
+         (known-keys (gethash source gams--user-data-file-keys))
          (print-length nil)
          (print-level nil)
          (print-escape-newlines t)
@@ -888,7 +915,7 @@ Taken from `org-level-color-stars-only'."
         (set-buffer-modified-p t)
         (lock-buffer)
         (unwind-protect
-            (let ((data (gams--read-statement-file file)))
+            (let ((data (gams--read-user-data-file source)))
               (when (if (plist-member data key)
                         (and (not (equal (plist-get data key) previous))
                              (not (equal (plist-get data key) value)))
@@ -913,27 +940,29 @@ Taken from `org-level-color-stars-only'."
                 (set-file-modes temporary (file-modes file)))
               (rename-file temporary file t)
               (setq temporary nil)
-              (puthash file (cl-adjoin key known-keys) gams--statement-file-keys))
+              (puthash file (cl-adjoin key known-keys) gams--user-data-file-keys)
+              (unless (equal source file)
+                (message "Migrated GAMS user data from %s to %s" source file)))
           (unlock-buffer)
           (when temporary (delete-file temporary)))))))
 
-(if (and (not gams-statement-file-already-read)
-         (file-exists-p gams-statement-file))
-    (condition-case err
-        (progn
-          (let* ((file (file-truename gams-statement-file))
-                 (data (gams--read-statement-file file))
-                 keys)
-            (dolist (field gams--statement-variables)
-              (when (plist-member data (car field))
-                (set-default (cdr field) (plist-get data (car field)))
-                (push (car field) keys)))
-            (puthash file keys gams--statement-file-keys))
-          (setq gams-statement-file-already-read t))
-      (error
-       (message "Error(s) in %s!  Need to check; %s"
-            gams-statement-file (error-message-string err))
-       (sleep-for 1))))
+(let ((source (gams--user-data-source-file)))
+  (if (and (not gams-user-data-file-already-read)
+           (file-exists-p source))
+      (condition-case err
+          (progn
+            (let* ((data (gams--read-user-data-file source))
+                   keys)
+              (dolist (field gams--user-data-variables)
+                (when (plist-member data (car field))
+                  (set-default (cdr field) (plist-get data (car field)))
+                  (push (car field) keys)))
+              (puthash source keys gams--user-data-file-keys))
+            (setq gams-user-data-file-already-read t))
+        (error
+         (message "Error(s) in %s!  Need to check; %s"
+                  source (error-message-string err))
+         (sleep-for 1)))))
 
 (setq gams-user-identifier-item-alist-initial
       (copy-tree gams-user-identifier-item-alist))
@@ -2808,7 +2837,7 @@ IF FLAG is non-nil, use upper case."
   "The list of gams command defined by users.
 If you register the new command in the process
 menu (`C-cC-to'), they are store in this variable and saved into the file
-defined by `gams-statement-file'.")
+defined by `gams-user-data-file'.")
 
 (defvar gams-user-command-alist-initial nil)
 (setq gams-user-command-alist-initial (copy-tree gams-user-command-alist))
@@ -2828,7 +2857,7 @@ and `gams-user-option-alist' are combined.")
   "The list of combinations of options defined by users.
 If you register the new option combinations in the process
 menu (`C-cC-to'), they are store in this variable and saved into the file
-defined by `gams-statement-file'.")
+defined by `gams-user-data-file'.")
 
 (defvar gams-user-option-alist-initial nil)
 (setq gams-user-option-alist-initial (copy-tree gams-user-option-alist))
@@ -3324,10 +3353,10 @@ NAME is the name of a new statement or dollar-control registered.  If FLAG is
 non-nil, it is a dollar-control."
   (interactive)
   (let* ((key (if flag :dollar-controls :statements))
-         (variable (cdr (assq key gams--statement-variables)))
+         (variable (cdr (assq key gams--user-data-variables)))
          (previous (symbol-value variable))
          (value (cons name previous)))
-    (gams--save-statement-setting key value previous)
+    (gams--save-user-data key value previous)
     (set variable value)
     (gams-statement-update)))
 
@@ -4999,12 +5028,12 @@ BUFF is buffer name."
 
 (defun gams-register-option ()
   "Save the content of `gams-user-option-alist'.
-Save to the file `gams-statement-file'."
+Save to the file `gams-user-data-file'."
   (gams-register-option-command))
 
 (defun gams-register-command ()
   "Save the content of `gams-user-option-alist'.
-Save to the file `gams-statement-file'."
+Save to the file `gams-user-data-file'."
   (gams-register-option-command t))
 
 (defun gams-option-updated (&optional com)
@@ -5020,11 +5049,11 @@ If COM is non-nil, update command."
   (when (gams-option-updated com)
     (if com
         (progn
-          (gams--save-statement-setting :commands gams-user-command-alist
-                                        gams-user-command-alist-initial)
+          (gams--save-user-data :commands gams-user-command-alist
+                                gams-user-command-alist-initial)
           (setq gams-user-command-alist-initial (copy-tree gams-user-command-alist)))
-      (gams--save-statement-setting :options gams-user-option-alist
-                                    gams-user-option-alist-initial)
+      (gams--save-user-data :options gams-user-option-alist
+                            gams-user-option-alist-initial)
       (setq gams-user-option-alist-initial (copy-tree gams-user-option-alist)))))
 
 (defun gams-opt-edit (&optional com)
@@ -10432,8 +10461,8 @@ To register the viewable item combinations, use `gams-sil-select-item'."
   "Save the user's identifier display settings."
   (interactive)
   (unless (equal gams-user-identifier-item-alist gams-user-identifier-item-alist-initial)
-    (gams--save-statement-setting :identifier-items gams-user-identifier-item-alist
-                                  gams-user-identifier-item-alist-initial)
+    (gams--save-user-data :identifier-items gams-user-identifier-item-alist
+                          gams-user-identifier-item-alist-initial)
     (setq gams-user-identifier-item-alist-initial (copy-tree gams-user-identifier-item-alist))))
 
 (defun gams-sil-item-add ()
@@ -13942,8 +13971,8 @@ To register the viewable item combinations, use `gams-ol-select-item'."
   "Save the user's outline display settings."
   (interactive)
   (unless (equal gams-user-outline-item-alist gams-user-outline-item-alist-initial)
-    (gams--save-statement-setting :outline-items gams-user-outline-item-alist
-                                  gams-user-outline-item-alist-initial)
+    (gams--save-user-data :outline-items gams-user-outline-item-alist
+                          gams-user-outline-item-alist-initial)
     (setq gams-user-outline-item-alist-initial (copy-tree gams-user-outline-item-alist))))
 
 (defun gams-ol-item-add ()
@@ -17669,7 +17698,7 @@ I forgot what this function is..."
    'gams-sil-window-height
    'gams-sil-window-width
    'gams-special-comment-symbol
-   'gams-statement-file
+   'gams-user-data-file
    'gams-statement-name
    'gams-statement-upcase
    'gams-system-directory

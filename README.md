@@ -362,8 +362,8 @@ Please also read the sample file `gams-setting-sample.el`.
 - `gams-process-command-option` ["ll=0 lo=3 pw=100 ps=9999"]
   - Command line options passed to GAMS.
 
-- `gams-statement-file` ["~/.emacs.d/gams-statement.txt"]
-  - The name of the file in which user-specific statements are stored.
+- `gams-user-data-file` ["~/.emacs.d/gams-user-data.txt"]
+  - The name of the file in which user-specific data are stored, such as registered GAMS commands, command line options, statements, dollar control options, and items for the outline and identifier list buffers. This variable was formerly named `gams-statement-file`, which still works as an obsolete alias. If this file does not exist, data in the old default file `~/.emacs.d/gams-statement.txt` are read and saved to this file on the next save.
 
 - `gams-fill-column` [80]
   - The column number used for `fill-paragraph` and `auto-fill-mode`.
