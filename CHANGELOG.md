@@ -11,6 +11,8 @@ Change logs of GAMS mode.
 Unreleased
 ----------------------------------
 
+* Prevent saves from restoring externally deleted setting keys.
+* Preserve the selected GAMS command or option when deleting other entries.
 * Remove gams-clean-files-and-folders to prevent accidental deletion.
 * Select the template edit buffer before enabling its major mode.
 * Fix template loading, saving, and conflict detection.

@@ -4895,20 +4895,24 @@ If COM is non-nil, command is added."
     (message (concat mess (format "\"%s\"" opt)))))
 
 (defun gams-opt-renumber (&optional com)
-  "Change the number of option alist.
-If COM is non-nil, change command."
+  "Renumber user options and keep the surviving selection.
+If COM is non-nil, renumber commands instead."
   (let* ((alist (if com gams-user-command-alist gams-user-option-alist))
+         (current (if com gams-current-command-num gams-current-option-num))
          (num (gams-list-length alist))
+         (new-selection "default")
          new-alist)
-    (while alist
-      (setq new-alist
-            (cons (cons (number-to-string num) (cdr (car alist)))
-                  new-alist))
-      (setq num (1- num))
-      (setq alist (cdr alist)))
+    (dolist (entry alist)
+      (let ((new-num (number-to-string num)))
+        (when (and (not (equal current "default")) (equal (car entry) current))
+          (setq new-selection new-num))
+        (push (cons new-num (cdr entry)) new-alist))
+      (setq num (1- num)))
     (if com
-        (setq gams-user-command-alist (reverse new-alist))
-      (setq gams-user-option-alist (reverse new-alist)))))
+        (setq gams-current-command-num new-selection
+              gams-user-command-alist (nreverse new-alist))
+      (setq gams-current-option-num new-selection
+            gams-user-option-alist (nreverse new-alist)))))
 
 ;;; from alist.el
 (defun gams-del-alist (key alist)
@@ -4938,8 +4942,6 @@ Return the modified ALIST."
           ;; renumbering.
           (gams-opt-renumber)
           (gams-opt-make-alist)
-          (when (equal num gams-current-option-num)
-            (setq gams-current-option-num "default"))
           (gams-opt-view)))))))
 
 (defun gams-opt-return-option (&optional com num)
@@ -5136,8 +5138,6 @@ BUFF is buffer name."
           ;; renumbering.
           (gams-opt-renumber t)
           (gams-opt-make-alist t)
-          (when (equal num gams-current-command-num)
-            (setq gams-current-command-num "default"))
           (gams-opt-view t)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
