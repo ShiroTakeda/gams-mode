@@ -12,23 +12,19 @@ Time-stamp: <2026-12-02 14:33:40 st>
 
 ## Items from the code review of gams-mode.el (2026-12-02)
 
-Line numbers refer to gams-mode.el at the time of the review. Items 6-11
+Line numbers refer to gams-mode.el at the time of the review. Items 7-11
 have medium priority. All high priority items have been fixed: item 1
 (gams-mode-hook run twice), item 2 (kill-all-local-variables in
 gams-ps-mode), item 3 (a second GAMS process in the same process buffer),
 item 4 (killed buffers in gams-process-sentinel), and item 5 (errors in
-gams-kill-emacs-hook). Note on item 4: in Emacs 31 a killed GMS buffer keeps
-its buffer-file-name, so the log file error was not reproduced, and the
+gams-kill-emacs-hook). Item 6 (user strings passed as format strings to
+message) has also been fixed. Note on item 4: in Emacs 31 a killed GMS buffer
+keeps its buffer-file-name, so the log file error was not reproduced, and the
 sentinel restored the selected window, so it did not steal focus; the fix
 still guards against both. Note on item 5: in Emacs 28, 30, and 31 an error
 in kill-emacs-hook did not abort exiting, but it skipped the remaining saves;
-Emacs 25-27 were not checked.
-
-### TODO 6. Do not pass user strings as format strings to message.
-
-(message (concat ...)) and (message (format ...)) at lines 1040, 4899, 4981,
-5050, and others fail when an option or file name contains "%" (for example
-%gams.sysdir%). Use (message "%s" ...).
+Emacs 25-27 were not checked. Note on item 6: calls whose arguments contain
+only constant strings were left as they are; see item 12.
 
 ### TODO 7. Disable font-lock with (font-lock-mode -1).
 
@@ -76,6 +72,12 @@ same file (line 3174). Use \\' instead of $ in "\\.\\(GMS\\|gms\\)$".
   (line 1022).
 - Use make-sparse-keymap instead of make-keymap. gams-mode-load-hook is an
   obsolete style; with-eval-after-load is preferred.
+- gams-fill-paragraph-sub calls (message paragraph-start), which looks like
+  leftover debug code; it shows the regexp on every M-q (line 3850).
+- Typo "Relpaced" in the message after replacing a statement or dollar
+  control option (line 5244).
+- Many calls still pass constant strings as (message (format "...")) or
+  (message (concat ...)). They are harmless but could be simplified.
 
 ### TODO 13. Tests and project structure.
 

@@ -1066,7 +1066,7 @@ grouping constructs."
 	(insert-file-contents file)
 	(let ((content (buffer-string)))
 	  (split-string (replace-regexp-in-string "\"" "" content) "\n" t)))
-    (progn (message (concat file " file cannot be found."))
+    (progn (message "%s file cannot be found." file)
 	   (sit-for 1)
 	   nil)))
 
@@ -4453,9 +4453,8 @@ The directory of the local GAMS documents is determined by the variable
             (funcall gams-browse-url-function
                      (browse-url-file-url (concat docs-dir "index.html")))
           (message
-           (format
-            "\"%s\" does not exist. Check `gams-docs-directory' setting."
-            (concat docs-dir "index.html"))))))
+           "\"%s\" does not exist. Check `gams-docs-directory' setting."
+           (concat docs-dir "index.html")))))
     (setq default-directory def-dir)))
 
 
@@ -4937,7 +4936,7 @@ If COM is non-nil, command is added."
     (gams-opt-add-new-option-to-alist opt com)
     (gams-opt-view com)
     (setq mess (if com "Added the new command " "Added the new option "))
-    (message (concat mess (format "\"%s\"" opt)))))
+    (message "%s\"%s\"" mess opt)))
 
 (defun gams-opt-renumber (&optional com)
   "Renumber user options and keep the surviving selection.
@@ -5019,10 +5018,9 @@ Non-nil of COM -> command."
       (if com
           (setq gams-current-command-num num)
         (setq gams-current-option-num num))
-      (message (format
-                (if com "GAMS command changed to \"%s\""
-                  "GAMS command line option changed to \"%s\"")
-                (gams-opt-return-option com)))
+      (message (if com "GAMS command changed to \"%s\""
+                 "GAMS command line option changed to \"%s\"")
+               (gams-opt-return-option com))
       (switch-to-buffer (if com gams-command-gms-buffer gams-opt-gms-buffer))
       (kill-buffer cur-buf)
       (delete-other-windows))))
@@ -5242,8 +5240,8 @@ options."
             (setq gams-dollar-control-name new)
           (setq gams-statement-name new))
         (message
-         (if type (concat "Relpaced `$" old "' with `$" new "'.")
-           (concat "Relpaced `" old "' with `" new "'.")))))))
+         (if type "Relpaced `$%s' with `$%s'." "Relpaced `%s' with `%s'.")
+         old new)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -6264,10 +6262,9 @@ and show its meaning in another window if error number is displayed."
             (setq b-point (line-end-position))
             (if (re-search-forward " at line \\([0-9]+\\)" b-point t)
                 (message
-                 (concat mess
-                         (format "Error is found!  Type `%s' if you want to jump to the error line %s."
-                                 gams-lk-5 (gams-buffer-substring (match-beginning 1)
-                                                                  (match-end 1)))))
+                 "%sError is found!  Type `%s' if you want to jump to the error line %s."
+                 mess gams-lk-5 (gams-buffer-substring (match-beginning 1)
+                                                       (match-end 1)))
               (message (concat mess "Error is found!")))
             (goto-char a-point)
             nil)
@@ -7147,7 +7144,7 @@ If PAGE is non-nil, page scroll."
 
       (if (file-exists-p fname)
           (find-file fname)
-        (message (format "%s does not exist!" fname))))))
+        (message "%s does not exist!" fname)))))
 
 (defvar gams-ifs-mode-map (make-keymap) "Keymap.")
 (let ((map gams-ifs-mode-map))
@@ -7824,7 +7821,7 @@ The following commands are available in this mode.
           (line-num (count-lines (point-min) (+ 1 (point))))
           key)
       ;; Delete.
-      (message (format "Do you really want to delete `%s'?  Type `y' if yes." temp-name))
+      (message "Do you really want to delete `%s'?  Type `y' if yes." temp-name)
       (setq key (read-char))
       (when (equal key ?y)
         (forward-line 1)
@@ -8291,7 +8288,7 @@ and return nil if no marker is found."
       (if (file-exists-p file)
           (progn (gams-temp-load-template-file file)
                  (setq change t))
-        (message (format "`%s' does not exist. Create it? Type `y' if yes." file))
+        (message "`%s' does not exist. Create it? Type `y' if yes." file)
         (setq key (read-char))
         (when (equal key (string-to-char "y"))
           (gams-temp-create-template-file file nil)
@@ -8519,7 +8516,7 @@ This command cannot identify aliased set identifer."
       (if (file-readable-p mfile)
           (progn (find-file mfile)
                  (setq mbuf (current-buffer)))
-        (error (format "Master file '%s' does not exist." mfile))))
+        (error "Master file '%s' does not exist." mfile)))
 
     (setq silbuf (gams-sil-return-buffer mbuf))
     (setq already-p (get-buffer silbuf))
@@ -8534,7 +8531,7 @@ This command cannot identify aliased set identifer."
                                        gams-id-structure))
                    (get-buffer-create silbuf))
           (error
-           (message (format "%S" err))
+           (message "%S" err)
            (kill-buffer silbuf)))))
     (setq cfnum (gams-sil-return-file-num cfile)
           idlist gams-id-structure)
@@ -8882,13 +8879,9 @@ after use."
       (other-window 1)
       (if (string-match "par\\|var\\|set\\|equ\\|mod\\|def\\|mps"
                         (symbol-name type))
-          (message
-           (concat
-            (format "\"%s\" defined in %s: " id (file-name-nondirectory fname))
-            gams-sil-mess-1))
-        (message (concat
-                  (format "In %s: " (file-name-nondirectory fname))
-                  gams-sil-mess-1))))))
+          (message "\"%s\" defined in %s: %s"
+                   id (file-name-nondirectory fname) gams-sil-mess-1)
+        (message "In %s: %s" (file-name-nondirectory fname) gams-sil-mess-1)))))
 
 (defun gams-sil-show-calling-point ()
   "Show point where GAMS-SIL was called from."
@@ -9583,7 +9576,7 @@ Return the new file number."
         idstr)
     (save-excursion
       (if (not (file-readable-p mfile))
-          (message (format "File \"%s\" is not readable." mfile))
+          (message "File \"%s\" is not readable." mfile)
         (when (not (equal mode-name "GAMS"))
           (gams-mode))
         (when (not (rassoc mfile gams-file-list))
@@ -11003,15 +10996,14 @@ $batinclude or $include."
              (t nil)))
       (if fname
           (progn
-            (message (format "Open `%s'" fname))
+            (message "Open `%s'" fname)
             (delete-other-windows)
             (split-window)
             (other-window 1)
             (find-file fname))
-        (message
-         (concat
-          (format "The file '%s' does not exist!  " temp-fname)
-          "This command is valid on the file name."))))))
+        (message (concat "The file '%s' does not exist!  "
+                         "This command is valid on the file name.")
+                 temp-fname)))))
 
 (defvar gams-get-identifier-name-history nil "Holds history of identifer.")
 (put 'gams-get-identifier-name-history 'no-default t)
@@ -11243,7 +11235,7 @@ When RESCAN is non-nil, rebuild all identifier metadata."
         mbuf)
     (save-excursion
       (if (not (setq mbuf (gams-sil-get-file-buffer-force mfile)))
-          (error (format "Master file \"%s\" does not exist! Check master file setting." mfile))
+          (error "Master file \"%s\" does not exist! Check master file setting." mfile)
         (set-buffer mbuf)
 
         (when (or rescan (not gams-id-structure))
@@ -11836,11 +11828,9 @@ Return the alist for `gams-file-structure'."
     (other-window 2)
     (gams-highline-off)
     (gams-sid-show-result po len fnum flist cbuf cpo)
-    (message
-     (concat
-      (format "\"%s\" in \"%s\": " name
-              (file-name-nondirectory (buffer-file-name cbuf)))
-      gams-sid-mess-1))))
+    (message "\"%s\" in \"%s\": %s" name
+             (file-name-nondirectory (buffer-file-name cbuf))
+             gams-sid-mess-1)))
 
 (defun gams-sid-show-result-def (name res flist &optional nomess)
   "Display declaration of NAME described by RES/FLIST.
@@ -14342,7 +14332,7 @@ See also the variable `gams-gamslib-command'."
             (setq dir (cdr (assoc type gams-modlib-directory-list)))
             (if (not dir)
                 ;;
-                (message (format "%s does not exist." dir))
+                (message "%s does not exist." dir)
               ;;
               (setq sfile (concat dir "/" (cdr (assoc type gams-modlib-summary-file))))
               (set-buffer (get-buffer-create tbuf))
@@ -14770,7 +14760,7 @@ If there is no marked items, the item of the current line is extracted."
       (setq item (gams-modlib-return-item type seqnr))
       (setq name (cdr (assoc name-ind item)))
       (message
-       (format "Extract model `%s'? type `y' if yes." name))
+       "Extract model `%s'? type `y' if yes." name)
       (setq key (read-char))
       (when (equal key ?y)
         (setq dir (read-file-name
@@ -14778,7 +14768,7 @@ If there is no marked items, the item of the current line is extracted."
                    (or gams-modlib-extract-dir default-directory)
                    nil  t))
         (gams-modlib-extract-files-internal type (list seqnr) dir)
-        (message (format "Model `%s' is extracted to `%s'. Open the file? type `y' if yes." name dir))
+        (message "Model `%s' is extracted to `%s'. Open the file? type `y' if yes." name dir)
         (setq key (read-char))
         (when (equal key ?y)
           (setq fname (cdr (assoc "file" item)))
@@ -14805,7 +14795,7 @@ If there is no marked items, the item of the current line is extracted."
                    nil t))
         (when dir
           (gams-modlib-extract-files-internal type item-l dir)
-          (message (format "Marked models are extracted to `%s'. Open the directory? type `y' if yes." dir))
+          (message "Marked models are extracted to `%s'. Open the directory? type `y' if yes." dir)
           (setq key (read-char))
           (when (equal key ?y)
             (find-file dir))
@@ -14836,9 +14826,9 @@ DIR: the destination directory."
      #'(lambda (x)
          (call-process glib nil nil nil "-lib" lib x dirname)
          (setq co (1+ co))
-         (message (format "Extracting model `%s' [%d%%%%]"
-                          x
-                          (/ (* 100 co) t-co))))
+         (message "Extracting model `%s' [%d%%]"
+                  x
+                  (/ (* 100 co) t-co)))
      (reverse list))))
 
 (defvar gams-modlib-last-sort nil)
@@ -15028,8 +15018,7 @@ Models that include words cge `or' mpsge are searched."
             (concat (cdr (assoc type gams-modlib-directory-list))
                     "/"
                     (cdr (assoc "file" ele))))
-      (message (concat
-                (format "Searching %s..." word)))
+      (message "Searching %s..." word)
       (while ele
         (setq ele2 (car ele))
         (when (string-match reg (cdr ele2))
@@ -15300,7 +15289,7 @@ If PAGE is non-nil, page scroll."
         (if (file-exists-p g-file)
             (progn (find-file g-file)
                   (delete-other-windows))
-          (message (format "%s does not exist." g-file)))))))
+          (message "%s does not exist." g-file))))))
 
 (defun gams-lxi-get-lxi-file-name (file)
   (let ((lst-sub (file-name-sans-extension file)))
@@ -15855,11 +15844,10 @@ If PAGE is non-nil, page scroll."
 
 (defun gams-lxi-show-item-process (lst buff beg end)
   (let (com)
-    (message
-     (format "Importing line %s-%s from the LST file %s"
+    (message "Importing line %s-%s from the LST file %s"
              (number-to-string beg)
              (number-to-string end)
-             (file-name-nondirectory lst)))
+             (file-name-nondirectory lst))
     (setq buffer-read-only nil)
     (erase-buffer)
     (setq com
@@ -15915,9 +15903,8 @@ If PAGE is non-nil, page scroll."
       (let ((pc (/ (* 100.0 lnum) tlnum))
             (pc-b (if (equal beg 1) 0 (/ (* 100.0 beg) tlnum)))
             (pc-e (/ (* 100.0 end) tlnum)))
-        (message
-         (concat (format "On line %d (%d%%%%) (%d%%%%-%d%%%% displayed): " lnum pc pc-b pc-e)
-                 gams-lxi-key-sub))))))
+        (message "On line %d (%d%%) (%d%%-%d%% displayed): %s"
+                 lnum pc pc-b pc-e gams-lxi-key-sub)))))
 
 (defun gams-lxi-toggle-fold-item-internal (&optional po)
   (interactive)

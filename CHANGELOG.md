@@ -11,6 +11,9 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Show messages correctly when an option, file name, or other user string
+  contains "%" (for example `%gams.sysdir%`). Such strings are no longer
+  passed to `message` and `error` as format strings.
 * Keep saving GAMS mode data at exit when one save fails. Each save in
   `gams-kill-emacs-hook` now reports its error as a message instead of
   skipping the remaining saves.
