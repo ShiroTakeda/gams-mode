@@ -8,7 +8,7 @@ Maintainer: Shiro Takeda
 Change logs of GAMS mode.
 ====================================================
 
-Unreleased
+Version 8.0
 ----------------------------------
 
 * Rename `gams-statement-file` to `gams-user-data-file` and change its default

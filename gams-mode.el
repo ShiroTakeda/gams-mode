@@ -88,7 +88,7 @@
 ;;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(defconst gams-mode-version "7.00"
+(defconst gams-mode-version "8.0"
   "Version of ‘GAMS’ mode.")
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -156,7 +156,7 @@ https://www.gams.com/latest/docs/UG_GamsCall.html#UG_GamsCall_ListOfCommandLineP
   :type 'string
   :group 'gams)
 
-(define-obsolete-variable-alias 'gams-statement-file 'gams-user-data-file "8.1")
+(define-obsolete-variable-alias 'gams-statement-file 'gams-user-data-file "8.0")
 
 (defcustom gams-user-data-file (concat user-emacs-directory "gams-user-data.txt")
   "The name of the file in which user specific data are stored.
@@ -166,7 +166,7 @@ buffers, they are saved in this file as versioned Lisp data.  Legacy
 generated settings are read on startup and converted the next time
 settings are saved.
 
-If this file does not exist but the file used before version 8.1
+If this file does not exist but the file used before version 8.0
 \(\"gams-statement.txt\" in `user-emacs-directory') does, the data are
 read from the old file and written to this file on the next save.
 The old file is left unchanged."
@@ -803,14 +803,14 @@ Taken from `org-level-color-stars-only'."
 (setq-default gams-inlinecom-symbol-end nil)
 
 (define-obsolete-variable-alias 'gams-statement-file-already-read
-  'gams-user-data-file-already-read "8.1")
+  'gams-user-data-file-already-read "8.0")
 (defvar gams-user-data-file-already-read nil
   "Non-nil means that `gams-user-data-file' has already been read.")
 (defvar gams--user-data-file-keys (make-hash-table :test 'equal)
   "Map each user data file's true name to the keys loaded or saved for it.")
 (defconst gams--legacy-user-data-file
   (concat user-emacs-directory "gams-statement.txt")
-  "The default user data file used before version 8.1.")
+  "The default user data file used before version 8.0.")
 (defvar gams-user-identifier-item-alist nil
   "The list of combinations of items defined by users.")
 (defvar gams-user-identifier-item-alist-initial nil)
