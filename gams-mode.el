@@ -7734,6 +7734,7 @@ The following commands are available in this mode.
 (defun gams-temp-add ()
   "Add a new template."
   (interactive)
+  (setq gams-temp-window-configuration (current-window-configuration))
   ;; kill template buffers.
   (kill-buffer gams-temp-cont-buffer)
   (pop-to-buffer gams-temp-edit-buffer)
