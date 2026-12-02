@@ -12,18 +12,14 @@ Time-stamp: <2026-12-02 14:33:40 st>
 
 ## Items from the code review of gams-mode.el (2026-12-02)
 
-Line numbers refer to gams-mode.el at the time of the review. Items 4-5 have
+Line numbers refer to gams-mode.el at the time of the review. Item 5 has
 high priority, items 6-11 medium priority. Item 1 (gams-mode-hook run twice),
-item 2 (kill-all-local-variables in gams-ps-mode), and item 3 (a second GAMS
-process in the same process buffer) have been fixed.
-
-### TODO 4. Handle killed buffers in gams-process-sentinel.
-
-- set-buffer fails if the process buffer was killed (line 3973).
-- With gams-process-log-to-file, buffer-file-name of a killed GMS buffer is
-  nil and file-name-sans-extension fails (line 4002).
-- Check buffer-live-p. The sentinel also calls select-frame and select-window
-  asynchronously, which steals focus.
+item 2 (kill-all-local-variables in gams-ps-mode), item 3 (a second GAMS
+process in the same process buffer), and item 4 (killed buffers in
+gams-process-sentinel) have been fixed. Note on item 4: in Emacs 31 a killed
+GMS buffer keeps its buffer-file-name, so the log file error was not
+reproduced, and the sentinel restored the selected window, so it did not steal
+focus; the fix still guards against both.
 
 ### TODO 5. Protect gams-kill-emacs-hook against errors.
 

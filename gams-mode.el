@@ -4009,9 +4009,11 @@ STATE is the event description supplied to the process sentinel."
                        0 (string-match "\n" state-mess))))
     (cond
      ;; If process-status is exit or signal.
-     ((memq status '(signal exit))
+     ;; Do nothing if the process buffer has been killed.
+     ((and (memq status '(signal exit))
+           (buffer-live-p (process-buffer proc)))
       (save-excursion
-        (let ((sw (selected-window)) w err temp)
+        (let (w err temp)
           (set-buffer (process-buffer proc))
           (goto-char (point-max))
           (insert
@@ -4028,24 +4030,24 @@ STATE is the event description supplied to the process sentinel."
           (setq gams-ps-compile-start-time 0)
           ;; log file.
           (when gams-process-log-to-file
-            (let* ((gms-file (buffer-file-name gams-ps-gms-buffer))
-                   (log-file
-                    (concat (expand-file-name (file-name-sans-extension gms-file)) "." gams-log-file-extension)))
-              (write-region (point-min) (point-max) log-file)))
-          (modify-frame-parameters
-           gams-ps-frame (list (cons 'name gams-ps-orig-frame-title)))
+            (let ((gms-file (and (bufferp gams-ps-gms-buffer)
+                                 (buffer-file-name gams-ps-gms-buffer))))
+              (when gms-file
+                (write-region (point-min) (point-max)
+                              (concat (expand-file-name
+                                       (file-name-sans-extension gms-file))
+                                      "." gams-log-file-extension)))))
+          (when (frame-live-p gams-ps-frame)
+            (modify-frame-parameters
+             gams-ps-frame (list (cons 'name gams-ps-orig-frame-title))))
           (setq err (gams-process-error-exist-p))
-          (cond
-           ((and gams-frame-feature-p
-                 (setq w (get-buffer-window (current-buffer) t)))
-            (select-frame (window-frame w))
-            (select-window w)
-            (goto-char (point-max))
-            (recenter -1))
-           ((setq w (get-buffer-window (current-buffer)))
-            (select-window w)
-            (goto-char (point-max))
-            (recenter -1)))
+          ;; Scroll the process window to the end without changing the
+          ;; selected window and frame.
+          (when (setq w (get-buffer-window (current-buffer)
+                                           (and gams-frame-feature-p t)))
+            (with-selected-window w
+              (goto-char (point-max))
+              (recenter -1)))
           ;; Enable `view-mode` to prevent further editing
           (view-mode 1)
 	  ;; Enable compilation minor mode to be able to jump to errors
@@ -4062,7 +4064,6 @@ STATE is the event description supplied to the process sentinel."
 	  ;; Remove the fboundp check when minimum Emacs version is 27.1+
 	  (when (fboundp 'next-error-select-buffer)
 	    (next-error-select-buffer (current-buffer)))
-          (select-window sw)
           (let* ((code (process-exit-status proc))
                  (failure (cond ((eq status 'signal)
                                  (format "terminated by signal %d" code))

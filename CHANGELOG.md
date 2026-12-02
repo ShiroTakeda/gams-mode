@@ -11,6 +11,10 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Make `gams-process-sentinel` robust against killed buffers and deleted
+  frames. Do nothing if the process buffer has been killed, skip the log file
+  if the GMS file name is unknown, and scroll the process window without
+  changing the selected window and frame.
 * Ask before starting GAMS when a GAMS process for the same file is still
   running. If confirmed, the old process is killed without running its
   sentinel; otherwise GAMS is not started.
