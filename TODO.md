@@ -1,7 +1,7 @@
 <!--
 Author:			Shiro Takeda
 First-written:  <2026-11-28>
-Time-stamp: <2026-12-03 13:42:38 st>
+Time-stamp: <2026-12-03 14:06:24 st>
 -->
 
 ------------------------------------------------------------
@@ -12,8 +12,8 @@ Time-stamp: <2026-12-03 13:42:38 st>
 
 ## Items from the code review of gams-mode.el (2026-12-02)
 
-Line numbers refer to gams-mode.el at the time of the review. Items 10 and
-11 have medium priority. All high priority items have been fixed: item 1
+Line numbers refer to gams-mode.el at the time of the review. Item 11 has
+medium priority. All high priority items have been fixed: item 1
 (gams-mode-hook run twice), item 2 (kill-all-local-variables in
 gams-ps-mode), item 3 (a second GAMS process in the same process buffer),
 item 4 (killed buffers in gams-process-sentinel), and item 5 (errors in
@@ -29,6 +29,10 @@ as they are; see item 12. Item 9 ((require 'org)) has also been fixed: it was
 replaced with (require 'outline), because the orglike folding commands and the
 gams-title-face and gams-level-face-N faces use outline functions and faces.
 (require 'lisp-mode) was kept; lisp-mode is preloaded, so it costs nothing.
+Item 10 (autoload and auto-mode-alist entries) has also been fixed for both
+gams-mode and gams-lst-mode: the autoload calls naming the file "gams" were
+removed, because the ;;;###autoload cookies already provide them, and the
+regexps now end with \\' instead of $.
 
 ### TODO 8 (optional). Migrate old-style major modes to define-derived-mode.
 
@@ -53,11 +57,6 @@ discussion because of its size:
   bindings.
 - :interactive nil requires Emacs 28, so the modes would become commands.
 - Decide whether to add hook variables for modes that have none.
-
-### TODO 10. Fix the autoload and auto-mode-alist entries.
-
-(autoload 'gams-mode "gams" ...) names the wrong file and is unnecessary in the
-same file (line 3174). Use \\' instead of $ in "\\.\\(GMS\\|gms\\)$".
 
 ### TODO 11. Reduce side effects at load time.
 

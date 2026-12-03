@@ -11,6 +11,11 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Remove the `autoload` calls for `gams-mode` and `gams-lst-mode`, which named
+  the nonexistent file "gams". The `;;;###autoload` cookies already provide
+  correct autoloads. The `auto-mode-alist` regexps for GMS and LST files now
+  end with `\\'` instead of `$`, so they match only at the end of the file
+  name.
 * Do not load org. GAMS mode now requires outline instead, which provides the
   functions and faces it uses. If your settings use org functions in
   `gams-mode-hook` without loading org, add `(require 'org)` to them.

@@ -3203,9 +3203,7 @@ The following commands are available in the ‘GAMS’ mode:
 
 ;;; Autoload setting.
 ;;;###autoload
-(add-to-list 'auto-mode-alist '("\\.\\(GMS\\|gms\\)$" . gams-mode))
-
-(autoload 'gams-mode "gams" "Enter GAMS mode" t)
+(add-to-list 'auto-mode-alist '("\\.\\(GMS\\|gms\\)\\'" . gams-mode))
 
 (defun gams-unlogged-message (&rest args)
   "Display ARGS as a message, but avoid logging it in the *Messages* buffer."
@@ -6165,8 +6163,7 @@ The followings are page scroll commands.  Just changed to upper case letters.
 
 ;; For GAMS-LST mode.
 ;;;###autoload
-(add-to-list 'auto-mode-alist '("\\.\\(LST\\|lst\\)$" . gams-lst-mode))
-(autoload 'gams-lst-mode "gams" "Enter GAMS-LST mode" t)
+(add-to-list 'auto-mode-alist '("\\.\\(LST\\|lst\\)\\'" . gams-lst-mode))
 
 (defun gams-lst-help ()
   "Display help for the GAMS-LST mode."
