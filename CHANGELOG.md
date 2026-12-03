@@ -11,6 +11,11 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Turn font-lock on and off by calling `font-lock-mode` instead of setting
+  the variable with `setq`, which did not enable or disable fontification.
+  This affects `gams-ps-mode`, `gams-sil-mode`, and the GAMS-LXI and
+  GAMS-LXI-VIEW buffers, which are now fontified when
+  `global-font-lock-mode` is enabled.
 * Show messages correctly when an option, file name, or other user string
   contains "%" (for example `%gams.sysdir%`). Such strings are no longer
   passed to `message` and `error` as format strings.

@@ -1,7 +1,7 @@
 <!--
 Author:			Shiro Takeda
 First-written:  <2026-11-28>
-Time-stamp: <2026-12-02 14:33:40 st>
+Time-stamp: <2026-12-03 07:48:14 shiro>
 -->
 
 ------------------------------------------------------------
@@ -12,24 +12,20 @@ Time-stamp: <2026-12-02 14:33:40 st>
 
 ## Items from the code review of gams-mode.el (2026-12-02)
 
-Line numbers refer to gams-mode.el at the time of the review. Items 7-11
+Line numbers refer to gams-mode.el at the time of the review. Items 8-11
 have medium priority. All high priority items have been fixed: item 1
 (gams-mode-hook run twice), item 2 (kill-all-local-variables in
 gams-ps-mode), item 3 (a second GAMS process in the same process buffer),
 item 4 (killed buffers in gams-process-sentinel), and item 5 (errors in
 gams-kill-emacs-hook). Item 6 (user strings passed as format strings to
-message) has also been fixed. Note on item 4: in Emacs 31 a killed GMS buffer
-keeps its buffer-file-name, so the log file error was not reproduced, and the
-sentinel restored the selected window, so it did not steal focus; the fix
-still guards against both. Note on item 5: in Emacs 28, 30, and 31 an error
-in kill-emacs-hook did not abort exiting, but it skipped the remaining saves;
-Emacs 25-27 were not checked. Note on item 6: calls whose arguments contain
-only constant strings were left as they are; see item 12.
-
-### TODO 7. Disable font-lock with (font-lock-mode -1).
-
-(setq font-lock-mode nil) at lines 4196, 8659, 15291, 15344 and
-(setq font-lock-mode t) at lines 15320, 15551 only change the variable.
+message) and item 7 (font-lock-mode set with setq) have also been fixed. Note
+on item 4: in Emacs 31 a killed GMS buffer keeps its buffer-file-name, so the
+log file error was not reproduced, and the sentinel restored the selected
+window, so it did not steal focus; the fix still guards against both. Note on
+item 5: in Emacs 28, 30, and 31 an error in kill-emacs-hook did not abort
+exiting, but it skipped the remaining saves; Emacs 25-27 were not checked.
+Note on item 6: calls whose arguments contain only constant strings were left
+as they are; see item 12.
 
 ### TODO 8. Modernize old-style major mode definitions.
 

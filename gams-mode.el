@@ -4219,7 +4219,7 @@ PROC is process name and STRING is output string from process."
   (setq gams-ps-orig-frame-title (frame-parameter nil 'name))
   (make-local-variable 'gams-ps-frame)
   (setq gams-ps-frame (selected-frame))
-  (setq font-lock-mode nil))
+  (font-lock-mode -1))
 
 (defun gams-ps-back-to-gms ()
   "Jump back to gms buffer from GAMS process buffer."
@@ -8694,7 +8694,7 @@ This command cannot identify aliased set identifer."
    (gams-sil-item-make-alist gams-sil-view-item)
    (setq gams-sil-view-item-default (gams-sil-make-list-view-item gams-sil-view-item)))
  (setq truncate-lines t)
- (setq font-lock-mode nil)
+ (font-lock-mode -1)
  (run-hooks 'gams-sil-mode-hook)
  (setq buffer-read-only t))
 
@@ -15320,13 +15320,15 @@ For the details of GAMS-LXI mode, see `gams-lxi-sample.gms' file."
          (gms-buf (current-buffer))
          (lxi (gams-lxi-get-lxi-file-name lst))
          (lxi-buf (concat "*" (buffer-name) "-LXI*"))
-         alist alist-a alist-b)
+         alist alist-a alist-b fl-flag)
     (switch-to-buffer (get-buffer-create lxi-buf))
     ;;
     (when (not (equal mode-name "GAMS-LXI"))
       (gams-lxi-mode))
     (setq buffer-read-only nil)
-    (setq font-lock-mode nil)
+    (setq fl-flag font-lock-mode)
+    ;; Deactivate font-lock to make the process faster.
+    (font-lock-mode -1)
     ;;
     (if (not (file-exists-p (gams-lxi-get-lxi-file-name lst)))
         (progn
@@ -15355,7 +15357,8 @@ For the details of GAMS-LXI mode, see `gams-lxi-sample.gms' file."
     ;;
     (set-buffer lxi-buf)
     (setq buffer-read-only t)
-    (setq font-lock-mode t)))
+    (when (or fl-flag global-font-lock-mode)
+      (font-lock-mode 1))))
 
 (defun gams-lxi-back-to-lxi ()
   (interactive)
@@ -15379,7 +15382,6 @@ For the details of GAMS-LXI mode, see `gams-lxi-sample.gms' file."
         (cur-buf (current-buffer))
         alist)
     (set-buffer temp-buf)
-    (setq font-lock-mode nil)
     (erase-buffer)
     (insert-file-contents lxi)
     (setq alist (gams-lxi-create-item-list))
@@ -15586,7 +15588,8 @@ If PAGE is non-nil, page scroll."
    '(gams-lxi-view-lxi-buffer))
   (gams-update-font-lock-keywords "l" gams-lst-font-lock-level)
   (setq font-lock-defaults '(gams-lst-font-lock-keywords t t))
-  (setq font-lock-mode t))
+  (when global-font-lock-mode
+    (font-lock-mode 1)))
 
 (defun gams-lxi-display-alist (alist)
   (let ((al alist)
