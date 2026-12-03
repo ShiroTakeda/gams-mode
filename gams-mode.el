@@ -62,7 +62,6 @@
 (defvar w32-quote-process-args)
 
 ;; Forward declarations
-(declare-function gams-buffer-substring "gams-mode")
 ;; Emacs 25.1 compatibility: next-error-select-buffer was added in Emacs 27.1
 ;; Remove this declaration when minimum Emacs version is 27.1+
 (declare-function next-error-select-buffer "compile" (buffer))
@@ -1042,18 +1041,10 @@ grouping constructs."
   (substring name 0 (string-match "(" name)))
 
 ;;; From yatexprc.el.
-(defvar gams-shell-c
-  (or (and (boundp 'shell-command-option) shell-command-option)
-      (and (boundp 'shell-command-switch) shell-command-switch)
-      (if (string-match gams-w32-system-shells shell-file-name)
-          "/c" "-c"))
+(defvar gams-shell-c shell-command-switch
   "Return shell option for command execution.")
 
-;; Set `gams-buffer-substring' to `buffer-substring-no-properties' if it
-;; exits.  Otherwise set to `buffer-substring'.
-(if (fboundp 'buffer-substring-no-properties)
-    (fset 'gams-buffer-substring 'buffer-substring-no-properties)
-  (fset 'gams-buffer-substring 'buffer-substring))
+(defalias 'gams-buffer-substring #'buffer-substring-no-properties)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -3850,7 +3841,6 @@ and initial *.  JUSTIFY."
         comment-fill-prefix)
     ;; Figure out what kind of comment we are looking at.
     (setq paragraph-start gams-paragraph-start)
-    (message paragraph-start)
     (save-excursion
       (beginning-of-line)
       (cond
@@ -4149,7 +4139,6 @@ Non-nil for optional argument SELECT keeps selection to the target window."
 ;;; New variable.
 (defvar gams-use-process-filter nil
   "Non-nil means use the process output filter.")
-(setq gams-use-process-filter nil)
 
 (defun gams-start-process-other-window (command)
   "Start command line (via shell) in the next window.
@@ -4982,9 +4971,8 @@ Return the modified ALIST."
       (message "You cannot delete the default combination!"))
      ((equal num nil) nil)
      (t
-      (message (format "Do you really delete \"%s\"?  Type `y' if yes." num))
-      (let ((key (read-char)))
-        (if (not (equal key ?y))
+      (let ((key (y-or-n-p (format "Do you really delete \"%s\"? " num))))
+        (if (not key)
             nil
           (setq gams-user-option-alist
                 (gams-del-alist num gams-user-option-alist))
@@ -5179,9 +5167,8 @@ BUFF is buffer name."
       (message "You cannot delete the default command!"))
      ((equal num nil) nil)
      (t
-      (message (format "Do you really delete \"%s\"?  Type `y' if yes." num))
-      (let ((key (read-char)))
-        (if (not (equal key ?y))
+      (let ((key (y-or-n-p (format "Do you really delete \"%s\"? " num))))
+        (if (not key)
             nil
           (setq gams-user-command-alist
                 (gams-del-alist num gams-user-command-alist))
@@ -5248,7 +5235,7 @@ options."
             (setq gams-dollar-control-name new)
           (setq gams-statement-name new))
         (message
-         (if type "Relpaced `$%s' with `$%s'." "Relpaced `%s' with `%s'.")
+         (if type "Replaced `$%s' with `$%s'." "Replaced `%s' with `%s'.")
          old new)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -10410,9 +10397,8 @@ To register the viewable item combinations, use `gams-sil-select-item'."
      ((equal num nil)
       (message "??"))
      (t
-      (message (format "Do you really delete \"%s\"?  Type `y' if yes." num))
-      (let ((key (read-char)))
-        (if (not (equal key ?y))
+      (let ((key (y-or-n-p (format "Do you really delete \"%s\"? " num))))
+        (if (not key)
             nil
           (setq gams-user-identifier-item-alist
                 (gams-del-alist num gams-user-identifier-item-alist))
@@ -10489,8 +10475,7 @@ To register the viewable item combinations, use `gams-sil-select-item'."
 (defun gams-sil-item-add ()
   "Add the current SIL view combination to the saved list."
   (interactive)
-  (message "Do you really register this item combination?  Type `y' if yes.")
-  (if (equal ?y (read-char))
+  (if (y-or-n-p "Do you really register this item combination? ")
       (let ((num (+ 1 (length gams-user-identifier-item-alist))))
         (setq gams-user-identifier-item-alist
               (append
@@ -13912,9 +13897,8 @@ To register the viewable item combinations, use `gams-ol-select-item'."
      ((equal num nil)
       (message "??"))
      (t
-      (message (format "Do you really delete \"%s\"?  Type `y' if yes." num))
-      (let ((key (read-char)))
-        (if (not (equal key ?y))
+      (let ((key (y-or-n-p (format "Do you really delete \"%s\"? " num))))
+        (if (not key)
             nil
           (setq gams-user-outline-item-alist
                 (gams-del-alist num gams-user-outline-item-alist))
@@ -14011,8 +13995,7 @@ prevents Emacs from exiting nor skips the remaining saves."
 
 (defun gams-ol-item-add ()
   (interactive)
-  (message "Do you really register this item combination?  Type `y' if yes.")
-  (if (equal ?y (read-char))
+  (if (y-or-n-p "Do you really register this item combination? ")
       (let ((num (+ 1 (length gams-user-outline-item-alist))))
         (setq gams-user-outline-item-alist
               (append
@@ -17395,10 +17378,8 @@ In mpsge block, ! is always used as end-of-line comment symbol."
                    (if (or arg (not gams-eolcom-symbol))
                        (progn
                          ;;
-                         (message
-                          (concat "Do you want to define end-of-line comment symbol?"
-                                  "  type `y' if yes."))
-                         (when (equal (read-char) ?y)
+                         (when (y-or-n-p
+                                "Do you want to define end-of-line comment symbol? ")
                            (setq starter
                                  (read-string "Insert end-of-line comment symbol: "
                                               gams-eolcom-symbol-default))
@@ -17408,9 +17389,7 @@ In mpsge block, ! is always used as end-of-line comment symbol."
       ;; inline comment.
       (if (or arg (not gams-inlinecom-symbol-start))
           (progn
-            (message (format (concat "Do you want to define inline comment symbol?"
-                                     "  type `y' if yes.")))
-            (if (equal (read-char) ?y)
+            (if (y-or-n-p "Do you want to define inline comment symbol? ")
                 ;;
                 (progn
                   (setq starter

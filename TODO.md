@@ -41,7 +41,13 @@ compilation-error-regexp-alist only buffer-locally in the process buffer, and
 the global (undo discard-info) entry in warning-suppress-types was replaced by
 buffer-disable-undo in the SIL, LXI, and LXI-VIEW buffers. Reading the user
 data file and adding kill-emacs-hook at load time were kept, because many
-commands need the data and the hook saves only changed data.
+commands need the data and the hook saves only changed data. Part of item 12
+has also been fixed: the typo "Relpaced", the debug message in
+gams-fill-paragraph-sub, the setq that overrode gams-use-process-filter, the
+fset fallback for gams-buffer-substring (now a defalias), the XEmacs branch in
+gams-shell-c (now shell-command-switch), and the eight read-char yes/no
+confirmations (now y-or-n-p). The rest of item 12 was left unchanged; see
+item 12 for the reasons.
 
 ### TODO 8 (optional). Migrate old-style major modes to define-derived-mode.
 
@@ -67,25 +73,26 @@ discussion because of its size:
 - :interactive nil requires Emacs 28, so the modes would become commands.
 - Decide whether to add hook variables for modes that have none.
 
-### TODO 12. Minor code quality issues.
+### TODO 12. Minor code quality issues (remaining items, left unchanged).
+
+The fixed items are listed above. The following were reviewed and left
+unchanged on purpose:
 
 - The *#! command line in the file header is passed to the shell without
-  confirmation. Consider confirming it the first time for files from others.
-- defvar followed by setq overrides user settings (gams-use-process-filter,
-  line 4116). Review the 57 top-level setq-default forms.
-- Replace read-char confirmations with y-or-n-p (lines 4939, 5135).
-- gams-shell-c refers to the XEmacs-era shell-command-option and is computed
-  at load time (line 1014).
-- The fset fallback for gams-buffer-substring is unnecessary in Emacs 25+
-  (line 1022).
-- Use make-sparse-keymap instead of make-keymap. gams-mode-load-hook is an
-  obsolete style; with-eval-after-load is preferred.
-- gams-fill-paragraph-sub calls (message paragraph-start), which looks like
-  leftover debug code; it shows the regexp on every M-q (line 3850).
-- Typo "Relpaced" in the message after replacing a statement or dollar
-  control option (line 5244).
-- Many calls still pass constant strings as (message (format "...")) or
-  (message (concat ...)). They are harmless but could be simplified.
+  confirmation. Not changed: a GAMS program can run any shell command with
+  $call or execute, so running a GMS file from others is already as risky,
+  and a confirmation would also be required for one's own files.
+- Top-level setq-default forms (62, including setq). None of them overrides a
+  defcustom variable; they set internal state variables. The setq forms for
+  the *-initial variables record the values after the user data are read and
+  are intended.
+- make-keymap is used instead of make-sparse-keymap (17 places). Key lookup
+  gives the same result, so the change would be cosmetic.
+- gams-mode-load-hook is an obsolete style (with-eval-after-load is
+  preferred), but it is kept for users who use it.
+- Calls of the form (message (format "...")) or (message (concat ...)) remain
+  (27 places, of which only 3 have a constant format string). They are
+  harmless; simplify them only if the code is changed for another reason.
 
 ### TODO 13. Tests and project structure.
 

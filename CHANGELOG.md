@@ -11,6 +11,17 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Ask yes/no questions with `y-or-n-p` when deleting or registering GAMS
+  options, commands, and outline or identifier list items, and when asking
+  whether to define comment symbols. Previously any key other than `y` meant
+  no.
+* Do not override a value of `gams-use-process-filter` set before GAMS mode is
+  loaded.
+* Do not show the `paragraph-start` regexp in the echo area on every `M-q`.
+* Fix the typo "Relpaced" in the message after replacing a statement or dollar
+  control option.
+* Simplify the definitions of `gams-buffer-substring` and `gams-shell-c` by
+  removing code for old Emacs versions and XEmacs. Their values do not change.
 * Reduce side effects when GAMS mode is loaded. Loading no longer waits for
   one second when the user data file has errors (a warning is displayed
   instead) or when `gams-commands.txt` or `gams-commands-dollar.txt` is
