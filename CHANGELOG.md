@@ -11,6 +11,9 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Do not load org. GAMS mode now requires outline instead, which provides the
+  functions and faces it uses. If your settings use org functions in
+  `gams-mode-hook` without loading org, add `(require 'org)` to them.
 * Run `after-change-major-mode-hook` in the major modes defined with `defun`
   (GAMS-LST, GAMS-OUTLINE, GAMS-SIL, GAMS-LXI, the template, option, and
   command buffers, and others) by calling `run-mode-hooks` instead of

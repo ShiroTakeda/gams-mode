@@ -1,7 +1,7 @@
 <!--
 Author:			Shiro Takeda
 First-written:  <2026-11-28>
-Time-stamp: <2026-12-03 07:48:14 shiro>
+Time-stamp: <2026-12-03 13:42:38 st>
 -->
 
 ------------------------------------------------------------
@@ -12,8 +12,8 @@ Time-stamp: <2026-12-03 07:48:14 shiro>
 
 ## Items from the code review of gams-mode.el (2026-12-02)
 
-Line numbers refer to gams-mode.el at the time of the review. Items 9-11
-have medium priority. All high priority items have been fixed: item 1
+Line numbers refer to gams-mode.el at the time of the review. Items 10 and
+11 have medium priority. All high priority items have been fixed: item 1
 (gams-mode-hook run twice), item 2 (kill-all-local-variables in
 gams-ps-mode), item 3 (a second GAMS process in the same process buffer),
 item 4 (killed buffers in gams-process-sentinel), and item 5 (errors in
@@ -25,9 +25,12 @@ window, so it did not steal focus; the fix still guards against both. Note on
 item 5: in Emacs 28, 30, and 31 an error in kill-emacs-hook did not abort
 exiting, but it skipped the remaining saves; Emacs 25-27 were not checked.
 Note on item 6: calls whose arguments contain only constant strings were left
-as they are; see item 12.
+as they are; see item 12. Item 9 ((require 'org)) has also been fixed: it was
+replaced with (require 'outline), because the orglike folding commands and the
+gams-title-face and gams-level-face-N faces use outline functions and faces.
+(require 'lisp-mode) was kept; lisp-mode is preloaded, so it costs nothing.
 
-### TODO 8. Migrate old-style major modes to define-derived-mode.
+### TODO 8 (optional). Migrate old-style major modes to define-derived-mode.
 
 The first step has been done: the 15 major modes defined with defun now call
 run-mode-hooks, so after-change-major-mode-hook runs and global minor modes
@@ -50,13 +53,6 @@ discussion because of its size:
   bindings.
 - :interactive nil requires Emacs 28, so the modes would become commands.
 - Decide whether to add hook variables for modes that have none.
-
-### TODO 9. Remove the unnecessary (require 'org).
-
-org functions are not called; "org-" appears only in comments and local
-variable names (line 58). Loading org slows startup. Also review
-(require 'lisp-mode), which is only used for emacs-lisp-mode-syntax-table
-(line 870).
 
 ### TODO 10. Fix the autoload and auto-mode-alist entries.
 

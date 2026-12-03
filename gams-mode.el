@@ -55,7 +55,7 @@
   (require 'align)
   (require 'compile)
   (require 'browse-url)
-  (require 'org))
+  (require 'outline))
 
 ;; Silence byte-compiler warnings for external variables
 (defvar company-backends)  ; From company-mode
