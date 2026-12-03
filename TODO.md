@@ -12,7 +12,7 @@ Time-stamp: <2026-12-03 07:48:14 shiro>
 
 ## Items from the code review of gams-mode.el (2026-12-02)
 
-Line numbers refer to gams-mode.el at the time of the review. Items 8-11
+Line numbers refer to gams-mode.el at the time of the review. Items 9-11
 have medium priority. All high priority items have been fixed: item 1
 (gams-mode-hook run twice), item 2 (kill-all-local-variables in
 gams-ps-mode), item 3 (a second GAMS process in the same process buffer),
@@ -27,13 +27,29 @@ exiting, but it skipped the remaining saves; Emacs 25-27 were not checked.
 Note on item 6: calls whose arguments contain only constant strings were left
 as they are; see item 12.
 
-### TODO 8. Modernize old-style major mode definitions.
+### TODO 8. Migrate old-style major modes to define-derived-mode.
 
-About 15 modes (gams-lst-mode, gams-ol-mode, gams-sil-mode, gams-template-mode,
-gams-lxi-mode, etc.) use defun, kill-all-local-variables, and run-hooks, so
-after-change-major-mode-hook does not run and global minor modes are not
-applied. At least replace run-hooks with run-mode-hooks; migrating to
-define-derived-mode needs discussion because of its size.
+The first step has been done: the 15 major modes defined with defun now call
+run-mode-hooks, so after-change-major-mode-hook runs and global minor modes
+are applied. gams-lst-mode, gams-ol-mode, gams-sil-select-mode, and
+gams-ol-select-mode now call kill-all-local-variables, gams-sil-item-mode and
+gams-ol-item-mode set major-mode to their own names, and gams-jump-to-lst-sub
+no longer runs gams-lst-mode twice. Font-lock behavior in the LST, OUTLINE,
+LXI, and template buffers has not been checked interactively.
+
+The remaining step is migrating these modes to define-derived-mode. It needs
+discussion because of its size:
+
+- gams-ol-mode, gams-opt-select-mode, gams-command-select-mode,
+  gams-sil-item-mode, gams-ol-item-mode, gams-sil-select-mode, and
+  gams-ol-select-mode take an argument, so their callers must set the buffer
+  local variables instead.
+- Code that runs after the mode hook (font-lock-ensure in gams-lst-mode and
+  gams-ol-mode, buffer-read-only in gams-sil-mode) must move to :after-hook.
+- Use nil (fundamental-mode) as the parent; special-mode would change key
+  bindings.
+- :interactive nil requires Emacs 28, so the modes would become commands.
+- Decide whether to add hook variables for modes that have none.
 
 ### TODO 9. Remove the unnecessary (require 'org).
 

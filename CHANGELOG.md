@@ -11,6 +11,14 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Run `after-change-major-mode-hook` in the major modes defined with `defun`
+  (GAMS-LST, GAMS-OUTLINE, GAMS-SIL, GAMS-LXI, the template, option, and
+  command buffers, and others) by calling `run-mode-hooks` instead of
+  `run-hooks`, so that global minor modes are enabled in their buffers.
+  `gams-lst-mode` and `gams-ol-mode` now also call `kill-all-local-variables`,
+  `gams-sil-item-mode` and `gams-ol-item-mode` set `major-mode` to their own
+  names, and `gams-lst-mode-hook` is run only once when the LST file is
+  opened from a GMS buffer.
 * Turn font-lock on and off by calling `font-lock-mode` instead of setting
   the variable with `setq`, which did not enable or disable fontification.
   This affects `gams-ps-mode`, `gams-sil-mode`, and the GAMS-LXI and

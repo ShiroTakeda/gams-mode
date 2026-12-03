@@ -3765,14 +3765,18 @@ of errors."
             (set-buffer-modified-p nil)
             (kill-buffer (find-buffer-visiting file-lst))
             (find-file file-lst)
-            (gams-lst-mode)
+            ;; `find-file' has usually turned on `gams-lst-mode' already.
+            (unless (eq major-mode 'gams-lst-mode)
+              (gams-lst-mode))
             (when pop
               (switch-to-buffer cur-buff)
               (pop-to-buffer (find-buffer-visiting file-lst)))
             (when err (gams-lst-view-error)))
         ;; Not: not yet opened
         (find-file file-lst)
-        (gams-lst-mode)
+        ;; `find-file' has usually turned on `gams-lst-mode' already.
+        (unless (eq major-mode 'gams-lst-mode)
+          (gams-lst-mode))
         (when pop
           (switch-to-buffer cur-buff)
           (pop-to-buffer (find-buffer-visiting file-lst)))
@@ -5034,7 +5038,8 @@ BUFF is buffer name."
   (use-local-map gams-opt-select-mode-map)
   (make-local-variable 'gams-opt-gms-buffer)
   (setq gams-opt-gms-buffer buff)
-  (setq buffer-read-only t))
+  (setq buffer-read-only t)
+  (run-mode-hooks))
 
 (defun gams-register-option ()
   "Save the content of `gams-user-option-alist'.
@@ -5144,7 +5149,8 @@ BUFF is buffer name."
   (use-local-map gams-command-select-mode-map)
   (make-local-variable 'gams-command-gms-buffer)
   (setq gams-command-gms-buffer buff)
-  (setq buffer-read-only t))
+  (setq buffer-read-only t)
+  (run-mode-hooks))
 
 (defun gams-command-add-new-command ()
   "Add a new command entry to the options buffer."
@@ -6127,6 +6133,7 @@ The followings are page scroll commands.  Just changed to upper case letters.
 \\[gams-lst-scroll-page-2]/\\[gams-lst-scroll-page-down-2]      Scroll up/down the next buffer LST-2 by a page.
 \\[gams-lst-scroll-page-double]/\\[gams-lst-scroll-page-down-double]    Scroll up/down two buffers LST-1 and LST-2 by a page."
   (interactive)
+  (kill-all-local-variables)
   (setq major-mode 'gams-lst-mode)
   (setq mode-name "GAMS-LST")
   (use-local-map gams-lst-mode-map)
@@ -6147,7 +6154,7 @@ The followings are page scroll commands.  Just changed to upper case letters.
     (make-local-variable 'gams-lst-ol-buffer-point))
   ;;
   (setq truncate-lines t)
-  (run-hooks 'gams-lst-mode-hook)
+  (run-mode-hooks 'gams-lst-mode-hook)
   (if (and (not (equal gams-lst-font-lock-keywords nil))
            font-lock-mode)
         (font-lock-ensure)
@@ -7161,7 +7168,8 @@ If PAGE is non-nil, page scroll."
   (setq mode-name "GAMS-IFS")
   (use-local-map gams-ifs-mode-map)
   (make-local-variable 'gams-ifs-lst-buffer)
-  (setq truncate-lines t))
+  (setq truncate-lines t)
+  (run-mode-hooks))
 
 (defun gams-lst-create-file-list ()
   "Return an alist describing include files in the current buffer."
@@ -7540,7 +7548,8 @@ The following commands are available in this mode.
   (if gams-user-template-alist
       (gams-temp-select-key)
     (gams-temp-show-message))
-  (setq buffer-read-only t))
+  (setq buffer-read-only t)
+  (run-mode-hooks))
 
 (defun gams-temp-select-key ()
   "Show key assignments in the GAMS-TEMPLATE mode."
@@ -7658,7 +7667,8 @@ The following commands are available in this mode.
         (font-lock-ensure)
       (if (equal gams-font-lock-keywords nil)
           (font-lock-mode -1))))
-  (setq buffer-read-only t)) ;;
+  (setq buffer-read-only t)
+  (run-mode-hooks)) ;;
 
 (defun gams-temp-get-name ()
   "Get a name of a template on the current line."
@@ -8695,7 +8705,7 @@ This command cannot identify aliased set identifer."
    (setq gams-sil-view-item-default (gams-sil-make-list-view-item gams-sil-view-item)))
  (setq truncate-lines t)
  (font-lock-mode -1)
- (run-hooks 'gams-sil-mode-hook)
+ (run-mode-hooks 'gams-sil-mode-hook)
  (setq buffer-read-only t))
 
 (defun gams-sil-item-make-alist (alist)
@@ -10158,6 +10168,7 @@ If the FLAG is non-nil, use `gams-sil-view-item'."
   "Start the select-item mode.
 BUFFNAME is the SIL buffer name."
   (interactive)
+  (kill-all-local-variables)
   (setq major-mode 'gams-sil-select-mode)
   (setq mode-name "gams-select-item")
   (use-local-map gams-sil-select-mode-map)
@@ -10171,7 +10182,8 @@ BUFFNAME is the SIL buffer name."
   ;; reserve its initial value.
   (make-local-variable 'gams-sil-item-flag)
   (setq gams-sil-item-flag
-        (gams-ol-check-func gams-sil-view-item)))
+        (gams-ol-check-func gams-sil-view-item))
+  (run-mode-hooks))
 
 (defun gams-sil-make-list-view-item (alist)
   "Return a normalized copy of ALIST for use as a view-item choice."
@@ -10296,11 +10308,12 @@ To register the viewable item combinations, use `gams-sil-select-item'."
   "Major mode used when selecting SIL item combinations from BUFF."
   (kill-all-local-variables)
   (setq mode-name "item"
-        major-mode 'gams-sil-item-select-mode)
+        major-mode 'gams-sil-item-mode)
   (use-local-map gams-sil-item-mode-map)
   (make-local-variable 'gams-sil-item-sil-buffer)
   (setq gams-sil-item-sil-buffer buff)
-  (setq buffer-read-only t))
+  (setq buffer-read-only t)
+  (run-mode-hooks))
 
 (defun gams-sil-item-next ()
   "Next line."
@@ -11934,7 +11947,8 @@ Optional NOMESS suppresses the informational message."
    'make-local-variable
    '(gams-sid-tree-structure))
   (setq truncate-lines t)
-  (setq buffer-read-only t))
+  (setq buffer-read-only t)
+  (run-mode-hooks))
 
 (defun gams-sid-create-tree-buffer-sub (cfnum cpo flist fst)
   "Populate the SID tree buffer for CFNUM/ CPO using FLIST/FST."
@@ -12386,8 +12400,12 @@ The followings are page scroll commands.  Just changed to upper cases.
 \\[gams-lst-scroll-page-double](\\[gams-lst-scroll-page-down-double])
     Scroll two buffers (LST-1 and LST-2) up (down) a page."
   (interactive)
+  (kill-all-local-variables)
   (setq major-mode 'gams-ol-mode)
   (setq mode-name "GAMS-OUTLINE")
+  ;; `gams-ol-show' sets this before the mode starts, but
+  ;; `kill-all-local-variables' resets it.
+  (setq truncate-lines t)
   (use-local-map gams-ol-mode-map)
   (setq buffer-read-only t)
   (make-local-variable 'font-lock-defaults)
@@ -12412,7 +12430,7 @@ The followings are page scroll commands.  Just changed to upper cases.
   (when global-font-lock-mode
     (font-lock-mode t))
   ;; Run hook
-  (run-hooks 'gams-ol-mode-hook)
+  (run-mode-hooks 'gams-ol-mode-hook)
   ;; Turn on font-lock.
   (if (and (not (equal gams-ol-font-lock-keywords nil))
            font-lock-mode)
@@ -13377,6 +13395,7 @@ OUTLINE buffer."
 
 BUFFNAME is the outline buffer name."
   (interactive)
+  (kill-all-local-variables)
   (setq major-mode 'gams-ol-select-mode)
   (setq mode-name "gams-select-item")
   (use-local-map gams-ol-select-mode-map)
@@ -13390,7 +13409,8 @@ BUFFNAME is the outline buffer name."
   ;; reserve its initial value.
   (make-local-variable 'gams-ol-item-flag)
   (setq gams-ol-item-flag
-        (gams-ol-check-func gams-ol-view-item)))
+        (gams-ol-check-func gams-ol-view-item))
+  (run-mode-hooks))
 ;; gams-ol-select-mode ends here.
 
 (defun gams-ol-check-func (alist)
@@ -13793,11 +13813,12 @@ To register the viewable item combinations, use `gams-ol-select-item'."
   "Mode for changing command line options."
   (kill-all-local-variables)
   (setq mode-name "item"
-        major-mode 'gams-ol-item-select-mode)
+        major-mode 'gams-ol-item-mode)
   (use-local-map gams-ol-item-mode-map)
   (make-local-variable 'gams-ol-item-ol-buffer)
   (setq gams-ol-item-ol-buffer buff)
-  (setq buffer-read-only t))
+  (setq buffer-read-only t)
+  (run-mode-hooks))
 
 (defun gams-ol-item-show-key ()
   (message
@@ -14722,7 +14743,8 @@ U       Unmark all items
   (setq major-mode 'gams-modlib-mode)
   (setq mode-name "GAMS-MODLIB")
   (use-local-map gams-modlib-mode-map)
-  (setq truncate-lines t))
+  (setq truncate-lines t)
+  (run-mode-hooks))
 
 (defun gams-modlib-show-next ()
   (interactive)
@@ -15541,7 +15563,7 @@ If PAGE is non-nil, page scroll."
   (setq buffer-read-only t
         truncate-lines t)
   (setq font-lock-defaults '(gams-lxi-font-lock-keywords t t))
-  (run-hooks 'gams-lxi-mode-hook))
+  (run-mode-hooks 'gams-lxi-mode-hook))
 
 (defvar gams-lxi-view-mode-map (make-keymap) "Keymap used in gams-lxi-view mode.")
 ;; Key assignment.
@@ -15589,7 +15611,8 @@ If PAGE is non-nil, page scroll."
   (gams-update-font-lock-keywords "l" gams-lst-font-lock-level)
   (setq font-lock-defaults '(gams-lst-font-lock-keywords t t))
   (when global-font-lock-mode
-    (font-lock-mode 1)))
+    (font-lock-mode 1))
+  (run-mode-hooks))
 
 (defun gams-lxi-display-alist (alist)
   (let ((al alist)
