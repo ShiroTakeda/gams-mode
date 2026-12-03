@@ -25,14 +25,21 @@ jobs:
         version: ${{ matrix.emacs }}
     - uses: actions/checkout@v4
 
-    # - name: Install package-lint
-    #   run: emacs -Q -l .github/workflows/init.el -batch
-    #                 --eval "(package-install 'package-lint)"
+    # package-lint reports reserved key bindings (C-c C-g, C-c C-h, F7-F9)
+    # that are kept for compatibility, so a failure does not fail the job.
+    - name: Install package-lint
+      if: matrix.emacs == 'snapshot'
+      continue-on-error: true
+      run: emacs -Q -l .github/workflows/init.el -batch
+                    --eval "(package-install 'package-lint)"
 
-    # - name: Lint gams-mode
-    #   run: emacs -Q -l .github/workflows/init.el -batch
-    #                 -f package-lint-batch-and-exit
-    #                 gams-mode.el
+    - name: Lint gams-mode
+      if: matrix.emacs == 'snapshot'
+      continue-on-error: true
+      run: emacs -Q -l .github/workflows/init.el -batch
+                    --eval "(setq package-lint-main-file \"gams-mode.el\")"
+                    -f package-lint-batch-and-exit
+                    gams-mode.el gams-install.el
 
     - name: Byte-compile
       run: emacs -Q -l .github/workflows/init.el -batch
@@ -40,6 +47,11 @@ jobs:
                     --eval "(setq byte-compile-error-on-warn t)"
                     -f batch-byte-compile
                     gams-mode.el gams-install.el
+
+    - name: Run ERT tests
+      run: emacs -Q -batch -L .
+                    -l test/gams-mode-test.el
+                    -f ert-run-tests-batch-and-exit
 
     - name: Install texinfo
       run: sudo apt-get update && sudo apt-get install -y texinfo

@@ -3,14 +3,18 @@ TEXI        := $(TEXI_DIR)/gams-mode.texi
 INFO        := $(TEXI:.texi=.info)
 REFCARD_TEX := $(TEXI_DIR)/refcard-gams.tex
 REFCARD_PDF := $(REFCARD_TEX:.tex=.pdf)
+EMACS       ?= emacs
 
-.PHONY: all info refcard clean distclean
+.PHONY: all info refcard test clean distclean
 
 all: info
 
 info: $(INFO)
 
 refcard: $(REFCARD_PDF)
+
+test:
+	$(EMACS) -Q -batch -L . -l test/gams-mode-test.el -f ert-run-tests-batch-and-exit
 
 $(TEXI_DIR)/%.info: $(TEXI_DIR)/%.texi
 	makeinfo --output=$@ $<

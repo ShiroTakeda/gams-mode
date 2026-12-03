@@ -11,6 +11,9 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Add ERT tests in `test/gams-mode-test.el`. Run them with `make test`. CI now
+  runs the tests after byte-compiling, and runs package-lint on the snapshot
+  build without failing the job.
 * Ask yes/no questions with `y-or-n-p` when deleting or registering GAMS
   options, commands, and outline or identifier list items, and when asking
   whether to define comment symbols. Previously any key other than `y` meant

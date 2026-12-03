@@ -94,14 +94,32 @@ unchanged on purpose:
   (27 places, of which only 3 have a constant format string). They are
   harmless; simplify them only if the code is changed for another reason.
 
-### TODO 13. Tests and project structure.
+### TODO 13. Tests and project structure (remaining items).
 
-- Add ERT tests. Pure functions such as gams--builtin-bounds,
-  gams-quote-command-argument, statement-file reading and writing, and
-  template validation can be tested without GAMS.
-- Enable package-lint, which is commented out in .github/workflows/ci.yaml.
-- Consider splitting gams-mode.el (over 17,000 lines) by feature (LST, outline,
-  SIL, LXI, templates). This is a large refactoring and needs discussion.
+Done: ERT tests were added in test/gams-mode-test.el (19 tests: settings in
+the leading comment lines, quoting of command arguments, reading and saving
+the user data file, loading and saving the template file, and regression tests
+for items 1, 2, and 8-11). They run with "make test" and in CI after
+byte-compiling. The tests redirect user-emacs-directory, gams-user-data-file,
+and gams-template-file to a temporary directory and remove
+gams-kill-emacs-hook, so they never touch the files of the user. They passed
+on Emacs 28.1, 30.2, and 31.1 on Windows. package-lint is enabled in CI for
+the snapshot build with package-lint-main-file set to gams-mode.el.
+
+Remaining:
+
+- Check the first CI run on GitHub: the YAML, the tests on Emacs 25.1 and
+  27.1, and the installation of package-lint have not been checked.
+- package-lint reports six reserved key bindings: C-c C-g (two places),
+  C-c C-h, F7, F8, and F9 in gams-mode-map and the template edit map. They are
+  documented bindings and were kept, so the lint step uses continue-on-error.
+  Changing them would be a user-visible change and needs discussion.
+- Add more tests as code is changed, for example for the LST and OUTLINE
+  commands with sample LST files.
+- Splitting gams-mode.el (over 17,000 lines) by feature (LST, outline, SIL,
+  LXI, templates) is postponed. It affects require relations, the MELPA
+  recipe, the manual installation steps, and load-path settings of users.
+  Reconsider it after the tests cover more code.
 
 ### TODO 14. Check that killing a GAMS process stops gams.exe on Windows.
 
