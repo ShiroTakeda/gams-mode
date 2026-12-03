@@ -960,9 +960,11 @@ file so that its data are migrated on the next save."
               (puthash source keys gams--user-data-file-keys))
             (setq gams-user-data-file-already-read t))
         (error
-         (message "Error(s) in %s!  Need to check; %s"
-                  source (error-message-string err))
-         (sleep-for 1)))))
+         ;; Do not wait here: this runs at load time, e.g. at startup.
+         (display-warning
+          'gams-mode
+          (format "Error(s) in %s!  Need to check; %s"
+                  source (error-message-string err)))))))
 
 (setq gams-user-identifier-item-alist-initial
       (copy-tree gams-user-identifier-item-alist))
@@ -1067,7 +1069,6 @@ grouping constructs."
 	(let ((content (buffer-string)))
 	  (split-string (replace-regexp-in-string "\"" "" content) "\n" t)))
     (progn (message "%s file cannot be found." file)
-	   (sit-for 1)
 	   nil)))
 
 (defvar gams-commands
@@ -4059,8 +4060,12 @@ STATE is the event description supplied to the process sentinel."
           ;; modes can incorrectly highlight lines such as “v:2”.  We set
           ;; `compilation-error-regexp-alist` buffer‑locally and remove
           ;; the cucumber entry to avoid these false positives.
+          ;; The `gams' matcher is added only here, not globally.
           (setq-local compilation-error-regexp-alist
-                      (remove 'cucumber compilation-error-regexp-alist))
+                      (cons 'gams
+                            (remove 'gams
+                                    (remove 'cucumber
+                                            compilation-error-regexp-alist))))
 	  ;; Ensures that next-error jumps to errors in this buffer and not to the last compile buffer
 	  ;; Emacs 25.1 compatibility: next-error-select-buffer was added in Emacs 27.1
 	  ;; Remove the fboundp check when minimum Emacs version is 27.1+
@@ -4088,7 +4093,6 @@ STATE is the event description supplied to the process sentinel."
   "Regexp to detect errors in GAMS process using compile mode.")
 (add-to-list 'compilation-error-regexp-alist-alist
              (cons 'gams gams-process-error-regexp))
-(add-to-list 'compilation-error-regexp-alist 'gams)
 
 (defun gams-process-error-exist-p ()
   "Judge whether GAMS process ends with errors."
@@ -8701,6 +8705,8 @@ This command cannot identify aliased set identifer."
    (gams-sil-item-make-alist gams-sil-view-item)
    (setq gams-sil-view-item-default (gams-sil-make-list-view-item gams-sil-view-item)))
  (setq truncate-lines t)
+ ;; The buffer is read-only and its text properties change a lot.
+ (buffer-disable-undo)
  (font-lock-mode -1)
  (run-mode-hooks 'gams-sil-mode-hook)
  (setq buffer-read-only t))
@@ -10765,7 +10771,7 @@ If PREV is non-nil, move up after toggle."
               (setq po (point)))
           (setq po (line-beginning-position)))
         (forward-line 1)
-        (setq buffer-undo-list nil))
+        (buffer-disable-undo))
 
       (when po
         (goto-char po)
@@ -15243,10 +15249,6 @@ If PAGE is non-nil, page scroll."
 (defconst gams-lxi-key-sub
       "[?]=help,[ /ENT]=show,[x]=fold/unfold,[q]uit.")
 
-;;; Check:
-(require 'warnings)
-(add-to-list 'warning-suppress-types '(undo discard-info))
-
 (defun gams-lxi-create-lxi-file (lst)
   "Evoke gamslxi.exe to create the LXI file."
   (let* ((lxi-name (concat (file-name-sans-extension lst) "." gams-lxi-extension))
@@ -15559,6 +15561,8 @@ If PAGE is non-nil, page scroll."
   (add-to-invisibility-spec '(gams-lxi . t))
   (setq buffer-read-only t
         truncate-lines t)
+  ;; The buffer is read-only and its text properties change a lot.
+  (buffer-disable-undo)
   (setq font-lock-defaults '(gams-lxi-font-lock-keywords t t))
   (run-mode-hooks 'gams-lxi-mode-hook))
 
@@ -15602,6 +15606,8 @@ If PAGE is non-nil, page scroll."
   (use-local-map gams-lxi-view-mode-map)
   (setq buffer-read-only t
         truncate-lines t)
+  ;; The buffer is read-only and its text is replaced a lot.
+  (buffer-disable-undo)
   (mapc
    'make-local-variable
    '(gams-lxi-view-lxi-buffer))
@@ -15617,7 +15623,7 @@ If PAGE is non-nil, page scroll."
         (col2 "  ")
         ele type ltype iden lnum sp)
     (while al
-      (setq buffer-undo-list nil)
+      (buffer-disable-undo)
       (setq ele (car al))
       (setq type (nth 0 ele))
       (setq iden (nth 2 ele))
@@ -15650,7 +15656,7 @@ If PAGE is non-nil, page scroll."
       (put-text-property
        (line-beginning-position) (1+ (line-end-position)) :data lnum)
       (goto-char (point-max))
-      (setq buffer-undo-list nil)
+      (buffer-disable-undo)
       (setq al (cdr al)))))
 
 (defun gams-lxi-overlay-at (position)
@@ -15696,7 +15702,7 @@ If PAGE is non-nil, page scroll."
                 (gams-lxi-invisible-item beg end))
               (setq beg nil))
           (setq beg (line-end-position)))
-        (setq buffer-undo-list nil))
+        (buffer-disable-undo))
       (when beg
         (forward-line 1)
         (when (looking-at "^     ")

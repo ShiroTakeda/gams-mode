@@ -12,8 +12,9 @@ Time-stamp: <2026-12-03 14:06:24 st>
 
 ## Items from the code review of gams-mode.el (2026-12-02)
 
-Line numbers refer to gams-mode.el at the time of the review. Item 11 has
-medium priority. All high priority items have been fixed: item 1
+Line numbers refer to gams-mode.el at the time of the review. All high and
+medium priority items have been fixed, except the optional part of item 8.
+High priority items: item 1
 (gams-mode-hook run twice), item 2 (kill-all-local-variables in
 gams-ps-mode), item 3 (a second GAMS process in the same process buffer),
 item 4 (killed buffers in gams-process-sentinel), and item 5 (errors in
@@ -32,7 +33,15 @@ gams-title-face and gams-level-face-N faces use outline functions and faces.
 Item 10 (autoload and auto-mode-alist entries) has also been fixed for both
 gams-mode and gams-lst-mode: the autoload calls naming the file "gams" were
 removed, because the ;;;###autoload cookies already provide them, and the
-regexps now end with \\' instead of $.
+regexps now end with \\' instead of $. Item 11 (side effects at load time)
+has also been fixed: reading the user data file no longer waits with sleep-for
+on errors but calls display-warning, a missing gams-commands.txt or
+gams-commands-dollar.txt no longer waits with sit-for, gams is added to
+compilation-error-regexp-alist only buffer-locally in the process buffer, and
+the global (undo discard-info) entry in warning-suppress-types was replaced by
+buffer-disable-undo in the SIL, LXI, and LXI-VIEW buffers. Reading the user
+data file and adding kill-emacs-hook at load time were kept, because many
+commands need the data and the hook saves only changed data.
 
 ### TODO 8 (optional). Migrate old-style major modes to define-derived-mode.
 
@@ -57,14 +66,6 @@ discussion because of its size:
   bindings.
 - :interactive nil requires Emacs 28, so the modes would become commands.
 - Decide whether to add hook variables for modes that have none.
-
-### TODO 11. Reduce side effects at load time.
-
-- Loading the file reads the statement file, calls (sleep-for 1) on errors
-  (line 938), and adds kill-emacs-hook.
-- gams is added to the global compilation-error-regexp-alist (line 4062),
-  which affects other M-x compile buffers. The sentinel already sets it
-  buffer-locally.
 
 ### TODO 12. Minor code quality issues.
 
@@ -100,6 +101,15 @@ discussion because of its size:
 GAMS is started through the shell, so on Windows Emacs kills cmd.exe, and
 gams.exe may keep running and writing the LST file (unverified). This affects
 gams-kill-processor and gams--confirm-kill-running-process.
+
+### TODO 15. Follow-ups from item 11.
+
+- The message for an unreadable user data file shows "#<killed buffer>", as in
+  "End of file during parsing: #<killed buffer>", which does not tell the user
+  where the error is.
+- Check that the MELPA package includes gams-commands.txt and
+  gams-commands-dollar.txt. Without them, completion of GAMS commands and
+  dollar control options is empty and a message is shown at every load.
 
 
 

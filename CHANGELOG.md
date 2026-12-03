@@ -11,6 +11,16 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Reduce side effects when GAMS mode is loaded. Loading no longer waits for
+  one second when the user data file has errors (a warning is displayed
+  instead) or when `gams-commands.txt` or `gams-commands-dollar.txt` is
+  missing. The `gams` error regexp is no longer added to the global
+  `compilation-error-regexp-alist`, so it does not affect other `M-x compile`
+  buffers; it is still used in the GAMS process buffer. To use it with
+  `M-x compile`, add `(add-to-list 'compilation-error-regexp-alist 'gams)` to
+  your settings. GAMS mode no longer adds `(undo discard-info)` to
+  `warning-suppress-types`; undo is disabled in the read-only GAMS-SIL,
+  GAMS-LXI, and GAMS-LXI-VIEW buffers instead.
 * Remove the `autoload` calls for `gams-mode` and `gams-lst-mode`, which named
   the nonexistent file "gams". The `;;;###autoload` cookies already provide
   correct autoloads. The `auto-mode-alist` regexps for GMS and LST files now
