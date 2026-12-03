@@ -306,7 +306,7 @@ $ontext
 更することができます．また，新たなオプションの組み合わせを登録しておくことができ
 ます．
 
-登録したオプションは `gams-statement-file' (で決定されるファイル) に保存されます．
+登録したオプションは `gams-user-data-file' (で決定されるファイル) に保存されます．
 
 デフォールトのオプションの組み合わせは変数 `gams-process-command-option' の値で
 決定されます．
@@ -317,7 +317,7 @@ $ontext
 プロセスメニュー (C-cC-t) で `c' を押すことにより GAMS のコマンドを変更すること
 ができます．また，新たなコマンドを登録しておくことができます．
 
-登録したオプションは `gams-statement-file' (で決定されるファイル) に保存されます．
+登録したオプションは `gams-user-data-file' (で決定されるファイル) に保存されます．
 
 デフォールトのオプションの組み合わせは変数 `gams-process-command-option' の値で
 決定されます．
@@ -412,8 +412,8 @@ $ontext
 
 `y' を押せば dollar control `$gdxin' を登録することができます．登録されれば，補
 完入力の候補の一つとして表示されるようになります．登録された命令が
-"~/gams-statement.txt" ファイルに保存されます．もし，間違えて登録してしまった場
-合には，"~/gams-statement.txt" を開いて消してください．
+"~/.emacs.d/gams-user-data.txt" ファイルに保存されます．もし，間違えて登録して
+しまった場合には，"~/.emacs.d/gams-user-data.txt" を開いて消してください．
 
 dollar control だけではなく statement (C-cC-k) の入力についても，同じように登録
 できます．デフォールトの gams-mode.el には全ての命令は登録されていません．よく利
