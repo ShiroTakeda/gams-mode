@@ -11,6 +11,11 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Add documentation strings to the variables and functions in gams-mode.el
+  that had none, so that checkdoc no longer reports "All variables and
+  subroutines might as well have a documentation string". Also quote
+  `gams-f` in the docstrings of `gams-show-identifier-list` and
+  `gams-sil-help`.
 * Fix running GAMS on Windows when `shell-file-name` is `cmdproxy.exe`.
   The command line was passed to cmdproxy without quoting, so cmdproxy used
   only the path of the GAMS executable and ignored the input file and
@@ -85,7 +90,9 @@ Version 8.0
 * Run `gams-mode-hook` only once when `gams-mode` starts. The hook was run
   twice because `define-derived-mode` also runs it. The mode line icon is
   now added directly instead of through `gams-mode-hook`.
-* Document `gams-user-data-file` in place of `gams-statement-file` in the manual, and remove the entry for the deleted `gams-clean-files-and-folders`.
+* Document `gams-user-data-file` in place of `gams-statement-file` in the
+  manual, and remove the entry for the deleted
+  `gams-clean-files-and-folders`.
 * Document `gams-user-data-file` in the manual in place of
   `gams-statement-file`, and describe the obsolete alias and the migration
   from the old default file.

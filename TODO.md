@@ -1,7 +1,7 @@
 <!--
 Author:			Shiro Takeda
 First-written:  <2026-11-28>
-Time-stamp: <2026-12-03 14:06:24 st>
+Time-stamp: <2026-12-04 21:41:35 shiro>
 -->
 
 ------------------------------------------------------------
@@ -152,6 +152,13 @@ pull request to MELPA) or change the manual and README.md to say that the
 files are in the GitHub repository. (The info manual is missing from MELPA
 Stable 7.1 only because that tag predates doc/gams-mode.texi in the recipe.)
 
+### TODO 17: DOCSTRING
+
+気づいた点
+
+1. 使われていない変数が6つあります：gams-statement-regexp、gams-regexp-other、gams-sil-list-style-default、gams-statement-alist-temp、gams-dollar-alist-temp、gams-ol-alist-temp-alist。削除は今回の範囲外なので残し、docstring に「This variable is not used currently.」と書きました。TODO.md の「TODO 17: DOCSTRING」はご自身で書きかけの見出しのようだったので、TODO.md には書き込んでいません。
+2. checkdoc の警告が新たに2件出ます：gams-sil-item-flag と gams-ol-item-flag は名前が -flag で終わるため、docstring を「Non-nil means」で始めるよう警告されます。中身は真偽値ではなく項目の組み合わせ（alist）なので、正確さを優先してこの書き出しにはしていません。
+3. 作業中に gams-mode.el 本体が変更されていました：20:42 に8510行目の gams-f が `gams-f' に直されています。私のコマンドはオリジナルに書き込んでいないので、Emacs 側での編集だと思います。コピーはこの変更より前に取ったため、gams-mode-new.el には入っていません。
 
 
 
