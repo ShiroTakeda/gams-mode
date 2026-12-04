@@ -3127,10 +3127,12 @@ This is a buffer local variable for GAMS mode.")
 
 (defvar gams-sil-item-sil-buffer nil
   "The GAMS-SIL buffer from which the item selection buffer is called.")
-(defvar gams-sil-item-flag nil
-  "The viewable item combination in the GAMS-SIL item selection buffer.")
+(defvar gams-sil-item-selection nil
+  "The viewable item combination in the GAMS-SIL item selection buffer.
+This is a buffer local copy of `gams-sil-view-item' that is modified
+while selecting items.")
 (setq-default gams-sil-item-sil-buffer nil)
-(setq-default gams-sil-item-flag nil)
+(setq-default gams-sil-item-selection nil)
 
 ;; This is the local variable for gams-mode.
 (defvar gams-file-list nil
@@ -10277,7 +10279,7 @@ SIL buffer."
   "Judge whether ITEM is checked or not.
 If the FLAG is non-nil, use `gams-sil-view-item'."
   (let ((temp-alist
-         (if flag gams-sil-view-item gams-sil-item-flag)))
+         (if flag gams-sil-view-item gams-sil-item-selection)))
     (if (cdr (assoc item temp-alist))
         t
       nil)))
@@ -10297,13 +10299,13 @@ BUFFNAME is the SIL buffer name."
   (setq buffer-read-only t)
   (make-local-variable 'gams-sil-silbuff)
   (setq gams-sil-silbuff buffname)
-  ;; make local variable.  `gams-sil-item-flag' is a buffer local
-  ;; variable. when the select buffer is created, `gams-sil-item-flag' is
+  ;; make local variable.  `gams-sil-item-selection' is a buffer local
+  ;; variable. when the select buffer is created, `gams-sil-item-selection' is
   ;; given the same content as `gams-sil-view-item'.
-  ;; `gams-sil-item-flag' may be modified but `gams-sil-view-item'
+  ;; `gams-sil-item-selection' may be modified but `gams-sil-view-item'
   ;; reserve its initial value.
-  (make-local-variable 'gams-sil-item-flag)
-  (setq gams-sil-item-flag
+  (make-local-variable 'gams-sil-item-selection)
+  (setq gams-sil-item-selection
         (gams-ol-check-func gams-sil-view-item))
   (run-mode-hooks))
 
@@ -10560,7 +10562,7 @@ To register the viewable item combinations, use `gams-sil-select-item'."
               (cons (cons (car (car alist)) nil) new-alist)))
       (setq alist (cdr alist)))
     (setq new-alist (reverse new-alist))
-    (setq gams-sil-item-flag new-alist)
+    (setq gams-sil-item-selection new-alist)
     (setq gams-sil-view-item new-alist)))
 
 (defun gams-sil-item-return-item-num ()
@@ -10612,7 +10614,7 @@ To register the viewable item combinations, use `gams-sil-select-item'."
         (setq gams-user-identifier-item-alist
               (append
                (list (cons (number-to-string num)
-                           (list (gams-sil-make-list-view-item gams-sil-item-flag))))
+                           (list (gams-sil-make-list-view-item gams-sil-item-selection))))
                gams-user-identifier-item-alist))
         (setq gams-identifier-item-alist
               (append
@@ -10625,7 +10627,7 @@ To register the viewable item combinations, use `gams-sil-select-item'."
   (interactive)
   (let ((cur-buff (current-buffer))
         (silbuf gams-sil-silbuff)
-        (item gams-sil-item-flag)
+        (item gams-sil-item-selection)
         mbuf idlist)
     (if (buffer-live-p silbuf)
         ;; if identifier buffer exits.
@@ -10778,7 +10780,7 @@ If PREV is non-nil, move up after toggle."
   (interactive)
   (let ((cur-buff (current-buffer))
         (silbuf gams-sil-silbuff)
-        (item gams-sil-item-flag)
+        (item gams-sil-item-selection)
         mbuf idlist)
     (if (buffer-live-p silbuf)
         ;; if SIL buffer exits.
@@ -10818,14 +10820,14 @@ If PREV is non-nil, move up after toggle."
 
 (defun gams-sil-check-toggle (item)
   "Toggle the check of the ITEM."
-  (let ((temp-alist gams-sil-item-flag))
+  (let ((temp-alist gams-sil-item-selection))
     (if (gams-sil-check-included item)
         ;; if checked.
         (setcdr (assoc item temp-alist) nil)
       ;; if not checked.
       (setcdr (assoc item temp-alist) t))
     gams-sil-view-item
-    gams-sil-item-flag))
+    gams-sil-item-selection))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;; overlay
@@ -12250,15 +12252,17 @@ It is used to check whether the item combinations have been changed.")
 
 (defvar gams-ol-olbuff nil
   "The GAMS-OUTLINE buffer from which the item selection buffer is called.")
-(defvar gams-ol-item-flag nil
-  "The viewable item combination in the GAMS-OUTLINE item selection buffer.")
+(defvar gams-ol-item-selection nil
+  "The viewable item combination in the GAMS-OUTLINE item selection buffer.
+This is a buffer local copy of `gams-ol-view-item' that is modified
+while selecting items.")
 (defvar gams-ol-lstbuf nil
   "The LST buffer associated with the GAMS-OUTLINE buffer.")
 (defvar  gams-ol-mark-flag nil
   "Non-nil means that an item is marked in the GAMS-OUTLINE buffer.")
 
 (setq-default gams-ol-olbuff nil)
-(setq-default gams-ol-item-flag nil)
+(setq-default gams-ol-item-selection nil)
 (setq-default gams-ol-lstbuf nil)
 (setq-default  gams-ol-mark-flag nil)
 
@@ -13555,13 +13559,13 @@ BUFFNAME is the outline buffer name."
   (setq buffer-read-only t)
   (make-local-variable 'gams-ol-olbuff)
   (setq gams-ol-olbuff buffname)
-  ;; make local variable.  `gams-ol-item-flag' is a buffer local
-  ;; variable. when the select buffer is created, `gams-ol-item-flag' is
+  ;; make local variable.  `gams-ol-item-selection' is a buffer local
+  ;; variable. when the select buffer is created, `gams-ol-item-selection' is
   ;; given the same content as `gams-ol-view-item'.
-  ;; `gams-ol-item-flag' may be modified but `gams-ol-view-item'
+  ;; `gams-ol-item-selection' may be modified but `gams-ol-view-item'
   ;; reserve its initial value.
-  (make-local-variable 'gams-ol-item-flag)
-  (setq gams-ol-item-flag
+  (make-local-variable 'gams-ol-item-selection)
+  (setq gams-ol-item-selection
         (gams-ol-check-func gams-ol-view-item))
   (run-mode-hooks))
 ;; gams-ol-select-mode ends here.
@@ -13735,7 +13739,7 @@ If PREV is non-nil, move up after toggle."
   (interactive)
   (let ((cur-buff (current-buffer))
         (ov-buff gams-ol-olbuff)
-        (item gams-ol-item-flag)
+        (item gams-ol-item-selection)
         temp-buf)
     (if (buffer-live-p ov-buff)
         ;; if outline buffer exits.
@@ -13767,21 +13771,21 @@ If PREV is non-nil, move up after toggle."
   "Judge whether the ITEM is checked or not.
 If the FLAG is non-nil, use `gams-ol-view-item'."
   (let ((temp-alist
-         (if flag gams-ol-view-item gams-ol-item-flag)))
+         (if flag gams-ol-view-item gams-ol-item-selection)))
     (if (cdr (assoc item temp-alist))
         t
       nil)))
 
 (defun gams-ol-check-toggle (item)
   "Toggle the check of the ITEM."
-  (let ((temp-alist gams-ol-item-flag))
+  (let ((temp-alist gams-ol-item-selection))
     (if (gams-ol-check-included item)
         ;; if checked.
         (setcdr (assoc item temp-alist) nil)
       ;; if not checked.
       (setcdr (assoc item temp-alist) t))
     gams-ol-view-item
-    gams-ol-item-flag))
+    gams-ol-item-selection))
 
 (defun gams-ol-change-window-one-line (&optional narrow)
   "Widen (narrow) a outline mode buffer one line.
@@ -14114,7 +14118,7 @@ To register the viewable item combinations, use `gams-ol-select-item'."
               (cons (cons (car (car alist)) nil) new-alist)))
       (setq alist (cdr alist)))
     (setq new-alist (reverse new-alist))
-    (setq gams-ol-item-flag new-alist)
+    (setq gams-ol-item-selection new-alist)
     (setq gams-ol-view-item new-alist)))
 
 (defun gams-ol-item-return-item-num ()
@@ -14184,7 +14188,7 @@ prevents Emacs from exiting nor skips the remaining saves."
         (setq gams-user-outline-item-alist
               (append
                (list (cons (number-to-string num)
-                           (list (gams-ol-make-list-view-item gams-ol-item-flag))))
+                           (list (gams-ol-make-list-view-item gams-ol-item-selection))))
                gams-user-outline-item-alist))
         (setq gams-outline-item-alist
               (append
@@ -14197,7 +14201,7 @@ prevents Emacs from exiting nor skips the remaining saves."
   (interactive)
   (let ((cur-buff (current-buffer))
         (ov-buff gams-ol-olbuff)
-        (item gams-ol-item-flag)
+        (item gams-ol-item-selection)
         temp-buf)
     (if (buffer-live-p ov-buff)
         ;; if outline buffer exits.

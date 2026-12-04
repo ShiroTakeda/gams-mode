@@ -11,6 +11,10 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Rename the internal variables `gams-sil-item-flag` and `gams-ol-item-flag`
+  to `gams-sil-item-selection` and `gams-ol-item-selection`. They hold an
+  alist of items, not a boolean, so checkdoc no longer asks their
+  docstrings to start with "Non-nil means".
 * Remove six unused internal variables: `gams-statement-regexp`,
   `gams-regexp-other`, `gams-sil-list-style-default`,
   `gams-statement-alist-temp`, `gams-dollar-alist-temp`, and

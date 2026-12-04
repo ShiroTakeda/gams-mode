@@ -157,6 +157,7 @@ Stable 7.1 only because that tag predates doc/gams-mode.texi in the recipe.)
 気づいた点
 
 2. checkdoc の警告が新たに2件出ます：gams-sil-item-flag と gams-ol-item-flag は名前が -flag で終わるため、docstring を「Non-nil means」で始めるよう警告されます。中身は真偽値ではなく項目の組み合わせ（alist）なので、正確さを優先してこの書き出しにはしていません。
+   - 対応済み（2026-12-05）：gams-mode-new.el で gams-sil-item-flag を gams-sil-item-selection に、gams-ol-item-flag を gams-ol-item-selection に改名した（旧名のエイリアスは残さない）。checkdoc の上記2件の警告は出なくなった。
 3. 作業中に gams-mode.el 本体が変更されていました：20:42 に8510行目の gams-f が `gams-f' に直されています。私のコマンドはオリジナルに書き込んでいないので、Emacs 側での編集だと思います。コピーはこの変更より前に取ったため、gams-mode-new.el には入っていません。
 
 
