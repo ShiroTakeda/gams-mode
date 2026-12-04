@@ -11,6 +11,12 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Fix running GAMS on Windows when `shell-file-name` is `cmdproxy.exe`.
+  The command line was passed to cmdproxy without quoting, so cmdproxy used
+  only the path of the GAMS executable and ignored the input file and
+  options ("warning: extra args ignored"). The command line is now passed to
+  cmdproxy as one argument. Nothing changes when the shell is `cmd.exe` or
+  a POSIX shell such as bash.
 * Report the line number when the user data file has a syntax error, such as
   an unclosed parenthesis or invalid read syntax. Previously the error
   message referred to a temporary buffer that had already been killed, so it

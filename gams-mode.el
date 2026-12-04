@@ -4181,7 +4181,13 @@ COMMAND is command line string."
     (set-process-sentinel
      (setq p
            ;; cmd.exe parses its command string itself after /c.
-           (if (and (eq system-type 'windows-nt) (gams-command-dos-shell-p))
+           ;; cmdproxy.exe uses only the argument after -c, so the
+           ;; command must be passed to it as one quoted argument.
+           (if (and (eq system-type 'windows-nt)
+                    (gams-command-dos-shell-p)
+                    (not (string-match-p
+                          "\\`cmdproxy\\(?:\\.exe\\)?\\'"
+                          (downcase (file-name-nondirectory shell-file-name)))))
                (let ((w32-quote-process-args nil))
                  (start-process "execute" pbuff-name shell-file-name
                                 gams-shell-c command))
