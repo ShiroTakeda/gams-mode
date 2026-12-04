@@ -47,7 +47,15 @@ gams-fill-paragraph-sub, the setq that overrode gams-use-process-filter, the
 fset fallback for gams-buffer-substring (now a defalias), the XEmacs branch in
 gams-shell-c (now shell-command-switch), and the eight read-char yes/no
 confirmations (now y-or-n-p). The rest of item 12 was left unchanged; see
-item 12 for the reasons.
+item 12 for the reasons. Item 14 (killing a GAMS process on Windows) was
+checked and needs no change. With GAMS 54.4 and Emacs 31.1 on Windows, a model
+that sleeps for 30 seconds was started through cmdproxy.exe, cmd.exe, and Git
+bash.exe in the same way as gams-start-process-other-window, and the shell was
+stopped with kill-process (gams-kill-processor) or delete-process
+(gams--confirm-kill-running-process). In all cases gamscmex.exe, which executes
+the model, stopped within 4 seconds and the LST file had no execution output.
+gams.exe sometimes stayed a few seconds longer but always exited within 5
+seconds. Killing the process tree with taskkill was therefore not added.
 
 ### TODO 8 (optional). Migrate old-style major modes to define-derived-mode.
 
@@ -116,25 +124,33 @@ Remaining:
   Changing them would be a user-visible change and needs discussion.
 - Add more tests as code is changed, for example for the LST and OUTLINE
   commands with sample LST files.
+- In gams-mode-test-command-dos-shell-p, explicit-shell-file-name is bound
+  lexically unless shell.el is loaded, so the binding has no effect on
+  w32-shell-dos-semantics. Byte-compiling the test file warns "Unused lexical
+  variable `explicit-shell-file-name'". Declare it with defvar in the test.
 - Splitting gams-mode.el (over 17,000 lines) by feature (LST, outline, SIL,
   LXI, templates) is postponed. It affects require relations, the MELPA
   recipe, the manual installation steps, and load-path settings of users.
   Reconsider it after the tests cover more code.
-
-### TODO 14. Check that killing a GAMS process stops gams.exe on Windows.
-
-GAMS is started through the shell, so on Windows Emacs kills cmd.exe, and
-gams.exe may keep running and writing the LST file (unverified). This affects
-gams-kill-processor and gams--confirm-kill-running-process.
 
 ### TODO 15. Follow-ups from item 11.
 
 - The message for an unreadable user data file shows "#<killed buffer>", as in
   "End of file during parsing: #<killed buffer>", which does not tell the user
   where the error is.
-- Check that the MELPA package includes gams-commands.txt and
-  gams-commands-dollar.txt. Without them, completion of GAMS commands and
-  dollar control options is empty and a message is shown at every load.
+- Checked, no change needed: the MELPA package includes gams-commands.txt and
+  gams-commands-dollar.txt. The MELPA recipe lists both files in :files, and
+  the packages on MELPA (20260121.924) and MELPA Stable (7.1) contain them.
+
+### TODO 16. Sample files are not in the MELPA package.
+
+The MELPA recipe does not include the sample template file gams-template.txt
+or gams-setting-sample.el, but doc/gams-mode.texi says of the template file
+"A sample file ships with the package." Users who install from MELPA cannot
+find these files. Either add them to the recipe in melpa/melpa (this needs a
+pull request to MELPA) or change the manual and README.md to say that the
+files are in the GitHub repository. (The info manual is missing from MELPA
+Stable 7.1 only because that tag predates doc/gams-mode.texi in the recipe.)
 
 
 

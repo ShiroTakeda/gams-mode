@@ -849,7 +849,20 @@ Taken from `org-level-color-stars-only'."
     (while (progn
              (forward-comment (point-max))
              (not (eobp)))
-      (push (let ((read-circle nil)) (read (current-buffer))) forms))
+      ;; The data of these read errors refer to the temporary buffer,
+      ;; which is killed before the message is shown, so report the line.
+      (let ((start (point)))
+        (condition-case err
+            (push (let ((read-circle nil)) (read (current-buffer))) forms)
+          (end-of-file
+           (error "Unexpected end of file: the expression at line %d is not closed"
+                  (line-number-at-pos start)))
+          (invalid-read-syntax
+           (error "Invalid read syntax %S at line %d"
+                  (nth 1 err)
+                  (if (natnump (nth 2 err))
+                      (nth 2 err)
+                    (line-number-at-pos)))))))
     (setq forms (nreverse forms))
     (if (keywordp (car-safe (car forms)))
         (let ((fields (car forms)))

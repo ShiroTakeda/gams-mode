@@ -11,6 +11,10 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Report the line number when the user data file has a syntax error, such as
+  an unclosed parenthesis or invalid read syntax. Previously the error
+  message referred to a temporary buffer that had already been killed, so it
+  did not show where the error was.
 * Add ERT tests in `test/gams-mode-test.el`. Run them with `make test`. CI now
   runs the tests after byte-compiling, and runs package-lint on the snapshot
   build without failing the job.
