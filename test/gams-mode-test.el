@@ -1,0 +1,327 @@
+;;; gams-mode-test.el --- ERT tests for GAMS mode  -*- lexical-binding: t -*-
+
+;; This file is not part of GNU Emacs.
+
+;;; Commentary:
+
+;; Run the tests from the top directory of the repository with
+;;
+;;   emacs -Q -batch -L . -l test/gams-mode-test.el \
+;;         -f ert-run-tests-batch-and-exit
+;;
+;; The tests do not need GAMS.  Before gams-mode.el is loaded, the user
+;; data file, the template file, and `user-emacs-directory' are redirected
+;; to a temporary directory, so that the tests never read or write the
+;; files of the user.
+
+;;; Code:
+
+(require 'ert)
+(require 'cl-lib)
+
+(defvar gams-mode-test--dir (file-name-as-directory
+                             (make-temp-file "gams-mode-test" t))
+  "Temporary directory used by the tests.")
+
+;; Redirect all files that GAMS mode reads or writes.  These must be set
+;; before gams-mode.el is loaded.
+(setq user-emacs-directory gams-mode-test--dir)
+(defvar gams-user-data-file (expand-file-name "user-data.txt" gams-mode-test--dir))
+(defvar gams-template-file (expand-file-name "template.txt" gams-mode-test--dir))
+(with-temp-file gams-user-data-file)
+
+(require 'gams-mode)
+
+;; Never save anything when the test run exits.
+(remove-hook 'kill-emacs-hook 'gams-kill-emacs-hook)
+(add-hook 'kill-emacs-hook
+          (lambda () (ignore-errors (delete-directory gams-mode-test--dir t))))
+
+(defun gams-mode-test--file (name &optional contents)
+  "Return the name of file NAME in the test directory.
+If CONTENTS is non-nil, write it to the file first."
+  (let ((file (expand-file-name name gams-mode-test--dir)))
+    (when contents
+      (let ((coding-system-for-write 'utf-8-unix))
+        (with-temp-file file (insert contents))))
+    file))
+
+(defmacro gams-mode-test--with-gms (text &rest body)
+  "Run BODY in a temporary GAMS mode buffer containing TEXT."
+  (declare (indent 1) (debug t))
+  `(with-temp-buffer
+     (insert ,text)
+     (gams-mode)
+     ,@body))
+
+(defmacro gams-mode-test--with-buffer (&rest body)
+  "Run BODY in a new ordinary buffer and kill it afterwards.
+Unlike `with-temp-buffer', the buffer name does not start with a space,
+so undo is enabled in it."
+  (declare (indent 0) (debug t))
+  (let ((buf (make-symbol "buf")))
+    `(let ((,buf (generate-new-buffer "gams-mode-test")))
+       (unwind-protect
+           (with-current-buffer ,buf ,@body)
+         (kill-buffer ,buf)))))
+
+;;;; Settings in the leading comment lines (*#! and others).
+
+(ert-deftest gams-mode-test-get-builtin ()
+  (gams-mode-test--with-gms "*#! gams a.gms\nset i;\n"
+    (should (equal (gams-get-builtin "#!") "gams a.gms")))
+  (gams-mode-test--with-gms "* title\n*#!gams b.gms lo=3\nset i;\n"
+    (should (equal (gams-get-builtin "#!") "gams b.gms lo=3")))
+  ;; Only the leading comment lines are searched.
+  (gams-mode-test--with-gms "set i;\n*#! gams a.gms\n"
+    (should-not (gams-get-builtin "#!")))
+  (gams-mode-test--with-gms ""
+    (should-not (gams-get-builtin "#!"))))
+
+(ert-deftest gams-mode-test-update-builtin ()
+  ;; Replace an existing value.
+  (gams-mode-test--with-gms "* title\n*#! gams a.gms\nset i;\n"
+    (gams-update-builtin "#!" "gams b.gms")
+    (should (equal (buffer-string) "* title\n*#! gams b.gms\nset i;\n")))
+  ;; Add a new line after the leading comment lines.
+  (gams-mode-test--with-gms "* title\nset i;\n"
+    (gams-update-builtin "#!" "gams c.gms")
+    (should (equal (gams-get-builtin "#!") "gams c.gms"))
+    (should (string-match-p "\\`\\* title\n\\*#!gams c.gms\nset i;\n\\'"
+                            (buffer-string)))))
+
+;;;; Quoting of command arguments.
+
+(ert-deftest gams-mode-test-quote-command-argument-posix ()
+  (cl-letf (((symbol-function 'gams-command-dos-shell-p) #'ignore))
+    (should (equal (gams-quote-command-argument "a.gms") "'a.gms'"))
+    (should (equal (gams-quote-command-argument "my file.gms") "'my file.gms'"))
+    (should (equal (gams-quote-command-argument "it's.gms")
+                   "'it'\"'\"'s.gms'"))
+    (should (equal (gams-quote-command-argument "%gams.sysdir%")
+                   "'%gams.sysdir%'"))))
+
+(ert-deftest gams-mode-test-quote-command-argument-dos ()
+  (cl-letf (((symbol-function 'gams-command-dos-shell-p) (lambda () t)))
+    (should (equal (gams-quote-command-argument "my file.gms")
+                   (shell-quote-argument "my file.gms")))))
+
+(ert-deftest gams-mode-test-command-dos-shell-p ()
+  ;; On Windows, `w32-shell-dos-semantics' also looks at these.
+  (let ((explicit-shell-file-name nil)
+        (process-environment (cons "ESHELL" process-environment)))
+    (let ((shell-file-name "C:/Windows/System32/cmd.exe"))
+      (should (gams-command-dos-shell-p)))
+    (let ((shell-file-name "/bin/bash"))
+      (should-not (gams-command-dos-shell-p)))))
+
+;;;; User data file.
+
+(ert-deftest gams-mode-test-check-user-data-value ()
+  (should-not (gams--check-user-data-value :statements '("a" "b")))
+  (should-not (gams--check-user-data-value :commands '(("1" . "gams"))))
+  (should-not (gams--check-user-data-value :outline-items '(("1" (0 1 1)))))
+  (should-error (gams--check-user-data-value :statements '(a)))
+  (should-error (gams--check-user-data-value :commands '(("1" . 2))))
+  (should-error (gams--check-user-data-value :outline-items '(("1" (0 2)))))
+  (should-error (gams--check-user-data-value :options 'not-a-list)))
+
+(defun gams-mode-test--read-user-data (text)
+  "Return the settings read from TEXT."
+  (with-temp-buffer
+    (insert text)
+    (with-syntax-table emacs-lisp-mode-syntax-table
+      (gams--read-user-data))))
+
+(ert-deftest gams-mode-test-read-user-data ()
+  ;; Version 1.
+  (let ((data (gams-mode-test--read-user-data
+               ";; comment\n(:version 1\n :commands ((\"1\" . \"gams\"))\n :statements (\"set\"))\n")))
+    (should (equal (plist-get data :commands) '(("1" . "gams"))))
+    (should (equal (plist-get data :statements) '("set")))
+    (should-not (plist-member data :version)))
+  ;; Legacy setq entries are read as data.
+  (let ((data (gams-mode-test--read-user-data
+               "(setq gams-user-option-alist '((\"1\" . \"lo=3\")))\n")))
+    (should (equal (plist-get data :options) '(("1" . "lo=3")))))
+  ;; An empty file has no settings.
+  (should-not (gams-mode-test--read-user-data "")))
+
+(ert-deftest gams-mode-test-read-user-data-errors ()
+  (should-error (gams-mode-test--read-user-data "(:version 2)"))
+  (should-error (gams-mode-test--read-user-data "(:version 1 :unknown nil)"))
+  (should-error (gams-mode-test--read-user-data
+                 "(:version 1 :statements nil :statements nil)"))
+  (should-error (gams-mode-test--read-user-data "(:version 1) (:version 1)"))
+  (should-error (gams-mode-test--read-user-data "(setq unknown-variable '(1))"))
+  (should-error (gams-mode-test--read-user-data "(setq gams-user-statement-list (shell-command \"x\"))"))
+  (should-error (gams-mode-test--read-user-data "(:version 1 :statements (1 2))"))
+  (should-error (gams-mode-test--read-user-data "(:version 1")))
+
+(ert-deftest gams-mode-test-read-user-data-error-messages ()
+  "Read errors report the line instead of the killed temporary buffer."
+  (let ((message-of
+         (lambda (file contents)
+           (error-message-string
+            (should-error (gams--read-user-data-file
+                           (gams-mode-test--file file contents)))))))
+    (should (equal (funcall message-of "broken-1.txt"
+                            ";; comment\n(:version 1\n :statements (\"a\"\n")
+                   "Unexpected end of file: the expression at line 2 is not closed"))
+    (should (equal (funcall message-of "broken-2.txt"
+                            "(:version 1\n :statements (\"a))\n")
+                   "Unexpected end of file: the expression at line 1 is not closed"))
+    (let ((msg (funcall message-of "broken-3.txt"
+                        "(:version 1\n :statements (\"a\"))\n)\n")))
+      (should (string-match-p "\\`Invalid read syntax \")\" at line 3\\'" msg)))
+    (should-not (string-match-p "killed buffer"
+                                (funcall message-of "broken-4.txt" "(")))))
+
+(defmacro gams-mode-test--with-user-data-file (file &rest body)
+  "Run BODY with `gams-user-data-file' bound to FILE in the test directory."
+  (declare (indent 1) (debug t))
+  `(let ((gams-user-data-file (gams-mode-test--file ,file))
+         (gams--legacy-user-data-file (gams-mode-test--file "no-legacy.txt"))
+         (gams--user-data-file-keys (make-hash-table :test 'equal)))
+     (when (file-exists-p gams-user-data-file)
+       (delete-file gams-user-data-file))
+     ,@body))
+
+(ert-deftest gams-mode-test-save-user-data-round-trip ()
+  (gams-mode-test--with-user-data-file "save-1.txt"
+    (let ((statements '("with \"quote\"" "back\\slash" "%gams.sysdir%" "日本語")))
+      (gams--save-user-data :statements statements nil)
+      (gams--save-user-data :commands '(("1" . "gams lo=3")) nil)
+      (let ((data (gams--read-user-data-file gams-user-data-file)))
+        (should (equal (plist-get data :statements) statements))
+        (should (equal (plist-get data :commands) '(("1" . "gams lo=3"))))))))
+
+(ert-deftest gams-mode-test-save-user-data-conflicts ()
+  (gams-mode-test--with-user-data-file "save-2.txt"
+    (gams--save-user-data :statements '("a") nil)
+    ;; Another Emacs changes the value on disk.
+    (gams-mode-test--file "save-2.txt" "(:version 1 :statements (\"b\"))\n")
+    (should-error (gams--save-user-data :statements '("c") '("a"))
+                  :type 'user-error)
+    ;; Saving the value already on disk is allowed.
+    (gams--save-user-data :statements '("b") '("a"))
+    ;; A key deleted on disk is not restored by a save.
+    (gams-mode-test--file "save-2.txt" "(:version 1)\n")
+    (should-error (gams--save-user-data :statements '("d") '("b"))
+                  :type 'user-error)))
+
+;;;; Template file.
+
+(defmacro gams-mode-test--with-template-state (&rest body)
+  "Run BODY without changing the global template state."
+  (declare (indent 0) (debug t))
+  `(let (gams-user-template-alist
+         gams-user-template-alist-init
+         gams--template-file-hash
+         gams-template-file-already-loaded)
+     ,@body))
+
+(ert-deftest gams-mode-test-load-template-file ()
+  (gams-mode-test--with-template-state
+    (gams-temp-load-template-file
+     (gams-mode-test--file "temp-1.txt"
+                           ";;; -*- coding: utf-8 -*-\n((\"loop\" . \"loop(i,\\n);\"))\n"))
+    (should (equal gams-user-template-alist '(("loop" . "loop(i,\n);"))))
+    (should (equal gams-user-template-alist-init gams-user-template-alist))
+    (should gams-template-file-already-loaded)
+    (should (stringp gams--template-file-hash))))
+
+(ert-deftest gams-mode-test-load-template-file-errors ()
+  (gams-mode-test--with-template-state
+    (dolist (text '("((\"a\" . 1))"
+                    "((\"a\" . \"b\")) extra"
+                    "(\"a\" \"b\")"
+                    "((\"a\" . \"b\")"))
+      (should-error (gams-temp-load-template-file
+                     (gams-mode-test--file "temp-bad.txt" text))))
+    (should-not gams-template-file-already-loaded)))
+
+(ert-deftest gams-mode-test-write-template-file ()
+  (gams-mode-test--with-template-state
+    (let* ((file (gams-mode-test--file "temp-2.txt"))
+           (alist '(("a" . "x \"y\" \\z") ("b" . "日本語")))
+           hash)
+      (when (file-exists-p file) (delete-file file))
+      ;; A new file.
+      (setq hash (gams--write-template-file file alist nil))
+      (gams-temp-load-template-file file)
+      (should (equal gams-user-template-alist alist))
+      (should (equal gams--template-file-hash hash))
+      ;; A nil hash means that the file must be new.
+      (should-error (gams--write-template-file file alist nil) :type 'user-error)
+      ;; Update with the correct hash.
+      (setq hash (gams--write-template-file file '(("c" . "d")) hash))
+      ;; The file is changed on disk by someone else.
+      (gams-mode-test--file "temp-2.txt" "((\"e\" . \"f\"))\n")
+      (should-error (gams--write-template-file file alist hash) :type 'user-error))))
+
+;;;; Regression tests.
+
+(ert-deftest gams-mode-test-mode-hook-runs-once ()
+  (let* ((count 0)
+         (fn (lambda () (setq count (1+ count)))))
+    (add-hook 'gams-mode-hook fn)
+    (unwind-protect
+        (with-temp-buffer (gams-mode))
+      (remove-hook 'gams-mode-hook fn))
+    (should (= count 1))))
+
+(ert-deftest gams-mode-test-after-change-major-mode-hook ()
+  (dolist (mode '(gams-mode gams-lst-mode gams-ifs-mode gams-sid-tree-mode
+                  gams-modlib-mode gams-sil-mode gams-lxi-mode
+                  gams-lxi-view-mode gams-temp-cont-mode
+                  (gams-opt-select-mode) (gams-command-select-mode)
+                  (gams-sil-item-mode) (gams-ol-item-mode) (gams-ol-mode)
+                  (gams-ol-select-mode) (gams-sil-select-mode)))
+    (let* ((count 0)
+           (fn (lambda () (setq count (1+ count)))))
+      (add-hook 'after-change-major-mode-hook fn)
+      (unwind-protect
+          (gams-mode-test--with-buffer
+            (if (consp mode)
+                (funcall (car mode) (current-buffer))
+              (funcall mode))
+            (should (eq major-mode (if (consp mode) (car mode) mode))))
+        (remove-hook 'after-change-major-mode-hook fn))
+      (should (equal (list mode count) (list mode 1))))))
+
+(ert-deftest gams-mode-test-ps-mode-syntax-table ()
+  (with-temp-buffer
+    (gams-ps-mode)
+    (should (eq (syntax-table) gams-ps-mode-syntax-table))))
+
+(ert-deftest gams-mode-test-undo-disabled-in-view-buffers ()
+  (dolist (mode '(gams-sil-mode gams-lxi-mode gams-lxi-view-mode))
+    (gams-mode-test--with-buffer
+      (should-not (eq buffer-undo-list t))
+      (funcall mode)
+      (should (equal (list mode buffer-undo-list) (list mode t))))))
+
+(ert-deftest gams-mode-test-auto-mode-alist ()
+  (dolist (entry auto-mode-alist)
+    (when (memq (cdr entry) '(gams-mode gams-lst-mode))
+      ;; The regexps match only at the end of the file name.
+      (should (string-match-p "\\\\'\\'" (car entry)))))
+  (let ((case-fold-search nil))
+    (should (eq (assoc-default "a.gms" auto-mode-alist #'string-match) 'gams-mode))
+    (should (eq (assoc-default "A.GMS" auto-mode-alist #'string-match) 'gams-mode))
+    (should (eq (assoc-default "a.lst" auto-mode-alist #'string-match) 'gams-lst-mode))
+    (should-not (memq (assoc-default "a.gms\nx" auto-mode-alist #'string-match)
+                      '(gams-mode gams-lst-mode)))))
+
+(ert-deftest gams-mode-test-no-global-side-effects ()
+  (should-not (featurep 'org))
+  (should (eq (face-attribute 'gams-title-face :inherit) 'outline-1))
+  (should-not (memq 'gams (default-value 'compilation-error-regexp-alist)))
+  (should (assq 'gams compilation-error-regexp-alist-alist))
+  (should-not (member '(undo discard-info)
+                      (bound-and-true-p warning-suppress-types))))
+
+(provide 'gams-mode-test)
+
+;;; gams-mode-test.el ends here
