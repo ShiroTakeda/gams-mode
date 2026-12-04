@@ -1048,9 +1048,6 @@ It is saved in `gams-user-data-file'.")
   "The list of GAMS dollar control options in lower case.")
 (defvar gams-statement-alist nil "?")
 (defvar gams-dollar-control-alist nil "?")
-(defvar gams-statement-regexp nil
-  "Regular expression for GAMS statements.
-This variable is not used currently.")
 
 ;;; From EPO.
 (defconst gams-frame-feature-p
@@ -2548,12 +2545,6 @@ LIMIT specifies the search limit."
           "[ \t$]?")
   "Regular expression matching put and other related statements.")
 
-(defvar gams-regexp-other
-  (gams-regexp-opt
-        (list "abort" "display" "option[s]?" "file" "put" "solve") t)
-  "Regular expression matching abort, display, option and other statements.
-This variable is not used currently.")
-
 ;;; Functions for changing font-lock level.
 (defun gams-update-font-lock-keywords (mode level)
   "Change the font lock level in MODE to LEVEL."
@@ -3169,10 +3160,6 @@ nil -> sequential order.")
 (overlay-put (aref gams-highlight-overlays 2)
              'face gams-lst-warning-face)
 
-(defvar gams-sil-list-style-default nil
-  "The default list style in GAMS-SIL mode.
-This variable is not used currently.")
-
 (defvar gams-sil-view-item
       '((set . t)
         (par . t)
@@ -3398,12 +3385,6 @@ results."
 (if (fboundp 'comment-or-uncomment-region)
     (fset 'gams-comment-or-uncomment-region 'comment-or-uncomment-region))
 
-(defvar gams-statement-alist-temp nil
-  "A temporary alist of statements.
-This variable is not used currently.")
-(defvar gams-dollar-alist-temp nil
-  "A temporary alist of dollar control options.
-This variable is not used currently.")
 (defun gams-statement-update ()
   "Update `gams-statement-alist' and `gams-dollar-control-alist'."
   ;; Update `gams-statement-alist'.
@@ -13323,10 +13304,6 @@ the LST buffer."
                       malist))
           (end-of-line)))))
     (reverse malist)))
-
-(defvar gams-ol-alist-temp-alist nil
-  "A temporary alist of items.
-This variable is not used currently.")
 
 (defun gams-ol-convert (alist)
   "Convert `gams-ol-alist' to the ALIST with only viewable items."

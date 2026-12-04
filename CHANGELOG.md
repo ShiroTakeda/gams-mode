@@ -11,6 +11,10 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Remove six unused internal variables: `gams-statement-regexp`,
+  `gams-regexp-other`, `gams-sil-list-style-default`,
+  `gams-statement-alist-temp`, `gams-dollar-alist-temp`, and
+  `gams-ol-alist-temp-alist`.
 * Add documentation strings to the variables and functions in gams-mode.el
   that had none, so that checkdoc no longer reports "All variables and
   subroutines might as well have a documentation string". Also quote
