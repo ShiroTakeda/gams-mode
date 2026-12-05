@@ -9153,7 +9153,7 @@ GAMS-SIL buffer."
 (easy-menu-define
   gams-sil-menu gams-sil-mode-map "Menu keymap for GAMS-SIL mode."
   '("GAMS-SIL"
-    [ "Show the content of the identifer." gams-sil-show-other-window t]
+    [ "Show the content of the identifier." gams-sil-show-other-window t]
     [ "Move to next item." gams-sil-next t]
     [ "Move to previous item" gams-sil-previous t]
     [ "Show the place where GAMS-SIL was called from." gams-sil-show-calling-point t]
@@ -9165,9 +9165,9 @@ GAMS-SIL buffer."
     [ "Kill the SIL buffer and restore the previous window situation." gams-sil-quit-and-restore t]
     [ "Go to the identifier on the current line and hide the SIL buffer." gams-sil-goto-identifier-and-hide t]
     [ "Go to the identifier on the current line and keep the SIL buffer." gams-sil-goto-identifier t]
-    [ "Reparse (refresh) the identifer list." gams-sil-rescan t]
+    [ "Reparse (refresh) the identifier list." gams-sil-rescan t]
     [ "Select viewable items." gams-sil-select-item t]
-    [ "Select the combination of iewable items." gams-sil-item t]
+    [ "Select the combination of viewable items." gams-sil-item t]
     "--"
     [ "Scroll up with one line." gams-sil-scroll-up t]
     [ "Scroll down with one line.." gams-sil-scroll-down t]
@@ -9479,12 +9479,12 @@ j       Toggle list style (sequential order / type).
 TAB     Go to the location and keep the SIL window.
 ENT     Go to the location and hide the SIL window.
 q / k   Hide / Kill the SIL buffer.
-z       Hide the Sil Buffer and restore the initial windows.
+z       Hide the SIL buffer and restore the initial windows.
 w / e   Narrow / widen the SIL buffer.
 r       Reparse the gms file
 .       Show the original position in the other window.
 s       Select viewable items.
-a       Select the combination of iewable items.
+a       Select the combination of viewable items.
 x       Toggle the value of `gams-sil-expand-file-more'.
 ?       Show this help.
 
@@ -9497,13 +9497,13 @@ l       Move to the next item tree.
 If an error arises, try to type `r' to reparse the buffer.
 
 
-SET = set identifers,
-PAR = parameter and scalar identifers,
-VAR = variables identifers,
-EQU = equations identifers,
-MOD = model identifers,
+SET = set identifiers,
+PAR = parameter and scalar identifiers,
+VAR = variable identifiers,
+EQU = equation identifiers,
+MOD = model identifiers,
 SOL = solve statement,
-MPS = MPSGE variable identifers,
+MPS = MPSGE variable identifiers,
 DEF = equation definition part and $prod block in MPSGE,
 FUN = Function defined by `gams-f',
 MAC = $macro,
@@ -11665,7 +11665,7 @@ previous name is used.  Return a list (POINT NAME \"s\")."
     (setq name
           (gams-read-statement-ext
            (concat
-            "Insert an identifer name you want to search"
+            "Insert an identifier name you want to search"
             (when prev (format " [default = %s]" prev))
             ": ")
            gams-id-list-for-completion
@@ -11704,8 +11704,8 @@ c               Show the original place.
 e               Copy (extract) the explanatory text from the identifier declaration place.
 r               Rescan the identifier structure information.
 SPACE           Quit and restore the window configuration.
-ENT             Jump to the highligtened place.
-TAB             Jump to the highligtened place keeping window.
+ENT             Jump to the highlighted place.
+TAB             Jump to the highlighted place keeping window.
 Other key       Just quit.
 ?               Show this help.
 
@@ -13324,10 +13324,10 @@ Keyboard.
       UP        DOWN      UP        DOWN      UP        DOWN
          LST-1               LST-2             LST-1 & 2
 
-If only two window exists (e.g. OL-1 and LST-1),
+If only two windows exist (e.g. OL-1 and LST-1),
 
-d or 'g or 'j  ==> Scroll LST-1 up a line.
-f or 'h or 'k  ==> Scroll LST-1 down a line.
+d or g or j  ==> Scroll LST-1 up a line.
+f or h or k  ==> Scroll LST-1 down a line.
 
 The following are page scroll commands.  Just changed to upper cases.
 

@@ -11,6 +11,11 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Fix spelling mistakes in the help texts of GAMS-SIL mode,
+  `gams-show-identifier` and GAMS-OUTLINE mode, in the GAMS-SIL menu and
+  in the prompt of `gams-show-identifier`: "identifers", "iewable",
+  "highligtened", "Sil Buffer" and "If only two window exists". Stray
+  quotes in the scroll keys of the GAMS-OUTLINE help are removed.
 * `gams-lst-insert-item` and `gams-ol-show` are no longer commands. They
   take required arguments, so calling them with M-x signaled an error.
   They are internal functions that fill the GAMS-OUTLINE buffer.
