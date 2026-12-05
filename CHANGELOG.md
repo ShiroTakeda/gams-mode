@@ -11,6 +11,11 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* `gams-align-block` no longer sets `gams-align-default-spacing` to 0
+  when "o" (a block other than TABLE) is chosen. The spacing is asked
+  and stored only for a TABLE block and an MPSGE block, as the docstring
+  says, so the default spacing offered for the next TABLE block is not
+  0. The docstring now mentions the MPSGE block (type m).
 * `gams-lst-get-input-filename` now returns nil when the input file of
   the LST file is unknown, that is, when there is no FILE SUMMARY and no
   GMS file with the same name, or when the FILE SUMMARY has no Input

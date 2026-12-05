@@ -469,6 +469,30 @@ still live."
       (gams-lst-jump-to-input-file)
       (should (eq (current-buffer) lst-buf)))))
 
+;;; Spacing of `gams-align-block' (TODO 17-2-4).
+
+(defun gams-mode-test--align-block (type &optional input)
+  "Call `gams-align-block' with TYPE and the spacing INPUT.
+The aligning functions are replaced with `ignore'.  Return the value
+of `gams-align-default-spacing' after the call."
+  (let ((gams-align-default-spacing 3))
+    (with-temp-buffer
+      (insert "a 1\nb 2\n")
+      (cl-letf (((symbol-function 'read-char) (lambda (&rest _) type))
+                ((symbol-function 'read-string) (lambda (&rest _) input))
+                ((symbol-function 'gams-align-table-block) #'ignore)
+                ((symbol-function 'gams-align-other-block) #'ignore))
+        (gams-align-block (point-min) (point-max))))
+    gams-align-default-spacing))
+
+(ert-deftest gams-mode-test-align-block-other-keeps-spacing ()
+  "Choosing \"o\" does not change `gams-align-default-spacing'."
+  (should (= (gams-mode-test--align-block ?o) 3)))
+
+(ert-deftest gams-mode-test-align-block-table-stores-spacing ()
+  "Choosing \"t\" stores the spacing in `gams-align-default-spacing'."
+  (should (= (gams-mode-test--align-block ?t "5") 5)))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here

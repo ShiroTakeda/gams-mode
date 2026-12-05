@@ -7502,8 +7502,9 @@ Ask for the type of the block:
   t  A TABLE block.  See `gams-align-table-block'.
   o  Another block.  See `gams-align-other-block'.
 
-For a TABLE block, also ask for the amount of spacing between
-columns, and store it in `gams-align-default-spacing'."
+For a TABLE block (and for an MPSGE block, type m), also ask for the
+amount of spacing between columns, and store it in
+`gams-align-default-spacing'."
   (interactive
    (append
     (list (region-beginning) (region-end))))
@@ -7522,7 +7523,7 @@ columns, and store it in `gams-align-default-spacing'."
                      (format "Amount of spacing (default value = %s): "
                              gams-align-default-spacing)
                      nil nil (number-to-string gams-align-default-spacing)))))
-        (when sp
+        (unless (equal type ?o)
           (setq gams-align-default-spacing sp))
         (cond
          ((equal type ?m)
