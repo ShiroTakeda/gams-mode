@@ -11,6 +11,13 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* `gams-lst-get-input-filename` now returns nil when the input file of
+  the LST file is unknown, that is, when there is no FILE SUMMARY and no
+  GMS file with the same name, or when the FILE SUMMARY has no Input
+  line. It signaled an error in `(file-exists-p nil)`, so
+  `gams-lst-jump-to-input-file` and the other commands that jump to the
+  GMS file failed. `gams-lst-jump-to-error-file` now shows "No
+  information for the input file." in this case.
 * `gams-lst-kill-buffer` (`q` in GAMS-LST mode) now reads
   `gams-lst-ol-buffer-point` in the LST buffer before it switches to the
   GMS buffer, so the value of the LST buffer is passed to

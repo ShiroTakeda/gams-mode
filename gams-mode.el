@@ -6526,7 +6526,7 @@ If the file does not exist but its name converted by
             (message "FILE SUMMARY field does not exits!  The extension is assumed to be gms.")
           (message "No information for the input file."))
         (sleep-for 0.1)))
-    (when (not (file-exists-p temp-file))
+    (when (and temp-file (not (file-exists-p temp-file)))
       (when (file-exists-p (gams-convert-filename-gnupack temp-file))
         (setq temp-file (gams-convert-filename-gnupack temp-file))))
     ;; Return the input file name.
@@ -6744,7 +6744,7 @@ column of the error."
             (setq string (gams-lst-save-error-string))
             (setq file-name (gams-lst-get-input-filename))
             ;; open GMS file.
-            (if (file-exists-p file-name)
+            (if (and file-name (file-exists-p file-name))
                 (progn (if (find-buffer-visiting file-name)
                            (switch-to-buffer (find-buffer-visiting file-name))
                          (find-file file-name))
@@ -6756,7 +6756,9 @@ column of the error."
                                     (move-to-column error-column)
                                     (message "Error place is found!"))
                            (message "Error place is not found!"))))
-              (message "The file `%s' does not exist!" file-name))))
+              (if file-name
+                  (message "The file `%s' does not exist!" file-name)
+                (message "No information for the input file.")))))
       (message "No error is found!"))))
 
 (defun gams-lst-jump-to-input-file ()

@@ -432,6 +432,43 @@ still live."
       (when (buffer-live-p lst-buf) (kill-buffer lst-buf))
       (when (buffer-live-p gms-buf) (kill-buffer gms-buf)))))
 
+;;; The input file of the LST file (TODO 17-2-3).
+
+(defmacro gams-mode-test--with-lst (name contents &rest body)
+  "Visit the LST file NAME with CONTENTS in the test directory and run BODY."
+  (declare (indent 2))
+  `(let ((lst-buf (find-file-noselect (gams-mode-test--file ,name ,contents))))
+     (unwind-protect
+         (with-current-buffer lst-buf
+           (should (eq major-mode 'gams-lst-mode))
+           ,@body)
+       (when (buffer-live-p lst-buf) (kill-buffer lst-buf)))))
+
+(ert-deftest gams-mode-test-lst-input-filename-no-summary-no-gms ()
+  "No FILE SUMMARY and no GMS file: return nil without an error."
+  (gams-mode-test--with-lst "nogms-test.lst" "LST file\n"
+    (should-not (gams-lst-get-input-filename))))
+
+(ert-deftest gams-mode-test-lst-input-filename-summary-without-input ()
+  "FILE SUMMARY without the Input line: return nil without an error."
+  (gams-mode-test--with-lst "noinput-test.lst"
+      "LST file\n**** FILE SUMMARY\n\nOutput     c:\\work\\noinput-test.lst\n"
+    (should-not (gams-lst-get-input-filename))))
+
+(ert-deftest gams-mode-test-lst-input-filename-same-name-gms ()
+  "No FILE SUMMARY: return the GMS file with the same name."
+  (let ((gms-file (gams-mode-test--file "samename-test.gms" "set i;\n")))
+    (gams-mode-test--with-lst "samename-test.lst" "LST file\n"
+      (should (equal (gams-lst-get-input-filename) gms-file)))))
+
+(ert-deftest gams-mode-test-lst-jump-to-input-file-no-gms ()
+  "`gams-lst-jump-to-input-file' stays in the LST buffer without an error."
+  (gams-mode-test--with-lst "nogms-jump-test.lst" "LST file\n"
+    (save-window-excursion
+      (switch-to-buffer lst-buf)
+      (gams-lst-jump-to-input-file)
+      (should (eq (current-buffer) lst-buf)))))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here
