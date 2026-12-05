@@ -7689,10 +7689,14 @@ each line is aligned, and the block is indented again."
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (defvar gams-template-file-already-loaded nil
-  "Non-nil if the template file was already loaded.")
+  "Non-nil means that the template file has already been loaded.
+The templates in `gams-template-file' are then stored in
+`gams-user-template-alist'.")
 
 (defvar gams-user-template-alist nil
-  "Alist describing the registered GAMS templates.")
+  "The alist of the registered templates.
+Each element is (NAME . CONTENT), where NAME and CONTENT are strings.
+It is read from and saved to `gams-template-file'.")
 (defconst gams-temp-buffer "*GAMS Template List*"
   "Name of the buffer showing template entries.")
 (defconst gams-temp-edit-buffer "*GAMS Template Edit*"
@@ -7700,14 +7704,21 @@ each line is aligned, and the block is indented again."
 (defconst gams-temp-cont-buffer "*GAMS Template Content*"
   "Name of the buffer displaying template contents.")
 (defvar gams-prog-file-buff nil
-  "Buffer containing the originating GAMS program file.")
+  "The buffer from which GAMS-TEMPLATE mode was started.
+A template is inserted into this buffer.  It is buffer-local in the
+template list buffer.")
 (defvar gams-user-template-alist-init nil
-  "Initial value of `gams-user-template-alist'.")
+  "A copy of `gams-user-template-alist' when it was last loaded or saved.
+It is used to tell whether the template list has been changed.")
 (defvar gams-user-template-alist-init-alt nil
-  "Alternate initial template alist used for rollback.")
+  "This variable is not used.")
 
 (defvar gams-add-template-file nil
-  "Path to the template file being added.")
+  "The name of the template edited in the GAMS-TEMPLATE-EDIT buffer.
+Despite its name, this is a template name, not a file name.  It is
+the default of the name asked for when the template is saved, and
+nil for a new template.  It is buffer-local in the
+GAMS-TEMPLATE-EDIT buffer.")
 (setq-default gams-add-template-file nil)
 
 (defvar gams--template-file-hash nil
@@ -7718,7 +7729,12 @@ each line is aligned, and the block is indented again."
   (secure-hash 'sha256 (encode-coding-string (buffer-string) 'utf-8-unix)))
 
 (defun gams-temp-load-template-file (file)
-  "Validate the template list in FILE and make it the active list."
+  "Read the template list from FILE and make it the current list.
+FILE must contain one list whose elements are (NAME . CONTENT), where
+NAME and CONTENT are strings.  Otherwise signal an error and do not
+change the current list.  On success, set `gams-user-template-alist'
+and `gams-user-template-alist-init', and mark the template file as
+loaded."
   (with-temp-buffer
     (insert-file-contents file)
     (with-syntax-table emacs-lisp-mode-syntax-table
@@ -7742,7 +7758,11 @@ each line is aligned, and the block is indented again."
               gams-template-file-already-loaded t)))))
 
 (defun gams-template ()
-  "Start the GAMS-TEMPLATE mode."
+  "Start GAMS-TEMPLATE mode to insert a registered template.
+If the templates have not been loaded yet, load them from
+`gams-template-file'.  If that file does not exist, ask whether to
+create it.  The current window configuration is restored when
+GAMS-TEMPLATE mode is quit."
   (interactive)
   (let ((file (expand-file-name gams-template-file))
         (cur-buf (current-buffer))
@@ -7810,18 +7830,21 @@ each line is aligned, and the block is indented again."
     ["Show the next template" gams-temp-next t]))
 
 (defvar gams-temp-window-configuration nil
-  "The window configuration saved before the template mode is started.")
+  "The window configuration saved before a template is added or edited.
+`gams-temp-add' and `gams-temp-reedit' save it, and
+`gams-temp-edit-quit' restores it.")
 
 ;; GAMS-TEMPLATE mode.
 (defun gams-template-mode ()
-  "The GAMS-TEMPLATE mode (a mode for template handling).
-
-BUFF-NAME is the name of the current LST file buffer.
+  "Major mode for selecting and managing templates.
+This mode is started by `gams-template'.  The buffer shows the list
+of the registered templates, and the content of the template on the
+current line is shown in another window.
 
 The following commands are available in this mode.
 
 \\[gams-temp-show-cont]                     Show a content of a template.
-\\[gams-temp-exit]                          Insert a template.
+\\[gams-temp-exit]                          Insert a template into the program file.
 \\[gams-temp-quit]                          Quit.
 \\[gams-temp-add]                           Add a new template.
 
@@ -7832,9 +7855,9 @@ The following commands are available in this mode.
 \\[gams-temp-down]                          Move a template down.
 
 \\[gams-temp-gms]                           Back to the gms file buffer.
-\\[gams-temp-scroll](\\[gams-temp-scdown])  Scroll up (down) *Template Content* buffer.
+\\[gams-temp-scroll](\\[gams-temp-scdown])  Scroll up (down) the template content window.
 \\[gams-temp-help]                          Show this help.
-\\[gams-temp-write-alist-to-file]           Save the content of `gams-user-template-alist'.
+\\[gams-temp-write-alist-to-file]           Save the template list to `gams-template-file'.
 
 \\[gams-temp-prev]                          Show the previous template.
 \\[gams-temp-next]                          Show the next template."
@@ -7854,12 +7877,17 @@ The following commands are available in this mode.
   (run-mode-hooks))
 
 (defun gams-temp-select-key ()
-  "Show key assignments in the GAMS-TEMPLATE mode."
+  "Show the main keys of GAMS-TEMPLATE mode in the echo area."
   (message
    (format "[?]=help,[p]rev,[n]ext,[ ]=show,[g]ms,[q]uit,ENT=insert,[a]dd,[e]dit,[d]elete,[k/l]=scroll")))
 
 (defun gams-temp-show-list ()
-  "Insert template list in the *Template List* buffer."
+  "Insert the list of templates into the current buffer.
+The buffer is erased first.  The first line is the heading
+\"[Template list]\", and each of the following lines shows a number
+and the name of a template.  The buffer is narrowed so that the last
+empty line is hidden.  If no template is registered, show a message
+instead."
   (save-excursion
     (let ((temp-alist gams-user-template-alist)
           (buffer-read-only nil)
@@ -7894,7 +7922,9 @@ The following commands are available in this mode.
            " `a'=add, `q'=quit, `?'=help.")))
 
 (defun gams-temp-show-cont ()
-  "Show the content of a template in the *Template Content* buffer."
+  "Show the content of the template on the current line.
+The content is shown in the buffer `gams-temp-cont-buffer' in
+another window.  The cursor stays in the template list."
   (interactive)
   (let ((curr-buf (current-buffer))
         (temp-buf (get-buffer-create gams-temp-cont-buffer))
@@ -7922,7 +7952,7 @@ The following commands are available in this mode.
   (define-key map "q" 'gams-temp-cont-back-to-list))
 
 (defun gams-temp-cont-back-to-list ()
-  "Return from the template content buffer to the list buffer."
+  "Switch from the template content buffer to the template list buffer."
   (interactive)
   (switch-to-buffer gams-temp-buffer))
 
@@ -7933,7 +7963,9 @@ The following commands are available in this mode.
     ["Switch back to the TEMPLATE LIST buffer" gams-temp-cont-back-to-list t]))
 
 (defun gams-temp-cont-mode ()
-  "The mode for *Template Content* buffer."
+  "Major mode for the buffer that shows the content of a template.
+The buffer is read-only.  If `gams-template-cont-color' is non-nil,
+the content is fontified as GAMS code."
   (kill-all-local-variables)
   (setq major-mode 'gams-temp-cont-mode)
   (setq mode-name "Content")
@@ -7974,7 +8006,8 @@ The following commands are available in this mode.
   (run-mode-hooks)) ;;
 
 (defun gams-temp-get-name ()
-  "Get a name of a template on the current line."
+  "Return the name of the template on the current line.
+Return nil if the current line does not show a template."
   (interactive)
   (save-excursion
     (let ((point-a (line-end-position))
@@ -7986,13 +8019,13 @@ The following commands are available in this mode.
       temp-na)))
 
 (defun gams-temp-scroll ()
-  "Scroll up *Template Content* buffer."
+  "Scroll the template content window up one line."
   (interactive)
   (scroll-other-window 1)
   (gams-temp-select-key))
 
 (defun gams-temp-scdown ()
-  "Scroll down *Template Content* buffer."
+  "Scroll the template content window down one line."
   (interactive)
   (scroll-other-window-down 1)
   (gams-temp-select-key))
@@ -8003,7 +8036,10 @@ The following commands are available in this mode.
   (describe-function 'gams-template-mode))
 
 (defun gams-temp-quit ()
-  "Quit the GAMS-TEMPLATE mode."
+  "Quit GAMS-TEMPLATE mode without inserting a template.
+If `gams-save-template-change' is non-nil, save the template list
+first.  Kill the template buffers and restore the window
+configuration saved by `gams-template'."
   (interactive)
   (if gams-save-template-change
       (gams-temp-write-alist-to-file))
@@ -8017,7 +8053,7 @@ The following commands are available in this mode.
   (set-window-configuration gams-temp-window))
 
 (defun gams-temp-next ()
-  "Display the next template."
+  "Move to the next template and show its content."
   (interactive)
   (let ((sig-max-num (length gams-user-template-alist))
         (cline (1- (count-lines (point-min) (+ 1 (point))))))
@@ -8030,7 +8066,7 @@ The following commands are available in this mode.
       (gams-temp-show-message))))
 
 (defun gams-temp-prev ()
-  "Display the previous template."
+  "Move to the previous template and show its content."
   (interactive)
   (if gams-user-template-alist
       (progn
@@ -8041,7 +8077,8 @@ The following commands are available in this mode.
     (gams-temp-show-message)))
 
 (defun gams-temp-gms ()
-  "Show the gms file."
+  "Show the program file buffer in another window.
+The cursor stays in the template list."
   (interactive)
   (let ((temp-buf (current-buffer)))
     (pop-to-buffer gams-prog-file-buff)
@@ -8049,7 +8086,11 @@ The following commands are available in this mode.
     (gams-temp-select-key)))
 
 (defun gams-temp-internal (temp)
-  "Insert TEMP (a template string) into the current buffer."
+  "Insert the template string TEMP at point.
+The first `gams-template-mark' in the inserted text is removed (see
+`gams-temp-replace').  Return the position of the removed mark, or
+the position where TEMP was inserted if TEMP has no mark.  Return
+nil if TEMP is nil or empty."
   (let (point-a point-b)
     (if temp
         (if (string= temp "")
@@ -8064,7 +8105,10 @@ The following commands are available in this mode.
       nil)))
 
 (defun gams-temp-exit ()
-  "Insert a template into a buffer."
+  "Insert the template on the current line into the program file buffer.
+Kill the template buffers and restore the window configuration saved
+by `gams-template'.  If the template contains `gams-template-mark',
+the cursor is moved to the place of the mark."
   (interactive)
   (let* ((temp-name (gams-temp-get-name))
          (temp-cont (cdr (assoc temp-name gams-user-template-alist)))
@@ -8083,7 +8127,8 @@ The following commands are available in this mode.
       (when po (goto-char po)))))
 
 (defun gams-temp-add ()
-  "Add a new template."
+  "Open a GAMS-TEMPLATE-EDIT buffer to write a new template.
+See `gams-template-edit-mode'."
   (interactive)
   (setq gams-temp-window-configuration (current-window-configuration))
   ;; kill template buffers.
@@ -8092,7 +8137,9 @@ The following commands are available in this mode.
   (gams-template-edit-mode))
 
 (defun gams-temp-reedit ()
-  "Re-edit already registered templates."
+  "Edit the template on the current line.
+The content is opened in a GAMS-TEMPLATE-EDIT buffer.  See
+`gams-template-edit-mode'."
   (interactive)
   (let ((temp-name (gams-temp-get-name)))
     (setq gams-temp-window-configuration
@@ -8108,7 +8155,8 @@ The following commands are available in this mode.
     (setq gams-add-template-file temp-name)))
 
 (defun gams-temp-rename ()
-  "Rename already registered templates."
+  "Rename the template on the current line.
+If `gams-save-template-change' is non-nil, save the template list."
   (interactive)
   (let* ((buffer-read-only nil)
          (temp-alist gams-user-template-alist)
@@ -8127,7 +8175,10 @@ The following commands are available in this mode.
       (gams-temp-show-cont))))
 
 (defun gams-temp-delete ()
-  "Delete existing templates."
+  "Delete the template on the current line.
+Ask for confirmation first; the template is deleted only if you type
+`y'.  If `gams-save-template-change' is non-nil, save the template
+list."
   (interactive)
   (when gams-user-template-alist
     (let ((temp-name (gams-temp-get-name))
@@ -8145,7 +8196,8 @@ The following commands are available in this mode.
         (gams-temp-show-cont)))))
 
 (defun gams-temp-up ()
-  "Move up a template."
+  "Move the template on the current line up one place in the list.
+If `gams-save-template-change' is non-nil, save the template list."
   (interactive)
   (when gams-user-template-alist
     (let ((temp-name (gams-temp-get-name))
@@ -8165,7 +8217,8 @@ The following commands are available in this mode.
       (recenter))))
 
 (defun gams-temp-down ()
-  "Move down a template."
+  "Move the template on the current line down one place in the list.
+If `gams-save-template-change' is non-nil, save the template list."
   (interactive)
   (when gams-user-template-alist
     (let ((temp-name (gams-temp-get-name))
@@ -8192,7 +8245,7 @@ The following commands are available in this mode.
    (format "Edit the template: C-cC-s=save and exit, C-xC-s=save, C-xk=quit, C-xh=help")))
 
 ; key assignment.
-(defvar gams-template-edit-map (make-keymap) "Keymap for `gams-template-edit'.")
+(defvar gams-template-edit-map (make-keymap) "Keymap for `gams-template-edit-mode'.")
 (defun gams-temp-edit-key-update ()
   "Populate `gams-template-edit-map' with template editing bindings."
   (let ((map gams-template-edit-map))
@@ -8237,35 +8290,39 @@ The following commands are available in this mode.
 (gams-temp-edit-key-update)
 
 (defun gams-edit-temp-prev (&optional n)
-  "Move to the previous line.
-With optional N, move back N lines."
+  "Move back N lines (default 1) in GAMS-TEMPLATE-EDIT mode.
+Then show the keys of GAMS-TEMPLATE-EDIT mode in the echo area."
   (interactive "p")
   (forward-line (* -1 n))
   (gams-temp-add-key))
 
 (defun gams-edit-temp-next (&optional n)
-  "Move to the next line.
-With optional N, move forward N lines."
+  "Move forward N lines (default 1) in GAMS-TEMPLATE-EDIT mode.
+Then show the keys of GAMS-TEMPLATE-EDIT mode in the echo area."
   (interactive "p")
   (forward-line n)
   (gams-temp-add-key))
 
 (defun gams-edit-temp-forward (&optional n)
-  "Move point right N characters (left if N is negative).
-On reaching end of buffer, stop and signal error."
+  "Move point forward N characters (backward if N is negative).
+Then show the keys of GAMS-TEMPLATE-EDIT mode in the echo area.
+On reaching the end of the buffer, stop and signal an error."
   (interactive "p")
   (forward-char n)
   (gams-temp-add-key))
 
 (defun gams-edit-temp-backward (&optional n)
-  "Move point left N characters (right if N is negative).
-On attempt to pass beginning or end of buffer, stop and signal error."
+  "Move point backward N characters (forward if N is negative).
+Then show the keys of GAMS-TEMPLATE-EDIT mode in the echo area.
+On attempt to pass the beginning or end of the buffer, stop and
+signal an error."
   (interactive "p")
   (forward-char (* -1 n))
   (gams-temp-add-key))
 
 (defun gams-edit-temp-show-gms ()
-  "Display the associated .gms file beside the template list."
+  "Show the program file buffer in another window.
+The cursor stays in the GAMS-TEMPLATE-EDIT buffer."
   (interactive)
   (delete-other-windows)
   (pop-to-buffer gams-temp-buffer)
@@ -8273,7 +8330,9 @@ On attempt to pass beginning or end of buffer, stop and signal error."
   (other-window 1))
 
 (defun gams-template-show-temp-list ()
-  "Show the template list buffer next to the current buffer."
+  "Show the template list buffer in another window.
+The cursor stays in the current window.  This command is not bound
+to any key."
   (interactive)
   (delete-other-windows)
   (pop-to-buffer gams-temp-buffer)
@@ -8297,25 +8356,27 @@ On attempt to pass beginning or end of buffer, stop and signal error."
     ["Insert a comment template" gams-insert-comment t]))
 
 (define-derived-mode gams-template-edit-mode prog-mode "TEMPLATE-EDIT"
-  "Edit a template.
+  "Major mode for editing a template.
+This mode is started by `gams-temp-add' and `gams-temp-reedit'.
+When the template is saved, its name is asked for.  Put
+`gams-template-mark' where the cursor should be after the template
+is inserted.
 
-FILE is a file name.  It is used for `gams-temp-reedit'.
+Key bindings are almost the same as in GAMS mode.
 
-Key-bindings are almost the same as GAMS mode.
+\\[gams-temp-edit-save] - Save a template.
+\\[gams-temp-edit-save-and-exit] - Save a template and exit.
+\\[gams-temp-edit-quit] - Quit without saving.
+\\[gams-edit-temp-show-gms] - Show the program file buffer.
+\\[gams-temp-edit-help] - Show this help.
 
-'\\[gams-temp-edit-save] - Save a template.
-'\\[gams-temp-edit-save-and-exit] - Save a template and exit.
-'\\[gams-temp-edit-quit] - Quit.
-'\\[gams-edit-temp-show-gms] - Back to gms file buffer.
-'\\[gams-temp-edit-help] - Show this help.
+\\[gams-insert-statement] - Insert GAMS statement with completion.
+\\[gams-insert-dollar-control] - Insert GAMS statement (dollar control option).
+\\[gams-insert-parens] - Insert parenthesis.
+\\[gams-insert-double-quotation] - Insert double quotations.
+\\[gams-insert-single-quotation] - Insert single quotations.
 
-'\\[gams-insert-statement] - Insert GAMS statement with completion.
-'\\[gams-insert-dollar-control] - Insert GAMS statement (dollar control option).
-'\\[gams-insert-parens] - Insert parenthesis.
-'\\[gams-insert-double-quotation] - Insert double quotations.
-'\\[gams-insert-single-quotation] - Insert single quotations.
-
-'\\[gams-insert-comment] - Insert comment template."
+\\[gams-insert-comment] - Insert comment template."
   (setq major-mode 'gams-template-edit-mode)
   (setq mode-name "TEMPLATE-EDIT")
   (use-local-map gams-template-edit-map)
@@ -8348,12 +8409,14 @@ Key-bindings are almost the same as GAMS mode.
   (gams-temp-add-key)) ;; gams-template-edit-mode ends here.
 
 (defun gams-temp-edit-help ()
-  "Show help."
+  "Display help for GAMS-TEMPLATE-EDIT mode."
   (interactive)
   (describe-function 'gams-template-edit-mode))
 
 (defun gams-temp-edit-save-and-exit ()
-  "Register a template and exit from GAMS-TEMPLATE-EDIT mode."
+  "Register the template in the buffer and return to the template list.
+Ask for the name of the template (see `gams-temp-edit-save-sub').
+The edit buffer becomes the template content buffer."
   (interactive)
   (let ((flag (gams-temp-edit-save-sub)))
     (if flag
@@ -8369,7 +8432,8 @@ Key-bindings are almost the same as GAMS mode.
       (message "Not saved."))))
 
 (defun gams-temp-edit-save ()
-  "Register a template."
+  "Register the template in the buffer and continue editing.
+Ask for the name of the template (see `gams-temp-edit-save-sub')."
   (interactive)
   (let ((flag (gams-temp-edit-save-sub)))
     (cond
@@ -8383,7 +8447,12 @@ Key-bindings are almost the same as GAMS mode.
      (t nil))))
 
 (defun gams-temp-edit-save-sub ()
-  "Register a template."
+  "Ask for a name and register the buffer content as a template.
+The default name is `gams-add-template-file'.  If the name is already
+used, ask whether to overwrite that template.  Return t if a new
+template is registered, `reedit' if an existing template is
+overwritten, and nil otherwise.  Signal an error if the name is
+empty."
   (let* ((temp-name (read-string
                      "Enter a name of this template: "
                      gams-add-template-file))
@@ -8415,7 +8484,9 @@ Key-bindings are almost the same as GAMS mode.
     flag))
 
 (defun gams-temp-edit-quit ()
-  "Kill GAMS-TEMPLATE-EDIT buffer."
+  "Kill the GAMS-TEMPLATE-EDIT buffer without saving the template.
+Ask for confirmation first.  Then restore the window configuration
+saved in `gams-temp-window-configuration'."
   (interactive)
   (when (y-or-n-p (format "Kill this buffer? "))
     (kill-buffer gams-temp-edit-buffer)
@@ -8424,8 +8495,9 @@ Key-bindings are almost the same as GAMS mode.
     (gams-temp-show-cont)))
 
 (defun gams-temp-write-alist (alist)
-  "Update the value of `gams-user-template-alist'.
-ALIST is `gams-user-template-alist'."
+  "Insert ALIST into the current buffer in the template file format.
+The buffer is erased first.  The first line is a coding cookie, and
+ALIST, a template alist like `gams-user-template-alist', follows it."
   (let ((coding-system-for-write 'utf-8)
         (print-length nil)
         (print-level nil)
@@ -8440,7 +8512,8 @@ ALIST is `gams-user-template-alist'."
 
 TYPE should be the string \"reg\" (register), \"del\" (delete), or
 \"red\" (re-edit).  Optional CONT supplies the template content when
-adding or updating an entry."
+adding or updating an entry.  If `gams-save-template-change' is
+non-nil, save the template list."
   (cond
    ((equal type "reg")
     (push (cons name cont) gams-user-template-alist))
@@ -8495,7 +8568,8 @@ A nil EXPECTED-HASH means that FILE must be new."
         gams-template-file-already-loaded t))
 
 (defun gams-temp-write-alist-to-file ()
-  "Save pending changes to the loaded template list."
+  "Save the template list to `gams-template-file' if it has changed.
+Nothing is done if the template file has not been loaded."
   (interactive)
   (when gams-template-file-already-loaded
     (if (equal gams-user-template-alist gams-user-template-alist-init)
@@ -8503,7 +8577,10 @@ A nil EXPECTED-HASH means that FILE must be new."
       (gams-temp-write-alist-to-file-internal))))
 
 (defun gams-temp-write-alist-to-file-internal ()
-  "Persist the loaded template list and refresh its saved snapshot."
+  "Save the template list to `gams-template-file'.
+Signal an error if the file was changed on disk after it was loaded
+or saved (see `gams--write-template-file').  Then update
+`gams-user-template-alist-init'."
   (interactive)
   (when gams-template-file-already-loaded
     (setq gams--template-file-hash
@@ -8513,8 +8590,11 @@ A nil EXPECTED-HASH means that FILE must be new."
     (message "Saved template to %s" gams-template-file)))
 
 (defun gams-temp-alist-change (alist ele &optional flag)
-  "Reorder ALIST (a template alist) by moving ELE up or down.
-If FLAG is non-nil move ELE down, otherwise move it up."
+  "Return ALIST with the element named ELE moved up or down by one.
+ALIST is a template alist, and ELE is the name of a template.  If
+FLAG is non-nil, move the element down; otherwise move it up.  If
+the element is already at the top (or the bottom), or ELE is not in
+ALIST, return ALIST unchanged."
   (interactive)
   (let ((temp-alist alist)
         (car-p ele)
@@ -8579,7 +8659,11 @@ and return nil if no marker is found."
     nil))
 
 (defun gams-temp-change-template-file ()
-  "Change to other `gams-template-file'."
+  "Switch to another template file and start GAMS-TEMPLATE mode.
+If the current template list has unsaved changes, ask whether to
+save it.  Then ask for a template file; if it does not exist, ask
+whether to create it.  The file is loaded and set to
+`gams-template-file'."
   (interactive)
   (let (file key change)
     ;; Save gams-user-template-alist before switching to other

@@ -11,6 +11,17 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Rewrite the documentation strings of GAMS-TEMPLATE mode after reading the
+  code. Wrong descriptions are corrected: `gams-template-mode` and
+  `gams-template-edit-mode` described arguments that do not exist,
+  `gams-temp-write-alist` said that it updates `gams-user-template-alist`
+  although it inserts the list into the current buffer,
+  `gams-temp-window-configuration` is saved before a template is added or
+  edited, not when the mode starts, and `gams-add-template-file` holds a
+  template name, not a file name. Short descriptions such as "Show help."
+  and "Register a template." are made specific, and the help of
+  `gams-template-edit-mode` now explains `gams-template-mark`. Only
+  docstrings change.
 * Revise the documentation strings in gams-mode.el. checkdoc now reports no
   warnings: the missing descriptions of arguments are added, and
   descriptions that did not match the code are corrected. Spelling mistakes,
