@@ -11,6 +11,11 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* `gams-lst-view-error` (`y` in GAMS-LST mode) no longer shows a wrong
+  modification time. When the LST buffer did not visit a file, or the
+  LST file had been deleted, `file-attributes` returned nil and the
+  current time was shown after "LastMod". `gams-get-lst-modified-time`
+  now returns nil in these cases, and "LastMod" is then omitted.
 * `gams-lst-get-gms` now returns nil when the LST buffer does not visit a
   file. It signaled an error in `file-name-directory`, so
   `gams-lst-jump-to-input-file` and the other commands that jump to the

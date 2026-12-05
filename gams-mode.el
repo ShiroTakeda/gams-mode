@@ -3836,8 +3836,11 @@ The name is taken from a \"gams-master-file:\" comment line."
     file-lst))
 
 (defsubst gams-get-lst-modified-time (lst)
-  "Get the modified time of LST file."
-  (format-time-string "%x %H:%M:%S" (nth 5 (file-attributes lst t))))
+  "Get the modified time of LST file.
+Return nil if LST is nil or the file does not exist."
+  (let ((attrs (and lst (file-attributes lst t))))
+    (when attrs
+      (format-time-string "%x %H:%M:%S" (nth 5 attrs)))))
 
 (defun gams-jump-to-lst-sub (&optional pop err)
   "Switch the buffer to the LST file buffer (and show the error message).
@@ -6371,12 +6374,12 @@ SUMMARY.  If the line contains \"at line N\", tell that
 \\[gams-lst-jump-to-line] jumps to that line.  If no error is found,
 move to the beginning of the buffer.
 
-The message also shows the last modification time of the LST file."
+The message also shows the last modification time of the LST file
+if it is known."
   (interactive)
   (goto-char (point-min))
-  (let ((mess (concat "LastMod "
-               (gams-get-lst-modified-time (buffer-file-name))
-               ": "))
+  (let ((mess (let ((time (gams-get-lst-modified-time (buffer-file-name))))
+                (if time (concat "LastMod " time ": ") "")))
         error-num error-place error-mes-place b-point a-point)
     ;; First search syntax error.
     (if (re-search-forward "^\\*\\*\\*\\* [ ]+\\(\\$\\)\\([0-9]+\\)[$]?" nil t)

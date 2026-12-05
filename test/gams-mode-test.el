@@ -598,6 +598,51 @@ In BODY, `gms-file' and `lst-file' are the names of the files."
         (gams-lst-jump-to-input-file)
         (should (eq (current-buffer) buf))))))
 
+;;; The modification time in `gams-lst-view-error' (TODO 17-2-8).
+
+(defun gams-mode-test--view-error-message ()
+  "Call `gams-lst-view-error' in the current buffer.
+Return the last message that it shows."
+  (let (last)
+    (save-window-excursion
+      (switch-to-buffer (current-buffer))
+      (cl-letf (((symbol-function 'message)
+                 (lambda (fmt &rest args)
+                   (setq last (and fmt (apply #'format fmt args))))))
+        (gams-lst-view-error)))
+    last))
+
+(ert-deftest gams-mode-test-lst-modified-time-without-file ()
+  "`gams-get-lst-modified-time' returns nil when there is no file."
+  (should-not (gams-get-lst-modified-time nil))
+  (should-not (gams-get-lst-modified-time
+               (gams-mode-test--file "no-such-file.lst")))
+  (should (stringp (gams-get-lst-modified-time
+                    (gams-mode-test--file "time-test.lst" "LST file\n")))))
+
+(ert-deftest gams-mode-test-lst-view-error-without-file ()
+  "`gams-lst-view-error' works in an LST buffer without a file."
+  (with-temp-buffer
+    (insert "LST file\n")
+    (gams-lst-mode)
+    (let ((mess (gams-mode-test--view-error-message)))
+      (should (stringp mess))
+      (should-not (string-match-p "LastMod" mess)))))
+
+(ert-deftest gams-mode-test-lst-view-error-with-file ()
+  "`gams-lst-view-error' shows the modification time of the LST file.
+After the file is deleted, the time is not shown."
+  (let* ((file (gams-mode-test--file "view-error-test.lst" "LST file\n"))
+         (buf (find-file-noselect file)))
+    (unwind-protect
+        (with-current-buffer buf
+          (should (string-prefix-p "LastMod "
+                                   (gams-mode-test--view-error-message)))
+          (delete-file file)
+          (should-not (string-match-p "LastMod"
+                                      (gams-mode-test--view-error-message))))
+      (kill-buffer buf))))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here
