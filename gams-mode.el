@@ -7576,20 +7576,6 @@ and SP is the spacing between columns."
           (goto-char (point-min)))
       (widen))))
 
-(defun gams-align-return-point-mpsge (limit)
-  "Search forward up to LIMIT for spaces followed by \"!\".
-If they are found, throw the tag `found' with value t.  Otherwise
-return nil.  This function is not used."
-  (let (beg end flag)
-    (when (re-search-forward "\\([ \t]+\\)!" limit t)
-      (throw 'found t)
-      (setq flag t)
-      (setq beg (match-beginning 1)
-            end (match-end 1))
-      (store-match-data (list beg end))
-      (goto-char end))
-    flag))
-
 (defun gams-align-mpsge-block (beg end sp)
   "Align an MPSGE block between BEG and END.
 Each run of spaces and tabs is replaced with one space, except right

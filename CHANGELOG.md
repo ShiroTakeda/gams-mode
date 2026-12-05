@@ -11,6 +11,9 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Remove the unused function `gams-align-return-point-mpsge`. It was not
+  called from anywhere, and it did not work: it always threw to the tag
+  `found` before the rest of its code.
 * `gams-align-block` no longer sets `gams-align-default-spacing` to 0
   when "o" (a block other than TABLE) is chosen. The spacing is asked
   and stored only for a TABLE block and an MPSGE block, as the docstring
