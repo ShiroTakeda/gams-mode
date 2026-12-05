@@ -8,6 +8,8 @@ Time-stamp: <2026-12-05 01:33:43 st>
 
 # A list of TODO for GAMS mode.
 
+A Japanese version of this file is in TODO_ja.md. Keep the two files in sync.
+
 ## TODO A command that converts equations to LaTeX format.
 
 ## Items from the code review of gams-mode.el (2026-12-02)
@@ -154,72 +156,71 @@ Stable 7.1 only because that tag predates doc/gams-mode.texi in the recipe.)
 
 ### TODO 17: DOCSTRING
 
-気づいた点
+Problems found while revising the docstrings. They are not docstring
+problems, so they were left unchanged.
 
-2. checkdoc の警告が新たに2件出ます：gams-sil-item-flag と gams-ol-item-flag は名前が -flag で終わるため、docstring を「Non-nil means」で始めるよう警告されます。中身は真偽値ではなく項目の組み合わせ（alist）なので、正確さを優先してこの書き出しにはしていません。
-   - 対応済み（2026-12-05）：gams-mode-new.el で gams-sil-item-flag を gams-sil-item-selection に、gams-ol-item-flag を gams-ol-item-selection に改名した（旧名のエイリアスは残さない）。checkdoc の上記2件の警告は出なくなった。
+Found in stage 1 and group 1 (GAMS mode):
 
-3. 既にほぼ全ての変数、関数に docstring が付加されているが、その既存の docstring を適切に修正してください。
-   - 作業中（2026-12-05、gams-mode-new.el）：段階 1（ファイル全体：checkdoc の警告 55 件、スペルミス、先頭の `*`、曲がった引用符）は完了。段階 2（中身の書き直し）はモードごとに進める。GAMS mode 本体は完了。残りは LST、TEMPLATE、SIL/SID、OUTLINE、MODLIB、LXI。
-   - 2026-12-05：段階 2 のグループ 2（LST：Include File Summary と align 関連の関数も含む）を完了。残りは TEMPLATE、SIL/SID、OUTLINE、MODLIB、LXI。
-   - 2026-12-05：段階 2 のグループ 3（TEMPLATE）を完了（gams-mode-new.el）。残りは SIL/SID、OUTLINE、MODLIB、LXI。
-   - 2026-12-05：段階 2 のグループ 4（SIL/SID）を完了（gams-mode-new.el）。残りは OUTLINE、MODLIB、LXI。
-   - 2026-12-05：段階 2 のグループ 5（OUTLINE）を完了（gams-mode-new.el）。残りは MODLIB、LXI。
-   - 2026-12-05：段階 2 のグループ 6（MODLIB）を完了（gams-mode-new.el）。残りは LXI。
-   - 2026-12-05：段階 2 のグループ 7（LXI）を完了（gams-mode-new.el）。これで段階 2 はすべて完了。
+- `gams-stat-write-list` is not called from anywhere.
+- `gams-comment-indent` is `(interactive "*")` but takes two required arguments, so calling it with M-x signals an error.
+- `gams-lst-insert-item` is `(interactive)` but takes a required argument, so calling it with M-x signals an error.
+- Help strings (not docstrings), such as the one in `gams-sil-help`, still contain spelling mistakes such as "identifers".
 
-4. docstring の修正中に気づいた問題（docstring 以外なので未修正）
-   - `gams-stat-write-list` はどこからも呼ばれていない。
-   - `gams-comment-indent` は `(interactive "*")` だが必須引数を2つ取るため、M-x で呼ぶとエラーになる。
-   - `gams-lst-insert-item` は `(interactive)` だが必須引数を取るため、M-x で呼ぶとエラーになる。
-   - `gams-sil-help` などのヘルプ文字列（docstring ではない）に "identifers" などのスペルミスが残っている。
-   - （以下はグループ 2 で気づいたもの）
-   - `gams-lst-exit` は OUTLINE バッファの名前を `buffer-file-name` から作っているため、OUTLINE バッファが削除されない（`gams-lst-kill-buffer` は `buffer-name` を使っている）。
-   - `gams-lst-kill-buffer` は `gams-lst-jump-to-input-file` で GMS バッファに切り替えた後に `gams-lst-ol-buffer-point` を読むため、LST バッファのローカル値ではなく既定値が使われる可能性がある。
-   - `gams-lst-get-input-filename` は、FILE SUMMARY がなく GMS ファイルも見つからないとき、`(file-exists-p nil)` でエラーになる。
-   - `gams-align-block` で "o"（table 以外）を選ぶと、`gams-align-default-spacing` が 0 に書き換えられる。
-   - `gams-align-return-point-mpsge` はどこからも呼ばれておらず、`throw` より後のコードは実行されない。
-   - （以下はグループ 3 で気づいたもの）
-   - `gams-user-template-alist-init-alt` は使われていない。`gams-template-show-temp-list` はどこからも呼ばれず、キーにも割り当てられていない。
-   - `gams-temp-delete` と `gams-temp-change-template-file` は確認に `read-char` を使っており、`y` 以外のどのキーでも「いいえ」になる（ほかの確認は `y-or-n-p` に変更済み）。
-   - `gams-temp-edit-save-sub` のプロンプト "This template name is already exists." は文法が誤っている（"is already used" などが正しい）。
-   - `gams-add-template-file` は名前と違い、ファイル名ではなくテンプレート名を保持している（内部変数なので改名も検討できる）。
-   - （以下はグループ 4 で気づいたもの）
-   - `gams-sil-get-alist-mpsge` の正規表現で `"commodity"` と `"consumer"` の間に `\\|` が抜けており、`$commodity:` と `$consumer:`（単数形）のブロックが認識されない。
-   - `gams-sil-get-alist-dollar` の `(re-search-forward " \t" ...)` は「空白の後にタブ」という並びを探しており、`"[ \t]"` の誤りと思われる。
-   - `gams-sil-select-quit`（q）は `gams-sil-select-select`（RET）と同じく選択を反映する。キャンセルのつもりで q を押しても変更が反映される。
-   - `gams-sil-select-mode` は `(interactive)` だが必須引数を取るため、M-x で呼ぶとエラーになる。
-   - 次は使われていない：`gams-sil-buffers-to-kill`、`gams-sil-item-make-number-list`、`gams-regexp-declaration-sub`、`gams-in-alias-p`、`gams-sid-search-id-in-current-file`。
-   - `gams-sil-get-file-buffer-force` には reftex から写したコメント（"license to kill" など）が残っている。
-   - （以下はグループ 5 で気づいたもの）
-   - `gams-ol-refresh` の条件が逆になっている。`verify-visited-file-modtime` はファイルがディスク上で変更されていないときに t を返すため、LST ファイルが更新されていないときに作り直し、更新されたときは "The LST file is not updated." と表示する。
-   - `gams-ol-toggle-all-on` と `gams-ol-toggle-all-off` は 9 行だけ処理するが、項目の種類は 10 個（`INF` を含む）あるため、最後の種類が変わらない。
-   - `gams-ol-report-summary-region` の正規表現 `"\n\|\f\|\r"` の `\r` は、復帰文字ではなく文字 `r` に一致する。そのため `r` で始まる行で REPORT SUMMARY が終わったと判断される。
-   - `gams-ol-mode-map` で `l` に `recenter` と `gams-ol-widen-one-line` の両方を割り当てており、`recenter` は上書きされている。`gams-ol-help` には "v  Recenter." とあるが、`v` には何も割り当てられていない。
-   - `gams-ol-select-quit`（q）は `gams-ol-select-select`（RET）と同じく選択を反映する（SIL と同じ問題）。
-   - `gams-ol-select-mode` は `(interactive)` だが必須引数を取るため、M-x で呼ぶとエラーになる。
-   - `gams-ol-item-make-number-list` は使われていない。`gams-ol-item-renumber` はリストの順序を逆にする（SIL と同じ）。
-   - メッセージのスペルミス："toogle"（`gams-ol-show-key`）、"correspoding"（`gams-ol-view-quit`）、"binded"（`gams-ol-item-view`）。
-   - （以下はグループ 6 で気づいたもの）
-   - `gams-modlib-search-library` は項目のプログラムファイルも検索するが、ファイル名を `(cdr (assoc "file" ele))` からそのまま作っている。複数のファイルを持つ項目では "a.gms,b.inc" のような名前になり、ファイルが見つからないため検索されない。
-   - `gams-modlib-extract-current-item` は `(concat dir fname)` でファイル名を作るため、入力したディレクトリ名の末尾に `/` がないと、抽出したファイルを開けない。
-   - `gams-model-library` は、ディレクトリが見つからないとき `(message "%s does not exist." dir)` を dir が nil のまま呼ぶため、"nil does not exist." と表示される。
-   - `gams-modlib-create-alist` は列数を正規表現 `Columns = \([0-9]\)` で読むため、列数が 10 以上だと 1 桁目しか読まれない。
-   - `gams-modlib-show-code-buffer-height` と `gams-modlib-show-exp-buffer-height` はどこでも設定されず、常に nil（画面を半分に分割）になる。
-   - `gams-modlib-extract-files-internal` は `(interactive)` だが必須引数を取る。また `(setq lib lib)` は何もしない。
-   - `gams-modlib-extract-current-item` などの確認に `read-char` を使っており、`y` 以外のどのキーでも「いいえ」になる。
-   - `gams-modlib-words-to-list` の docstring の例は語の順序が実際と逆だった（docstring は修正済み。OR 検索なので動作には影響しない）。
-   - メニューの "Scroll pgae down" のスペルミス。`gams-modlib-help` に J と K（ページ単位のスクロール）が書かれていない。
-   - （以下はグループ 7 で気づいたもの）
-   - `gams-lxi-mode-start` は `gams-lxi-gms-file` に GAMS-LXI バッファの `(buffer-file-name)`（nil）を設定している。この変数はどこでも使われていない。
-   - `gams-lxi-jump-to-gms-file` は `gams-lxi-gms-buffer` が nil かどうかだけを調べ、`buffer-live-p` を調べない。GMS バッファを削除した後に呼ぶと、削除済みのバッファに `switch-to-buffer` してエラーになる。また、削除済みのバッファからはファイル名が得られないため、GMS ファイルを開き直す処理も働かない。
-   - `gams-lxi-calculate-region` は `(< beg 0)` で範囲の先頭を補正しているが、`beg` が 0 のときは補正されない（`(< beg 1)` が正しいと思われる）。
-   - `gams-lxi-show-item-process` は LST ファイル名を引用符で囲まずにシェルのコマンドを作っているため、空白を含むパスで失敗する。
-   - `gams-lxi-scroll` と `gams-lxi-scroll-down` はどのキーにも割り当てられておらず、どこからも呼ばれていない。
-   - メッセージのスペルミス："Foled all items."、"Unfoled all items."（`gams-lxi-fold-all-items`、`gams-lxi-unfold-all-items`）。`gams-lxi-create-lxi-buffer` のメッセージ "LXI (GLX) file is not created.  See ..." は文が途中で終わっている。
-   - `gams-lxi-help` に、スクロールのキー（d、f、g、h、j、k など）と `r`（`gams-lxi-update`）が書かれていない。
-   - `gams-lxi-import-command-name` の docstring の設定例は、誤って `gams-lxi-command-name` を設定していた（docstring は修正済み）。
+Found in group 2 (LST):
 
+- `gams-lst-exit` makes the name of the OUTLINE buffer from `buffer-file-name`, so the OUTLINE buffer is not killed (`gams-lst-kill-buffer` uses `buffer-name`).
+- `gams-lst-kill-buffer` reads `gams-lst-ol-buffer-point` after it switches to the GMS buffer with `gams-lst-jump-to-input-file`, so the default value may be used instead of the local value in the LST buffer.
+- `gams-lst-get-input-filename` signals an error in `(file-exists-p nil)` when there is no FILE SUMMARY and the GMS file is not found.
+- If "o" (other than table) is chosen in `gams-align-block`, `gams-align-default-spacing` is set to 0.
+- `gams-align-return-point-mpsge` is not called from anywhere, and the code after `throw` is never run.
+
+Found in group 3 (TEMPLATE):
+
+- `gams-user-template-alist-init-alt` is not used. `gams-template-show-temp-list` is not called from anywhere and is not bound to any key.
+- `gams-temp-delete` and `gams-temp-change-template-file` use `read-char` for confirmation, so any key other than `y` means "no" (the other confirmations were changed to `y-or-n-p`).
+- The prompt "This template name is already exists." in `gams-temp-edit-save-sub` is ungrammatical ("is already used" would be correct).
+- Despite its name, `gams-add-template-file` holds a template name, not a file name (it is internal, so it could be renamed).
+
+Found in group 4 (SIL/SID):
+
+- In the regexp in `gams-sil-get-alist-mpsge`, `\\|` is missing between `"commodity"` and `"consumer"`, so `$commodity:` and `$consumer:` blocks (singular) are not recognized.
+- `(re-search-forward " \t" ...)` in `gams-sil-get-alist-dollar` searches for a space followed by a tab; `"[ \t]"` was probably meant.
+- `gams-sil-select-quit` (q) applies the selection, like `gams-sil-select-select` (RET). The changes are applied even if q is pressed to cancel.
+- `gams-sil-select-mode` is `(interactive)` but takes a required argument, so calling it with M-x signals an error.
+- Not used: `gams-sil-buffers-to-kill`, `gams-sil-item-make-number-list`, `gams-regexp-declaration-sub`, `gams-in-alias-p`, and `gams-sid-search-id-in-current-file`.
+- `gams-sil-get-file-buffer-force` still has comments copied from reftex (such as "license to kill").
+
+Found in group 5 (OUTLINE):
+
+- The condition in `gams-ol-refresh` is inverted. `verify-visited-file-modtime` returns t when the file has not been changed on disk, so the buffer is recreated when the LST file has not been updated, and "The LST file is not updated." is shown when it has been.
+- `gams-ol-toggle-all-on` and `gams-ol-toggle-all-off` process only nine lines, but there are ten item types (including `INF`), so the last type does not change.
+- In the regexp `"\n\|\f\|\r"` in `gams-ol-report-summary-region`, `\r` matches the letter `r`, not a carriage return, so a line that begins with `r` is taken as the end of the REPORT SUMMARY.
+- In `gams-ol-mode-map`, `l` is bound to both `recenter` and `gams-ol-widen-one-line`, so the binding to `recenter` is overridden. `gams-ol-help` says "v  Recenter.", but nothing is bound to `v`.
+- `gams-ol-select-quit` (q) applies the selection, like `gams-ol-select-select` (RET) (the same problem as in SIL).
+- `gams-ol-select-mode` is `(interactive)` but takes a required argument, so calling it with M-x signals an error.
+- `gams-ol-item-make-number-list` is not used. `gams-ol-item-renumber` reverses the order of the list (as in SIL).
+- Spelling mistakes in messages: "toogle" (`gams-ol-show-key`), "correspoding" (`gams-ol-view-quit`), and "binded" (`gams-ol-item-view`).
+
+Found in group 6 (MODLIB):
+
+- `gams-modlib-search-library` also searches the program files of the items, but it makes the file name directly from `(cdr (assoc "file" ele))`. For an item with several files, the name becomes something like "a.gms,b.inc", the file is not found, and it is not searched.
+- `gams-modlib-extract-current-item` makes the file name with `(concat dir fname)`, so the extracted file cannot be opened if the directory name entered does not end with `/`.
+- When a directory is not found, `gams-model-library` calls `(message "%s does not exist." dir)` while dir is nil, so "nil does not exist." is shown.
+- `gams-modlib-create-alist` reads the number of columns with the regexp `Columns = \([0-9]\)`, so only the first digit is read if there are ten or more columns.
+- `gams-modlib-show-code-buffer-height` and `gams-modlib-show-exp-buffer-height` are never set, so they are always nil (the frame is split in half).
+- `gams-modlib-extract-files-internal` is `(interactive)` but takes required arguments. Also, `(setq lib lib)` does nothing.
+- `gams-modlib-extract-current-item` and other commands use `read-char` for confirmation, so any key other than `y` means "no".
+- Spelling mistake "Scroll pgae down" in the menu. `gams-modlib-help` does not mention J and K (scrolling by a page).
+
+Found in group 7 (LXI):
+
+- `gams-lxi-mode-start` sets `gams-lxi-gms-file` to `(buffer-file-name)` of the GAMS-LXI buffer, which is nil. This variable is not used anywhere.
+- `gams-lxi-jump-to-gms-file` checks only whether `gams-lxi-gms-buffer` is nil and does not check `buffer-live-p`. If it is called after the GMS buffer is killed, it calls `switch-to-buffer` on the killed buffer and signals an error. Also, the file name cannot be obtained from the killed buffer, so reopening the GMS file does not work either.
+- `gams-lxi-calculate-region` corrects the beginning of the region with `(< beg 0)`, but the beginning is not corrected when `beg` is 0 (`(< beg 1)` is probably correct).
+- `gams-lxi-show-item-process` builds the shell command without quoting the LST file name, so it fails for paths that contain spaces.
+- `gams-lxi-scroll` and `gams-lxi-scroll-down` are not bound to any key and are not called from anywhere.
+- Spelling mistakes in messages: "Foled all items." and "Unfoled all items." (`gams-lxi-fold-all-items` and `gams-lxi-unfold-all-items`). The message "LXI (GLX) file is not created.  See ..." in `gams-lxi-create-lxi-buffer` ends in the middle of a sentence.
+- `gams-lxi-help` does not mention the scroll keys (d, f, g, h, j, k, and so on) or `r` (`gams-lxi-update`).
 
 <!--
 --------------------

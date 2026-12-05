@@ -19136,7 +19136,6 @@ problems."
 (run-hooks 'gams-mode-load-hook)
 
 ;;; gams-mode.el ends here
-
 ;; Local Variables:
 ;; coding: utf-8-dos
 ;; End:
