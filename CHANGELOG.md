@@ -11,6 +11,8 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Remove the unused function `gams-stat-write-list`. It was not called
+  from anywhere.
 * Rewrite the documentation strings of GAMS-LXI mode after reading the
   code. Wrong descriptions are corrected: `gams-lxi-mode-map` is the keymap
   of GAMS-LXI mode, not of GAMS mode; the example in the docstring of

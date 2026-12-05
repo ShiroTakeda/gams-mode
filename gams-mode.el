@@ -3461,25 +3461,6 @@ a dollar control option.  Otherwise, it is a statement."
     (set variable value)
     (gams-statement-update)))
 
-(defun gams-stat-write-list (list &optional flag)
-  "Write LIST into the current buffer as a `setq' form.
-The form sets `gams-user-statement-list', or
-`gams-user-dollar-control-list' if FLAG is non-nil."
-  (let ((list-name
-         (if flag
-             "gams-user-dollar-control-list"
-           "gams-user-statement-list")))
-    (erase-buffer)
-    (insert (concat "(setq " list-name " '(\n"))
-    (goto-char (point-max))
-    ;; Repeat.
-    (while list
-      (insert (concat "\"" (car list) "\"\n"))
-      (goto-char (point-max))
-      (setq list (cdr list)))
-    ;; Last.
-    (insert "))\n")))
-
 (defun gams-insert-statement-get-name (&optional replace)
   "Read the name of the statement to be inserted and return it.
 If REPLACE is non-nil, it is the existing statement name to be
