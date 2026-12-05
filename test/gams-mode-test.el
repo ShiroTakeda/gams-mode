@@ -322,6 +322,68 @@ so undo is enabled in it."
   (should-not (member '(undo discard-info)
                       (bound-and-true-p warning-suppress-types))))
 
+;;; Comment insertion (TODO 17-1-2).
+
+(ert-deftest gams-mode-test-comment-helpers-not-commands ()
+  "The internal comment helpers are not commands."
+  (should-not (commandp 'gams-comment-indent))
+  (should-not (commandp 'gams-comment-dwim-insert))
+  (should (commandp 'gams-comment-dwim))
+  (should (commandp 'gams-comment-dwim-inline)))
+
+(ert-deftest gams-mode-test-comment-dwim-inserts-comment ()
+  "`gams-comment-dwim' still inserts an end-of-line comment."
+  (with-temp-buffer
+    (gams-mode)
+    (insert "x = 1;")
+    (setq-local gams-eolcom-symbol "#")
+    (let ((transient-mark-mode nil))
+      ;; Finish the interactive positioning of `gams-ci-mode' at once.
+      (cl-letf (((symbol-function 'read-char) (lambda (&rest _) ?q)))
+        (gams-comment-dwim)))
+    (should (string-match-p "x = 1;[ \t]+#"
+                            (buffer-substring (line-beginning-position)
+                                              (line-end-position))))))
+
+(ert-deftest gams-mode-test-comment-dwim-read-only ()
+  "`gams-comment-dwim' signals an error in a read-only buffer."
+  (with-temp-buffer
+    (gams-mode)
+    (insert "x = 1;")
+    (setq buffer-read-only t)
+    (should-error (call-interactively 'gams-comment-dwim)
+                  :type 'buffer-read-only)))
+
+;;; OUTLINE buffer items (TODO 17-1-3).
+
+(ert-deftest gams-mode-test-ol-show-helpers-not-commands ()
+  "The functions that fill the OUTLINE buffer are not commands."
+  (should-not (commandp 'gams-ol-show))
+  (should-not (commandp 'gams-lst-insert-item)))
+
+(ert-deftest gams-mode-test-ol-show-inserts-items ()
+  "`gams-ol-show' inserts the items into the OUTLINE buffer."
+  (let ((buffname " *gams-mode-test-outline*")
+        (gams-ol-item-name-width 20))
+    (unwind-protect
+        (save-window-excursion
+          (gams-ol-show buffname
+                        '((1 nil "VAR" "x" "LEVEL 1")
+                          (2 nil "COM" "Comment" "")))
+          (should (equal (buffer-name) buffname))
+          (goto-char (point-min))
+          (should (looking-at "  VAR  x[ \t]+ LEVEL 1$"))
+          ;; The content starts after `gams-ol-item-name-width' columns.
+          (search-forward "LEVEL")
+          (should (= (- (current-column) (length "LEVEL")) 27))
+          (forward-line 1)
+          (should (looking-at "\\[ Comment \\]$"))
+          ;; No item.
+          (gams-ol-show buffname nil)
+          (should (string-prefix-p "No viewable item" (buffer-string))))
+      (when (get-buffer buffname)
+        (kill-buffer buffname)))))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here
