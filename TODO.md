@@ -164,6 +164,7 @@ Stable 7.1 only because that tag predates doc/gams-mode.texi in the recipe.)
    - 2026-12-05：段階 2 のグループ 2（LST：Include File Summary と align 関連の関数も含む）を完了。残りは TEMPLATE、SIL/SID、OUTLINE、MODLIB、LXI。
    - 2026-12-05：段階 2 のグループ 3（TEMPLATE）を完了（gams-mode-new.el）。残りは SIL/SID、OUTLINE、MODLIB、LXI。
    - 2026-12-05：段階 2 のグループ 4（SIL/SID）を完了（gams-mode-new.el）。残りは OUTLINE、MODLIB、LXI。
+   - 2026-12-05：段階 2 のグループ 5（OUTLINE）を完了（gams-mode-new.el）。残りは MODLIB、LXI。
 
 4. docstring の修正中に気づいた問題（docstring 以外なので未修正）
    - `gams-stat-write-list` はどこからも呼ばれていない。
@@ -188,6 +189,15 @@ Stable 7.1 only because that tag predates doc/gams-mode.texi in the recipe.)
    - `gams-sil-select-mode` は `(interactive)` だが必須引数を取るため、M-x で呼ぶとエラーになる。
    - 次は使われていない：`gams-sil-buffers-to-kill`、`gams-sil-item-make-number-list`、`gams-regexp-declaration-sub`、`gams-in-alias-p`、`gams-sid-search-id-in-current-file`。
    - `gams-sil-get-file-buffer-force` には reftex から写したコメント（"license to kill" など）が残っている。
+   - （以下はグループ 5 で気づいたもの）
+   - `gams-ol-refresh` の条件が逆になっている。`verify-visited-file-modtime` はファイルがディスク上で変更されていないときに t を返すため、LST ファイルが更新されていないときに作り直し、更新されたときは "The LST file is not updated." と表示する。
+   - `gams-ol-toggle-all-on` と `gams-ol-toggle-all-off` は 9 行だけ処理するが、項目の種類は 10 個（`INF` を含む）あるため、最後の種類が変わらない。
+   - `gams-ol-report-summary-region` の正規表現 `"\n\|\f\|\r"` の `\r` は、復帰文字ではなく文字 `r` に一致する。そのため `r` で始まる行で REPORT SUMMARY が終わったと判断される。
+   - `gams-ol-mode-map` で `l` に `recenter` と `gams-ol-widen-one-line` の両方を割り当てており、`recenter` は上書きされている。`gams-ol-help` には "v  Recenter." とあるが、`v` には何も割り当てられていない。
+   - `gams-ol-select-quit`（q）は `gams-ol-select-select`（RET）と同じく選択を反映する（SIL と同じ問題）。
+   - `gams-ol-select-mode` は `(interactive)` だが必須引数を取るため、M-x で呼ぶとエラーになる。
+   - `gams-ol-item-make-number-list` は使われていない。`gams-ol-item-renumber` はリストの順序を逆にする（SIL と同じ）。
+   - メッセージのスペルミス："toogle"（`gams-ol-show-key`）、"correspoding"（`gams-ol-view-quit`）、"binded"（`gams-ol-item-view`）。
 
 
 <!--

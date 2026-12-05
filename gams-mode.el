@@ -12865,7 +12865,10 @@ no part contains CPO."
 ;;; Codes for outlineing LST files.
 
 (defvar gams-user-outline-item-alist nil
-  "The list of combinations of items defined by users.")
+  "The viewable item combinations registered by the user.
+Each element has the form (NUM LIST).  NUM is a number string such as
+\"1\", and LIST is a list of 1 and 0 in the order of
+`gams-ol-item-alist-2'.  It is saved in `gams-user-data-file'.")
 
 (defvar gams-user-outline-item-alist-initial nil
   "The value of `gams-user-outline-item-alist' when it was last saved.
@@ -12873,11 +12876,14 @@ It is used to check whether the item combinations have been changed.")
 (setq gams-user-outline-item-alist-initial (copy-tree gams-user-outline-item-alist))
 
 (defvar gams-outline-item-alist nil
-  "The list of combinations of options combining process and user prefs.")
+  "All viewable item combinations in GAMS-OUTLINE mode.
+The first element is (\"default\" LIST), made from `gams-ol-view-item'.
+It is followed by the elements of `gams-user-outline-item-alist'.")
 
 (defun gams-ol-item-make-alist (alist)
   "Set `gams-outline-item-alist' from ALIST and the registered combinations.
-ALIST is the default viewable item alist.  It is combined with
+ALIST is an alist of viewable items such as `gams-ol-view-item'.  It
+becomes the \"default\" combination, and is followed by
 `gams-user-outline-item-alist'."
   (setq gams-outline-item-alist
         (append
@@ -12885,20 +12891,29 @@ ALIST is the default viewable item alist.  It is combined with
          gams-user-outline-item-alist)))
 
 (defvar gams-ol-create-alist-done nil
-  "Non-nil means that `gams-ol-item-alist' has already been created.")
+  "Non-nil means that `gams-ol-item-alist' has already been created.
+It is set when GAMS-OUTLINE mode starts for the first time.")
 (defvar gams-ol-item-alist nil
-  "The alist of viewable item types in GAMS-OUTLINE mode.")
+  "The list of item types in GAMS-OUTLINE mode.
+Each element is a one-element list such as (\"SUM\"), made from
+`gams-ol-view-item'.  The select-item mode lists the types in this
+order.")
 
 (defvar gams-ol-olbuff nil
-  "The GAMS-OUTLINE buffer from which the item selection buffer is called.")
+  "The GAMS-OUTLINE buffer from which the select-item mode is called.
+It is buffer-local in the select-item buffer.")
 (defvar gams-ol-item-selection nil
-  "The viewable item combination in the GAMS-OUTLINE item selection buffer.
-This is a buffer local copy of `gams-ol-view-item' that is modified
-while selecting items.")
+  "The viewable items being selected in the select-item mode.
+It is a buffer-local copy of `gams-ol-view-item' in the select-item
+buffer, and it changes while item types are turned on and off.  The
+selection is applied to `gams-ol-view-item' when the mode is quit.")
 (defvar gams-ol-lstbuf nil
-  "The LST buffer associated with the GAMS-OUTLINE buffer.")
+  "The LST buffer associated with the GAMS-OUTLINE buffer.
+It is buffer-local in the GAMS-OUTLINE buffer.")
 (defvar  gams-ol-mark-flag nil
-  "Non-nil means that an item is marked in the GAMS-OUTLINE buffer.")
+  "Non-nil means that an item is marked in the GAMS-OUTLINE buffer.
+The value is the line number of the marked item.  It is buffer-local in
+the GAMS-OUTLINE buffer.")
 
 (setq-default gams-ol-olbuff nil)
 (setq-default gams-ol-item-selection nil)
@@ -12906,9 +12921,10 @@ while selecting items.")
 (setq-default  gams-ol-mark-flag nil)
 
 (defun gams-ol-store-point (&optional flag)
-  "Store points of `re-search-forward' results.
-
-If FLAG is non-nil, it means the item is VARIABLE."
+  "Return the item found by the last search as (TYPE NAME EXPL).
+TYPE is the first three letters of match group 1 in upper case, NAME is
+match group 2, and EXPL is match group 3.  If FLAG is non-nil, TYPE is
+\"VRI\", which is used for displayed variables and equations."
   (let (par-type2 par-name2 par-exp2)
     (if flag
         (setq par-type2 "VRI")
@@ -12927,10 +12943,13 @@ If FLAG is non-nil, it means the item is VARIABLE."
     (list par-type2 par-name2 par-exp2)))
 
 (defun gams-outline ()
-  "Start GAMS-OUTLINE mode.
+  "Show the outline of the LST file in the current buffer.
+The GAMS-OUTLINE buffer, named *BUFFER-OL*, lists the important items
+in the LST file, such as SOLVE SUMMARY, displayed parameters, variables
+and equations, and special comments.  If the GAMS-OUTLINE buffer
+already exists and is up to date, just switch to it.
 
-In GAMS-OUTLINE mode, you can see the important elements in LST file.
-Type ? in the OUTLINE buffer for the help."
+Type \\<gams-ol-mode-map>\\[gams-ol-help] in the GAMS-OUTLINE buffer for help."
   (interactive)
   (let ((buffname
          (concat "*" (buffer-name) "-OL*"))
@@ -12960,9 +12979,10 @@ Type ? in the OUTLINE buffer for the help."
       )))
 
 (defun gams-ol-get-alist (&optional buffer view)
-  "Return `gams-ol-alist' or `gams-ol-alist-tempo'.
-If BUFFER is non-nil, treat the current buffer as the OL buffer.
-If VIEW is non-nil, return the temporary view alist."
+  "Return `gams-ol-alist', or `gams-ol-alist-tempo' if VIEW is non-nil.
+If BUFFER is non-nil, the current buffer must be the GAMS-OUTLINE
+buffer, and the value in its LST buffer `gams-ol-lstbuf' is returned.
+If BUFFER is nil, the value in the current buffer is returned."
   (let ((cur-buf (if buffer (current-buffer) nil))
         alist)
     ;; The current buffer is LST buffer or OL buffer?
@@ -13079,27 +13099,38 @@ If VIEW is non-nil, return the temporary view alist."
     ["Fontify block." font-lock-fontify-block t]))
 
 (defvar gams-ol-view-item-default nil
-  "Default outline view configuration.")
+  "The default viewable item combination as a list of 1 and 0.
+It is made from `gams-ol-view-item' when GAMS-OUTLINE mode starts for
+the first time, and is used as the \"default\" entry of
+`gams-outline-item-alist'.")
 
 (defun gams-ol-mode (lst-file-buf)
-  "The GAMS-OUTLINE mode.
+  "Major mode for showing the outline of a GAMS LST file.
+The GAMS-OUTLINE buffer is created by `gams-outline'.  Each line shows
+an item found in the LST file, and the content of the item is shown in
+another window.  If follow mode is on, the item is shown whenever you
+move to another line.  If you mark an item, the marked item and the
+item on the current line are shown in two windows.
 
-\\[gams-ol-view-base]            Show the content of the current line item.
-\\[gams-ol-select-item]          Select viewable items.
-\\[gams-ol-item]                 Select registered viewable item combination.
-\\[gams-ol-next]                 Next line.
-\\[gams-ol-previous]             Previous line.
+\\<gams-ol-mode-map>\\[gams-ol-view-base]            Show the content of the item on the current line.
+\\[gams-ol-select-item]          Select viewable item types.
+\\[gams-ol-item]                 Select a registered viewable item combination.
+\\[gams-ol-next]                 Move to the next line.
+\\[gams-ol-previous]             Move to the previous line.
 \\[gams-ol-toggle-follow-mode]   Toggle follow mode.
-\\[gams-ol-toggle-display-style] Toggle display style.
+\\[gams-ol-toggle-display-style] Toggle the display style.
+\\[gams-ol-refresh]              Recreate the buffer from the LST file.
 
-\\[gams-ol-mark]                 Mark an item.
-\\[gams-ol-unmark]               Unmark an item.
+\\[gams-ol-mark]                 Mark the item on the current line.
+\\[gams-ol-unmark]               Unmark the marked item.
 \\[gams-ol-jump-mark]            Jump to the marked line.
+\\[gams-ol-mark-next-item]       Move the mark to the next line.
+\\[gams-ol-mark-prev-item]       Move the mark to the previous line.
 
 \\[gams-ol-back-to-lst]          Switch back to the LST buffer.
-\\[gams-from-outline-to-gms]     Switch back to the GMS buffer.
-\\[gams-ol-help]                 Show this help.
-\\[gams-ol-view-quit]            Quit.
+\\[gams-from-outline-to-gms]     Switch to the GMS buffer.
+\\[gams-ol-help]                 Show the help.
+\\[gams-ol-view-quit]            Quit and kill the GAMS-OUTLINE buffer.
 
 \\[gams-ol-widen-one-line]       Widen the window with one line.
 \\[gams-ol-narrow-one-line]      Narrow the window with one line.
@@ -13108,8 +13139,8 @@ If VIEW is non-nil, return the temporary view alist."
 
 \\[scroll-up] or ENT             Scroll up the OUTLINE buffer.
 \\[scroll-down] or DEL           Scroll down the OUTLINE buffer.
-\\[beginning-of-buffer]          Go to the beginning of the buffer
-\\[end-of-buffer]                Go to the end of the buffer
+\\[beginning-of-buffer]          Go to the beginning of the buffer.
+\\[end-of-buffer]                Go to the end of the buffer.
 
 \\[gams-lst-resize-frame]        Resize frame.
 \\[gams-lst-move-frame]          Move frame.
@@ -13158,14 +13189,15 @@ Keyboard.
          LST-1               LST-2             LST-1 & 2
 
 
-If only two window exists (e.g. OL-1 and LST-1),
+If only two windows exist (e.g. OL-1 and LST-1),
 
 \\[gams-lst-scroll-1] or \\[gams-lst-scroll-2] or \\[gams-lst-scroll-double]
     ==> Scroll LST-1 up a line.
 \\[gams-lst-scroll-down-1] or \\[gams-lst-scroll-down-2] or
     \\[gams-lst-scroll-down-double]  ==> Scroll LST-1 down a line.
 
-The following are page scroll commands.  Just changed to upper cases.
+The following are page scroll commands.  They use the same keys in
+upper case.
 
 \\[gams-lst-scroll-page-1](\\[gams-lst-scroll-page-down-1])
     Scroll the next buffer (LST-1) up (down) a page.
@@ -13220,7 +13252,10 @@ LST-FILE-BUF is the LST buffer from which the OUTLINE buffer is created."
                (min (point-max) (1+ (point)))))
 
 (defun gams-ol-view-quit ()
-  "Quit the GAMS-OUTLINE mode."
+  "Quit GAMS-OUTLINE mode and kill the GAMS-OUTLINE buffer.
+The mark is removed and the LST buffer is shown in the only window.
+The point in the GAMS-OUTLINE buffer is stored in
+`gams-lst-ol-buffer-point' of the LST buffer."
   (interactive)
   (let ((cur-buf (current-buffer))
         (po-ol (point)))
@@ -13235,7 +13270,7 @@ LST-FILE-BUF is the LST buffer from which the OUTLINE buffer is created."
     (setq gams-lst-ol-buffer-point po-ol)))
 
 (defun gams-ol-help ()
-  "Show help for GAMS-OUTLINE mode."
+  "Show the keys of GAMS-OUTLINE mode in the *OL-HELP buffer."
   (interactive)
   (let ((temp-buf (get-buffer-create "*OL-HELP")))
     (pop-to-buffer temp-buf)
@@ -13321,47 +13356,51 @@ J(K)            Scroll two buffers (LST-1 and LST-2) up (down) a page.")
     (select-window (next-window nil 1))))
 
 (defun gams-ol-back-to-lst ()
-  "Switch to the LST file buffer."
+  "Unmark the marked item and switch to the LST buffer.
+The GAMS-OUTLINE buffer is not killed."
   (interactive)
   ;; Unmark.
   (gams-ol-unmark)
   (switch-to-buffer gams-ol-lstbuf))
 
 (defcustom gams-ol-display-style '(nil nil)
-  "The default display style in the GAMS-OUTLINE mode.
-nil means the vertical style and non-nil means the horizontal
-style.
+  "The display style of GAMS-OUTLINE mode, a list of two elements.
+The first element is for the OUTLINE window and the LST windows, and
+the second element is for the two LST windows.  nil means that the
+windows are arranged vertically (one above the other), and non-nil
+means that they are arranged horizontally (side by side).
 
-For details, see the help of `gams-ol-toggle-display-style'."
+For details, see `gams-ol-toggle-display-style'."
   :type 'alist
   :group 'gams)
 
 (defcustom gams-ol-width 40
-  "The default width of the GAMS-OUTLINE buffer.
-Change the width using `gams-ol-narrow-one-line' or `gams-ol-widen-one-line'."
+  "The width of the GAMS-OUTLINE window in the horizontal display style.
+It is used when the first element of `gams-ol-display-style' is
+non-nil.  `gams-ol-narrow-one-line' and `gams-ol-widen-one-line' change
+this value."
   :type 'integer
   :group 'gams)
 
 (defun gams-ol-toggle-display-style ()
-  "Toggle the display style in the GAMS-OUTLINE mode.
-You can select different display styles for
-* the layout for OUTLINE and LST buffers
-* the layout for different LST buffers.
+  "Switch to the next display style of GAMS-OUTLINE mode.
+The style is stored in `gams-ol-display-style'.  There are four styles,
+and they are used in turn:
 
-There are four styles:
 1: vertical-vertical
 2: vertical-horizontal
 3: horizontal-vertical
 4: horizontal-horizontal
 
-The former indicates how OUTLINE and LST buffers are arrayed.
-`vertical' means two buffers are arrayed vertically and
-`horizontal' means two buffers are arrayed horizontally.
+The first part tells how the OUTLINE window and the LST windows are
+arranged.  `vertical' means that they are arranged one above the
+other, and `horizontal' means that they are arranged side by side.
 
-The latter indicates how two LST buffers are arrayed.  `vertical'
-means two buffers are arrayed vertically and `horizontal' means
-two buffers are arrayed horizontally.  This choice is valid only
-if there are two LST windows exist (that is, there is the marked item).
+The second part tells how the two LST windows are arranged, in the
+same way.  It matters only if two LST windows are shown, that is, if
+an item is marked.
+
+The new style is used the next time an item is shown.
 
 If there is no marked item, one OUTLINE buffer and one LST buffer
 are displayed.  In this case, there are two choices:
@@ -13379,8 +13418,8 @@ o horizontal-vertical or horizontal-horizontal style.
  | buffer    | buffer     |
  |-----------|------------|
 
-If there is marked item, one OUTLINE buffer and two LST buffers
-are displayed.  In this case, there are four choices:x
+If there is a marked item, one OUTLINE buffer and two LST buffers
+are displayed.  In this case, there are four choices:
 
 o vertical-vertical.
   __________________
@@ -13438,7 +13477,8 @@ o horizontal-horizontal
      (format "Switched to %s-%s display style." mess-main mess-sub))))
 
 (defun gams-ol-view-base ()
-  "Show the content of the item on the current line in another window."
+  "Show the content of the item on the current line in another window.
+If an item is marked, the marked item is also shown in a third window."
   (interactive)
   (let* ((line-num (gams-ol-count-line))
          (list-par (assoc line-num (gams-ol-get-alist t t)))
@@ -13449,8 +13489,12 @@ o horizontal-horizontal
     (gams-ol-show-key)))
 
 (defun gams-ol-view-base-internal (point &optional marked)
-  "Show the content of the LST buffer at POINT in another window.
-If MARKED is non-nil, the marked item is also shown."
+  "Show the LST buffer at POINT in another window.
+The windows are arranged according to `gams-ol-display-style', and the
+size of the GAMS-OUTLINE window is taken from `gams-ol-height',
+`gams-ol-height-two' or `gams-ol-width'.  If MARKED is non-nil, it is
+the line number of the marked item, and that item is shown in a third
+window."
   (let  ((cur-buf (current-buffer))
          (cur-win (selected-window))
          (main (car gams-ol-display-style))
@@ -13513,13 +13557,16 @@ If MARKED is non-nil, the marked item is also shown."
         (pop-to-buffer cur-buf)))))
 
 (defun gams-ol-view-base-click (click)
-  "Handle mouse CLICK to view the current outline item."
+  "Move to the line clicked with the mouse and show its item.
+CLICK is the mouse event."
   (interactive "e")
   (mouse-set-point click)
   (gams-ol-view-base))
 
 (defun gams-ol-mark-click (click)
-  "Handle mouse CLICK to mark the outline item."
+  "Mark the item on the line clicked with the mouse.
+If the item on that line is already marked, unmark it.  CLICK is the
+mouse event."
   (interactive "e")
   (mouse-set-point click)
   (let ((line-num (gams-ol-count-line))
@@ -13529,17 +13576,22 @@ If MARKED is non-nil, the marked item is also shown."
       (gams-ol-mark))))
 
 (defun gams-ol-show-key ()
-  "Show the basic keybindings in the GAMS-OUTLINE mode."
+  "Show the main keys of GAMS-OUTLINE mode in the echo area."
   (interactive)
   (message
    (format "[%s]=help,[%s]=show,[%s]toggle follow mode,[%s]toogle display style,[%s]ark,d,f,g,h,j,k=scroll,[%s]uit."
            gams-olk-1 gams-olk-5 "c" "x" gams-olk-7 gams-olk-6)))
 
 (defvar gams-ol-follow-mode t
-  "Non-nil means that the follow mode is on in GAMS-OUTLINE mode.")
+  "Non-nil means that follow mode is on in GAMS-OUTLINE mode.
+If follow mode is on, `gams-ol-next' and `gams-ol-previous' show the
+item on the new line.")
 
 (defun gams-ol-toggle-follow-mode ()
-  "Toggle follow (other window follows with context)."
+  "Toggle follow mode in GAMS-OUTLINE mode.
+If follow mode is on, moving to another line with `gams-ol-next' or
+`gams-ol-previous' shows its item in another window.  See
+`gams-ol-follow-mode'."
   (interactive)
   (setq gams-ol-follow-mode (not gams-ol-follow-mode))
   (message
@@ -13547,7 +13599,9 @@ If MARKED is non-nil, the marked item is also shown."
                    (if gams-ol-follow-mode "on." "off.")))))
 
 (defun gams-ol-next (&optional n)
-  "Move N lines forward and show the content of the item on that line."
+  "Move N lines forward and show the content of the item on that line.
+The item is shown only if follow mode is on (see
+`gams-ol-follow-mode')."
   (interactive "p")
   (forward-line n)
   (sit-for 0)
@@ -13555,7 +13609,9 @@ If MARKED is non-nil, the marked item is also shown."
     (gams-ol-view-base)))
 
 (defun gams-ol-previous (&optional n)
-  "Move N lines backward and show the content of the item on that line."
+  "Move N lines backward and show the content of the item on that line.
+The item is shown only if follow mode is on (see
+`gams-ol-follow-mode')."
   (interactive "p")
   (forward-line (* -1 n))
   (sit-for 0)
@@ -13563,11 +13619,12 @@ If MARKED is non-nil, the marked item is also shown."
     (gams-ol-view-base)))
 
 (defun gams-ol-mark ()
-  "Mark an item on the current line.
-If you mark an item and move to the other line and type space, you can
-see the content of two items simultaneously.  If you want to unmark the
-marked item or move to the marked item, use `gams-ol-unmark' and
-`gams-ol-jump-mark'."
+  "Mark the item on the current line.
+The mark is shown as \"*\" at the beginning of the line, and the item
+marked before is unmarked.  Lines of special comments, which begin with
+\"[\", cannot be marked.  When you show another item, the marked item
+and that item are shown in two windows.  To unmark the item or to move
+to it, use `gams-ol-unmark' or `gams-ol-jump-mark'."
   (interactive)
   (let ((cur-col (current-column))
         (buffer-read-only nil)
@@ -13597,7 +13654,7 @@ marked item or move to the marked item, use `gams-ol-unmark' and
     (gams-ol-show-key)))
 
 (defun gams-count-win ()
-  "Count the number of windows."
+  "Return the number of windows in the selected frame."
   (interactive)
   (let ((cur-win (selected-window))
         (num 1)
@@ -13617,8 +13674,8 @@ marked item or move to the marked item, use `gams-ol-unmark' and
     num))
 
 (defun gams-ol-unmark ()
-  "Unmark the marked item.
-Even if the marked item does not appear in the window, mark will disappear."
+  "Unmark the marked item in the GAMS-OUTLINE buffer.
+The mark is removed even if the marked line is not shown in the window."
   (interactive)
   (let ((buffer-read-only nil))
     (if gams-ol-mark-flag
@@ -13632,7 +13689,8 @@ Even if the marked item does not appear in the window, mark will disappear."
     (gams-ol-show-key)))
 
 (defun gams-ol-mark-next-item ()
-  "Mark the next item of the marked item."
+  "Move the mark to the line below the marked line, and show the items.
+If no item is marked, only the item on the current line is shown."
   (interactive)
   (let ((lnum gams-ol-mark-flag))
     (save-excursion
@@ -13645,7 +13703,8 @@ Even if the marked item does not appear in the window, mark will disappear."
     (gams-ol-view-base)))
 
 (defun gams-ol-mark-prev-item ()
-  "Mark the previous item of the marked item."
+  "Move the mark to the line above the marked line, and show the items.
+If no item is marked, only the item on the current line is shown."
   (interactive)
   (let ((lnum gams-ol-mark-flag))
     (save-excursion
@@ -13658,7 +13717,8 @@ Even if the marked item does not appear in the window, mark will disappear."
     (gams-ol-view-base)))
 
 (defun gams-ol-jump-mark()
-  "Jumpt to the marked item line."
+  "Move to the line of the marked item.
+If no item is marked, do nothing."
   (interactive)
   (let ((line-num gams-ol-mark-flag))
     (when line-num
@@ -13667,15 +13727,17 @@ Even if the marked item does not appear in the window, mark will disappear."
 
 ;;;;; New variables.  Experimental.
 (defun gams-ol-make-alist (name)
-  "Make the alist of all items from the LST buffer or LST file.
-
-If FILE is non-nil, NAME is the LST file name.  If FILE is nil, NAME is
-the LST buffer."
+  "Return the alist of all items found in the LST buffer NAME.
+NAME is a buffer or the name of a buffer.  See
+`gams-ol-make-alist-lisp' for the format of the alist."
   (gams-ol-make-alist-lisp name))
 
 (defsubst gams-ol-solve-sum ()
 ;;(defun gams-ol-solve-sum ()
-  "Extract SOLVER STATUS and MODEL STATUS."
+  "Return the SOLVER STATUS and MODEL STATUS after point as a string.
+The statuses are searched for within 600 characters after point.  The
+value has the form \"SOLVER STATUS = X, MODEL STATUS = Y\", where each
+status is its number, or its text if there is no number."
   (let (po-end var-1 var-2 var-3)
     (save-excursion
       (setq po-end (+ (point) 600))     ; 600 is sufficient?
@@ -13698,7 +13760,10 @@ the LST buffer."
     var-3))
 
 (defsubst gams-ol-report-sum ()
-  "Extract the content of REPORT SUMMARY."
+  "Return the numbers in the REPORT SUMMARY on the current line.
+The numbers at the beginning of the following lines (the counts of
+NONOPT, INFEASIBLE, UNBOUNDED and so on) are joined with commas and
+enclosed in brackets, for example \"[0, 0, 0]\"."
   (let (end cont var var-list)
     (setq end (gams-ol-report-summary-region))
     (save-excursion
@@ -13716,7 +13781,9 @@ the LST buffer."
     cont))
 
 (defun gams-ol-list-to-string (list)
-  "Create a string that consists of elements of a LIST."
+  "Join the strings in LIST into one string in reverse order.
+Each string is preceded by \", \"; for example, (\"a\" \"b\") gives
+\", b, a\".  If LIST is empty, return nil."
   (let (str)
     (while (car list)
       (setq str (concat ", " (car list) str))
@@ -13724,7 +13791,9 @@ the LST buffer."
     str))
 
 (defun gams-ol-report-summary-region ()
-  "Return the end point of the report summary."
+  "Return the end of the REPORT SUMMARY that begins on the current line.
+The end is the beginning of the first following line that is empty or
+begins with a page break."
   (let (p)
     (save-excursion
       (forward-line 1)
@@ -13751,10 +13820,16 @@ the LST buffer."
         "Include File Summary"
         "---- Begin of Environment Report")
        t)
-  "Regular expression matching items in LST files.")
+  "Regexp matching the beginning of the items in LST files.
+It is used by `gams-ol-make-alist-lisp'.")
 
 (defun gams-ol-make-alist-lisp (buffer)
-  "Create and return the alist of items from lst BUFFER."
+  "Return the alist of all items found in the LST buffer BUFFER.
+Each element has the form (NUM POS TYPE NAME EXPL).  NUM is the serial
+number from 1, POS is the position of the item, and TYPE is one of
+\"SUM\", \"VAR\", \"EQU\", \"PAR\", \"SET\", \"VRI\", \"LOO\", \"OTH\",
+\"COM\" and \"INF\".  NAME is the name of the item, and EXPL is its
+explanatory text or a summary of its content."
   (interactive)
   (let ((co 0) ; co
         (malist nil) ; alist
@@ -13951,7 +14026,10 @@ the LST buffer."
     (reverse malist)))
 
 (defun gams-ol-convert (alist)
-  "Convert `gams-ol-alist' to the ALIST with only viewable items."
+  "Return the items in ALIST whose types are viewable.
+ALIST has the form of `gams-ol-alist'.  The items whose types are
+turned on in `gams-ol-view-item' are kept and renumbered from 1.  The
+value is also stored in `gams-ol-alist-tempo' of the current buffer."
   (interactive)
   (let ((list-count 1)
         (al alist)
@@ -13973,16 +14051,20 @@ the LST buffer."
 
 
 (defun gams-from-outline-to-gms ()
-  "Jump directly to the gms file buffer from the OUTLINE buffer."
+  "Switch from the GAMS-OUTLINE buffer to the GMS file of the LST file.
+The mark is removed, and the GMS buffer is shown in the only window.
+See `gams-lst-jump-to-input-file'."
   (interactive)
   (gams-ol-back-to-lst)
   (gams-lst-jump-to-input-file)
   (delete-other-windows))
 
 (defun gams-ol-show (buffname alist)
-  "?.
-BUFFNAME is the OL buffer name.
-ALIST is the alist of all items."
+  "Insert the items of ALIST into the buffer BUFFNAME and switch to it.
+BUFFNAME is the name of the GAMS-OUTLINE buffer.  ALIST is a list of
+items in the form of `gams-ol-alist', usually only the viewable ones.
+The previous content of the buffer is erased.  If ALIST is nil, a
+message that there is no viewable item is inserted."
   (interactive)
   (let ((temp-alist alist)
         fl-flag)
@@ -14011,7 +14093,9 @@ ALIST is the alist of all items."
 (defun gams-lst-insert-item (list-list)
   "Insert the item LIST-LIST into the OUTLINE buffer.
 LIST-LIST is an item entry whose third, fourth and fifth elements are
-the item type, the item name and the item content."
+the item type, the item name and the item content.  The content is
+placed after `gams-ol-item-name-width' columns.  A special comment is
+inserted as \"[ NAME ]\"."
   (interactive)
   (let* ((list-type (nth 2 list-list))
          (list-name (nth 3 list-list))
@@ -14049,10 +14133,12 @@ the item type, the item name and the item content."
 (defconst gams-ol-item-buffer "*gams-select-item*")
 
 (defun gams-ol-select-item ()
-  "Evoke the select-item mode.
-In select-item mode, you can select the viewable items.  For example, if
-you don't want to see VARIABLEs, then you can make them disappear from
-OUTLINE buffer."
+  "Select the viewable item types in the select-item mode.
+A buffer that lists the item types of GAMS-OUTLINE mode is shown, and
+you can turn each type on (+) or off (-).  For example, if you do not
+want to see variables, turn off VAR.  The selection is applied to the
+GAMS-OUTLINE buffer when you quit the select-item buffer.  See
+`gams-ol-select-mode' for the keys."
   (interactive)
   (let ((cur-buf (current-buffer))
         (temp-buf gams-ol-item-buffer)
@@ -14082,11 +14168,13 @@ OUTLINE buffer."
 
 ;;; key assignment for select-item mode.
 (defvar gams-os-on "j"
-  "Key for turning on the item in the GAMS-OUTLINE select-item mode.")
+  "Key for turning on the item and moving to the next line.
+It is used in the GAMS-OUTLINE select-item mode.")
 (defvar gams-os-on-prev "i"
   "Key for turning on the item and moving to the previous line.")
 (defvar gams-os-off "h"
-  "Key for turning off the item in the GAMS-OUTLINE select-item mode.")
+  "Key for turning off the item and moving to the next line.
+It is used in the GAMS-OUTLINE select-item mode.")
 (defvar gams-os-off-prev "u"
   "Key for turning off the item and moving to the previous line.")
 (defvar gams-os-on-all "d"
@@ -14094,11 +14182,12 @@ OUTLINE buffer."
 (defvar gams-os-off-all "f"
   "Key for turning off all items in the GAMS-OUTLINE select-item mode.")
 (defvar gams-os-quit "q"
-  "Key for quitting the GAMS-OUTLINE select-item mode.")
+  "Key for quitting the GAMS-OUTLINE select-item mode.
+Like `gams-os-select', it applies the selection.")
 (defvar gams-os-add "a"
   "Key for registering the current viewable item combination.")
 (defvar gams-os-select "\r"
-  "Key for selecting the item combination.")
+  "Key for applying the selection in the GAMS-OUTLINE select-item mode.")
 (defvar gams-os-sum "s"
   "Key for toggling SUM items in the GAMS-OUTLINE select-item mode.")
 (defvar gams-os-var "v"
@@ -14118,7 +14207,7 @@ OUTLINE buffer."
 (defvar gams-os-com "c"
   "Key for toggling COM items in the GAMS-OUTLINE select-item mode.")
 
-(defvar gams-ol-select-mode-map (make-keymap) "Keymap.")
+(defvar gams-ol-select-mode-map (make-keymap) "Keymap for `gams-ol-select-mode'.")
 (let ((map gams-ol-select-mode-map))
   (define-key map " " 'gams-ol-toggle)
   (define-key map gams-os-on 'gams-ol-toggle-on)
@@ -14191,9 +14280,11 @@ OUTLINE buffer."
                     (format "[%s] = com." gams-os-com))))
 
 (defun gams-ol-select-mode (buffname)
-  "Start the select-item mode.
+  "Major mode for selecting the viewable item types of GAMS-OUTLINE mode.
+BUFFNAME is the GAMS-OUTLINE buffer (not its name) from which the mode
+is called.  The selection is kept in `gams-ol-item-selection'.
 
-BUFFNAME is the outline buffer name."
+\\{gams-ol-select-mode-map}"
   (interactive)
   (kill-all-local-variables)
   (setq major-mode 'gams-ol-select-mode)
@@ -14214,7 +14305,9 @@ BUFFNAME is the outline buffer name."
 ;; gams-ol-select-mode ends here.
 
 (defun gams-ol-check-func (alist)
-  "Copy the ALIST to the new alist."
+  "Return a copy of ALIST whose values are t or nil.
+Each element (ITEM . VALUE) becomes (ITEM . t) if VALUE is non-nil, and
+\(ITEM . nil) otherwise."
   (let ((temp-alist (reverse alist))
         temp-item
         res-alist)
@@ -14231,7 +14324,9 @@ BUFFNAME is the outline buffer name."
     res-alist))
 
 (defun gams-ol-select-judge ()
-  "Judge the item on the line and return its value."
+  "Return the item type on the current line of the select-item buffer.
+The value is a three-letter name such as \"SUM\", or nil if the line
+has no item type."
   (save-excursion
     (beginning-of-line)
     (if (re-search-forward
@@ -14239,10 +14334,10 @@ BUFFNAME is the outline buffer name."
         (gams-buffer-substring (match-beginning 2) (match-end 2)))))
 
 (defun gams-ol-toggle (&optional on off prev)
-  "Toggle check.
-
-If ON in non-nil, toggle on.  If OFF is non-nil, toggle off.
-If PREV is non-nil, move up after toggle."
+  "Toggle the item type on the current line of the select-item buffer.
+If ON is non-nil, turn it on.  If OFF is non-nil, turn it off.  Then
+move to the next line, or to the previous line if PREV is non-nil.  The
+change is recorded in `gams-ol-item-selection'."
   (interactive)
   (let* ((buffer-read-only nil)
         (item (gams-ol-select-judge))
@@ -14286,17 +14381,18 @@ If PREV is non-nil, move up after toggle."
       (forward-line 1))))
 
 (defun gams-ol-toggle-on ()
-  "Toggle on the item on the current line."
+  "Turn on the item type on the current line and move to the next line."
   (interactive)
   (gams-ol-toggle t))
 
 (defun gams-ol-toggle-on-prev ()
-  "Toggle on the item on the current line."
+  "Turn on the item type on the current line and move up one line."
   (interactive)
   (gams-ol-toggle t nil t))
 
 (defun gams-ol-toggle-all-on ()
-  "Toggle on all items."
+  "Turn on all item types in the select-item buffer.
+Note that only the item types on the first nine lines are changed."
   (interactive)
   (let ((times 9))
     (save-excursion
@@ -14306,7 +14402,8 @@ If PREV is non-nil, move up after toggle."
         (setq times (- times 1))))))
 
 (defun gams-ol-toggle-all-off ()
-  "Toggle off all the items."
+  "Turn off all item types in the select-item buffer.
+Note that only the item types on the first nine lines are changed."
   (interactive)
   (let ((times 9))
     (save-excursion
@@ -14316,17 +14413,18 @@ If PREV is non-nil, move up after toggle."
         (setq times (- times 1))))))
 
 (defun gams-ol-toggle-off ()
-  "Toggle off the item on the current line."
+  "Turn off the item type on the current line and move to the next line."
   (interactive)
   (gams-ol-toggle nil t))
 
 (defun gams-ol-toggle-off-prev ()
-  "Toggle off the item on the current line."
+  "Turn off the item type on the current line and move up one line."
   (interactive)
   (gams-ol-toggle nil t t))
 
 (defun gams-ol-toggle-func (item)
-  "ITEM is an item name."
+  "Toggle the item type ITEM in the select-item buffer.
+ITEM is a type name such as \"var\".  Point is left on the next line."
   (goto-char (point-min))
   (goto-char (re-search-forward (concat "] " item) nil t))
   (beginning-of-line)
@@ -14378,7 +14476,10 @@ If PREV is non-nil, move up after toggle."
   (gams-ol-toggle-func "com"))
 
 (defun gams-ol-select-select ()
-  "Quit the select-item mode."
+  "Apply the selection and quit the select-item mode.
+If the selection differs from `gams-ol-view-item', the variable is
+updated and the GAMS-OUTLINE buffer is redrawn with the selected item
+types.  The select-item buffer is killed."
   (interactive)
   (let ((cur-buff (current-buffer))
         (ov-buff gams-ol-olbuff)
@@ -14411,8 +14512,9 @@ If PREV is non-nil, move up after toggle."
       (kill-buffer cur-buff))))
 
 (defun gams-ol-check-included (item &optional flag)
-  "Judge whether the ITEM is checked or not.
-If the FLAG is non-nil, use `gams-ol-view-item'."
+  "Return t if the item type ITEM is turned on, and nil otherwise.
+The value in `gams-ol-item-selection' is checked, or the value in
+`gams-ol-view-item' if FLAG is non-nil."
   (let ((temp-alist
          (if flag gams-ol-view-item gams-ol-item-selection)))
     (if (cdr (assoc item temp-alist))
@@ -14420,7 +14522,8 @@ If the FLAG is non-nil, use `gams-ol-view-item'."
       nil)))
 
 (defun gams-ol-check-toggle (item)
-  "Toggle the check of the ITEM."
+  "Toggle the item type ITEM in `gams-ol-item-selection'.
+Return the changed `gams-ol-item-selection'."
   (let ((temp-alist gams-ol-item-selection))
     (if (gams-ol-check-included item)
         ;; if checked.
@@ -14431,8 +14534,12 @@ If the FLAG is non-nil, use `gams-ol-view-item'."
     gams-ol-item-selection))
 
 (defun gams-ol-change-window-one-line (&optional narrow)
-  "Widen (narrow) a outline mode buffer one line.
-If NARROW is non-nil, narrow the window."
+  "Make the GAMS-OUTLINE window one line larger and show the item.
+If NARROW is non-nil, make it one line smaller.  The size is changed
+through `gams-ol-height', `gams-ol-height-two' or `gams-ol-width',
+depending on the display style and the number of windows.  In the
+horizontal style, the width changes by one column.  The size does not
+change if only one window is shown."
   (interactive)
   (let ((win-num (gams-count-win))
         (main (car gams-ol-display-style)))
@@ -14464,17 +14571,22 @@ If NARROW is non-nil, narrow the window."
   (gams-ol-view-base))
 
 (defun gams-ol-widen-one-line ()
-  "Widen the outline mode buffer by one line."
+  "Make the GAMS-OUTLINE window one line (or column) larger.
+See `gams-ol-change-window-one-line'."
   (interactive)
   (gams-ol-change-window-one-line))
 
 (defun gams-ol-narrow-one-line ()
-  "Narrow the outline mode buffer by one line."
+  "Make the GAMS-OUTLINE window one line (or column) smaller.
+See `gams-ol-change-window-one-line'."
   (interactive)
   (gams-ol-change-window-one-line t))
 
 (defun gams-ol-refresh ()
-  "Refresh the GAMS-OL buffer if the LST file is updated."
+  "Recreate the GAMS-OUTLINE buffer by visiting the LST file again.
+The GAMS-OUTLINE buffer and the LST buffer are killed, the LST file is
+visited again, and `gams-outline' is called.  This is done only if
+`verify-visited-file-modtime' returns non-nil for the LST buffer."
   (interactive)
   (let ((lst-buf gams-ol-lstbuf)
         (cur-buf (current-buffer))
@@ -14502,7 +14614,9 @@ If NARROW is non-nil, narrow the window."
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (defvar gams-current-item-num "default"
-  "The number of the current viewable item combination in GAMS-OUTLINE mode.")
+  "The name of the current viewable item combination in GAMS-OUTLINE mode.
+It is \"default\" or a number string such as \"1\".  See
+`gams-outline-item-alist'.")
 (defvar gams-ol-item-alist-2
       '(
         ("SUM" . 1)
@@ -14515,10 +14629,14 @@ If NARROW is non-nil, narrow the window."
         ("OTH" . 8)
         ("COM" . 9)
         ("INF" . 10))
-  "The alist of item types and their index numbers in GAMS-OUTLINE mode.")
+  "The alist of item types and their index numbers in GAMS-OUTLINE mode.
+The number is the position of the type in the lists of 1 and 0 used
+in `gams-outline-item-alist'.")
 
 (defun gams-ol-make-list-view-item (alist)
-  "Convert ALIST of viewable items to a list of 1 and 0."
+  "Convert ALIST of viewable items to a list of 1 and 0.
+ALIST has the form of `gams-ol-view-item'.  The list is in the order of
+`gams-ol-item-alist-2', and 1 means that the type is viewable."
   (let ((temp-alist-2 alist)
         (temp-alist-3 gams-ol-item-alist-2)
         list-1 temp-ele)
@@ -14531,8 +14649,11 @@ If NARROW is non-nil, narrow the window."
     (reverse list-1)))
 
 (defun gams-ol-item-insert (alist num)
-  "Insert the viewable item combination ALIST.
-If NUM is non-nil, the combination is marked as the current choice."
+  "Insert a line that shows the viewable item combination ALIST.
+ALIST is an element of `gams-outline-item-alist', (NAME LIST).  An
+\"o\" is shown under each item type that is turned on.  If NUM is
+non-nil, the line begins with \"*\", which marks the current
+combination."
   (let ((item-num (car alist))
         (item-cont (car (cdr alist)))
         (temp-alist1 gams-ol-item-alist)
@@ -14552,7 +14673,9 @@ If NUM is non-nil, the combination is marked as the current choice."
     (insert "\n")))
 
 (defun gams-ol-item-view ()
-  "Display the content of item on the current line in the next buffer."
+  "Show the viewable item combinations in the *Select item* buffer.
+Each line shows one combination of `gams-outline-item-alist', and the
+current combination is marked with \"*\"."
   (interactive)
   (let ((temp-alist gams-outline-item-alist)
         (temp-alist-3 gams-ol-item-alist)
@@ -14599,8 +14722,11 @@ If NUM is non-nil, the combination is marked as the current choice."
     (setq buffer-read-only t)))
 
 (defun gams-ol-item ()
-  "Select the registered item combination.
-To register the viewable item combinations, use `gams-ol-select-item'."
+  "Select a registered viewable item combination.
+The combinations are listed in another buffer.  Type
+\\<gams-ol-item-mode-map>\\[gams-ol-item-change] on a line to use that combination in the GAMS-OUTLINE buffer.
+See `gams-ol-item-mode' for the keys.  To register a combination, use
+`gams-ol-select-item'."
   (interactive)
   (let ((cur-buf (current-buffer)))
     ;; Display.
@@ -14612,7 +14738,7 @@ To register the viewable item combinations, use `gams-ol-select-item'."
     ;;
     (forward-line 1)))
 
-(defvar gams-ol-item-mode-map (make-keymap) "Keymap for `gams-mode'.")
+(defvar gams-ol-item-mode-map (make-keymap) "Keymap for `gams-ol-item-mode'.")
 (let ((map gams-ol-item-mode-map))
   (define-key map "n" 'gams-ol-item-next)
   (define-key map "p" 'gams-ol-item-prev)
@@ -14621,12 +14747,15 @@ To register the viewable item combinations, use `gams-ol-select-item'."
   (define-key map "d" 'gams-ol-item-delete))
 
 (defvar gams-ol-item-ol-buffer nil
-  "The GAMS-OUTLINE buffer from which the item selection buffer is called.")
+  "The GAMS-OUTLINE buffer from which `gams-ol-item' is called.
+It is buffer-local in the *Select item* buffer.")
 (setq-default gams-ol-item-ol-buffer nil)
 
 (defun gams-ol-item-mode (buff)
   "Mode for selecting a registered viewable item combination.
-BUFF is the GAMS-OUTLINE buffer from which this mode is called."
+BUFF is the GAMS-OUTLINE buffer from which this mode is called.
+
+\\{gams-ol-item-mode-map}"
   (kill-all-local-variables)
   (setq mode-name "item"
         major-mode 'gams-ol-item-mode)
@@ -14637,7 +14766,7 @@ BUFF is the GAMS-OUTLINE buffer from which this mode is called."
   (run-mode-hooks))
 
 (defun gams-ol-item-show-key ()
-  "Show the key help in the GAMS-OUTLINE item selection buffer."
+  "Show the keys of `gams-ol-item-mode' in the echo area."
   (message
     (concat
      "* => the current choice, "
@@ -14649,19 +14778,21 @@ BUFF is the GAMS-OUTLINE buffer from which this mode is called."
      "[d]elete")))
 
 (defun gams-ol-item-next ()
-  "Next line."
+  "Move to the next line in `gams-ol-item-mode'."
   (interactive)
   (forward-line 1)
   (gams-ol-item-show-key))
 
 (defun gams-ol-item-prev ()
-  "Previous line."
+  "Move to the previous line in `gams-ol-item-mode'."
   (interactive)
   (forward-line -1)
   (gams-ol-item-show-key))
 
 (defun gams-ol-item-quit ()
-  "Quit."
+  "Quit `gams-ol-item-mode' without changing the combination.
+The *Select item* buffer is killed, and the GAMS-OUTLINE buffer is
+shown in the only window."
   (interactive)
   (let ((cur-buf (current-buffer)))
     (switch-to-buffer gams-ol-item-ol-buffer)
@@ -14669,7 +14800,10 @@ BUFF is the GAMS-OUTLINE buffer from which this mode is called."
     (delete-other-windows)))
 
 (defun gams-ol-item-change ()
-  "Set the option combination on the current line to the new option combination."
+  "Use the viewable item combination on the current line.
+`gams-current-item-num' and `gams-ol-view-item' are changed, and the
+GAMS-OUTLINE buffer is redrawn with the item types of the combination.
+The *Select item* buffer is killed."
   (interactive)
   (let ((cur-buff (current-buffer))
         (ov-buff gams-ol-item-ol-buffer)
@@ -14703,7 +14837,9 @@ BUFF is the GAMS-OUTLINE buffer from which this mode is called."
         (kill-buffer cur-buff)))))
 
 (defun gams-ol-item-renumber ()
-  "Change the number of option alist."
+  "Renumber the combinations in `gams-user-outline-item-alist' from 1.
+The numbers are given from the end of the list, and the order of the
+list is reversed."
   (let* ((alist gams-user-outline-item-alist)
          (num (gams-list-length alist))
          new-alist)
@@ -14716,7 +14852,10 @@ BUFF is the GAMS-OUTLINE buffer from which this mode is called."
     (setq gams-user-outline-item-alist new-alist)))
 
 (defun gams-ol-item-delete ()
-  "Delete the option combination on the current line."
+  "Delete the registered viewable item combination on the current line.
+The default combination cannot be deleted.  The remaining combinations
+are renumbered.  If the current combination is deleted, \"default\"
+becomes the current one."
   (interactive)
   (let ((num (gams-ol-item-return-item-num))
         (cur-num gams-current-item-num))
@@ -14745,12 +14884,17 @@ BUFF is the GAMS-OUTLINE buffer from which this mode is called."
           (gams-ol-item-view)))))))
 
 (defun gams-ol-item-return-item ()
-  "Return the option combination of the current line."
+  "Change the viewable items to the current combination.
+The combination named `gams-current-item-num' in
+`gams-outline-item-alist' is applied with `gams-ol-change-view-item'."
   (gams-ol-change-view-item
    (car (cdr (assoc gams-current-item-num gams-outline-item-alist)))))
 
 (defun gams-ol-change-view-item (list)
-  "Change the viewable items in GAMS-OUTLINE mode according to LIST."
+  "Change the viewable items in GAMS-OUTLINE mode according to LIST.
+LIST is a list of 1 and 0 in the order of `gams-ol-item-alist-2'.  Both
+`gams-ol-view-item' and `gams-ol-item-selection' are set to the new
+alist."
   (let ((alist gams-ol-item-alist)
         (alist2 gams-ol-item-alist-2)
         new-alist)
@@ -14766,7 +14910,9 @@ BUFF is the GAMS-OUTLINE buffer from which this mode is called."
     (setq gams-ol-view-item new-alist)))
 
 (defun gams-ol-item-return-item-num ()
-  "Return the number of the option combination on the current line."
+  "Return the name of the combination on the current line.
+The value is \"default\" or a number string such as \"1\".  Return nil
+on the first line (the header) or on a line without a combination."
   (interactive)
   (save-excursion
     (if (equal 1 (count-lines (point-min) (+ 1 (point))))
@@ -14798,7 +14944,10 @@ prevents Emacs from exiting nor skips the remaining saves."
 (add-hook 'kill-emacs-hook 'gams-kill-emacs-hook)
 
 (defun gams-ol-item-make-number-list (num-list)
-  "Convert NUM-LIST to a string of numbers separated by spaces."
+  "Convert NUM-LIST to a string of numbers separated by spaces.
+NUM-LIST is a list of 1 and 0.  It is padded with 0 at the end to ten
+elements, and each element other than 1 becomes 0.  This function is
+not used."
   (let* ((co 10)
         (old-list (reverse num-list))
         (diff (- 10 (length old-list)))
@@ -14817,7 +14966,8 @@ prevents Emacs from exiting nor skips the remaining saves."
     new-list))
 
 (defun gams-register-ol-item ()
-  "Save the user's outline display settings."
+  "Save `gams-user-outline-item-alist' to `gams-user-data-file'.
+It is saved only if it has changed since it was last saved."
   (interactive)
   (unless (equal gams-user-outline-item-alist gams-user-outline-item-alist-initial)
     (gams--save-user-data :outline-items gams-user-outline-item-alist
@@ -14825,7 +14975,9 @@ prevents Emacs from exiting nor skips the remaining saves."
     (setq gams-user-outline-item-alist-initial (copy-tree gams-user-outline-item-alist))))
 
 (defun gams-ol-item-add ()
-  "Register the current viewable item combination."
+  "Register the current selection as a new viewable item combination.
+The selection in the select-item buffer is added to
+`gams-user-outline-item-alist' with the next number."
   (interactive)
   (if (y-or-n-p "Do you really register this item combination? ")
       (let ((num (+ 1 (length gams-user-outline-item-alist))))
@@ -14841,7 +14993,9 @@ prevents Emacs from exiting nor skips the remaining saves."
         (message "Added this viewable item combination to item list."))))
 
 (defun gams-ol-select-quit ()
-  "Quit the select-item mode."
+  "Quit the select-item mode.
+Like `gams-ol-select-select', this applies the selection to the
+GAMS-OUTLINE buffer."
   (interactive)
   (let ((cur-buff (current-buffer))
         (ov-buff gams-ol-olbuff)

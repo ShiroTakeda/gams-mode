@@ -11,6 +11,19 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Rewrite the documentation strings of GAMS-OUTLINE mode after reading the
+  code. Wrong descriptions are corrected: `gams-ol-make-alist` described an
+  argument that does not exist; `gams-ol-item-view` lists the registered
+  item combinations, not the content of an item; `gams-ol-item-return-item`
+  applies the current combination instead of returning it;
+  `gams-ol-toggle-on-prev` and `gams-ol-toggle-off-prev` move up after
+  toggling; and `gams-ol-item-mode-map` named the wrong mode. The
+  placeholder "?." of `gams-ol-show` and short descriptions such as "Next
+  line.", "Quit." and "Keymap." are replaced. The help of `gams-ol-mode`
+  now describes the mode, lists the missing keys `r`, `]` and `[`, and
+  shows the keys of `gams-ol-mode-map`. The format of the item list and the
+  meaning of `gams-ol-display-style` are now described. Only docstrings
+  change.
 * Rewrite the documentation strings of GAMS-SIL mode and
   `gams-show-identifier` (SID) after reading the code. Wrong descriptions
   are corrected: `gams-sil-scroll-up` and `gams-sil-scroll-down` scroll the
