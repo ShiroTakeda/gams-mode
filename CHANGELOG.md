@@ -11,6 +11,10 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* `gams-lst-get-gms` now returns nil when the LST buffer does not visit a
+  file. It signaled an error in `file-name-directory`, so
+  `gams-lst-jump-to-input-file` and the other commands that jump to the
+  GMS file failed in such a buffer when it had no FILE SUMMARY.
 * The GAMS-OUTLINE buffer now opens where it was last quit. When it is
   quit with `q` (`gams-ol-view-quit`) and opened again with `gams-outline`,
   the point goes back to the same line. After `q` in the LST buffer

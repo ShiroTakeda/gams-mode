@@ -6475,17 +6475,21 @@ is found, do not move and return nil."
 Look in the directory of the LST file for a file with the same base
 name and the extension `gams-lst-gms-extention'.  The base name and
 the extension are also tried in upper case and lower case.  If no
-such file exists, show a message and return nil."
+such file exists, show a message and return nil.  Also show a message
+and return nil if the current buffer does not visit a file."
   (let ((file-buffer-lst (buffer-file-name))
         (ext-up (concat "." (upcase gams-lst-gms-extention)))
         (ext-down (concat "." (downcase gams-lst-gms-extention)))
         dir-lst file-noext file-gms file-lst)
     ; Store LST file name.
-    (setq dir-lst (file-name-directory file-buffer-lst))
-    (setq file-lst (file-name-nondirectory file-buffer-lst))
-    (setq file-noext (file-name-sans-extension file-lst))
+    (when file-buffer-lst
+      (setq dir-lst (file-name-directory file-buffer-lst))
+      (setq file-lst (file-name-nondirectory file-buffer-lst))
+      (setq file-noext (file-name-sans-extension file-lst)))
     ; Search GMS file name.  GMS file name is stored in file-gms.
     (cond
+     ((not file-buffer-lst)
+      (message "The LST buffer does not visit a file!"))
      ((file-exists-p
        (concat dir-lst file-noext ext-down))
       (setq file-gms (concat dir-lst file-noext ext-down)))

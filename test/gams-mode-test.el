@@ -576,6 +576,28 @@ In BODY, `gms-file' and `lst-file' are the names of the files."
       (gams-lst-exit)
       (should (equal (default-value 'gams-ol-buffer-point) default)))))
 
+;;; LST buffer that does not visit a file (TODO 17-2-7).
+
+(ert-deftest gams-mode-test-lst-get-gms-without-file ()
+  "In an LST buffer without a file, the GMS file name is nil."
+  (with-temp-buffer
+    (insert "LST file\n")
+    (gams-lst-mode)
+    (should-not (buffer-file-name))
+    (should-not (gams-lst-get-gms))
+    (should-not (gams-lst-get-input-filename))))
+
+(ert-deftest gams-mode-test-lst-jump-to-input-file-without-file ()
+  "`gams-lst-jump-to-input-file' works in an LST buffer without a file."
+  (with-temp-buffer
+    (insert "LST file\n")
+    (gams-lst-mode)
+    (save-window-excursion
+      (switch-to-buffer (current-buffer))
+      (let ((buf (current-buffer)))
+        (gams-lst-jump-to-input-file)
+        (should (eq (current-buffer) buf))))))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here
