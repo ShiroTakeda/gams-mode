@@ -165,6 +165,7 @@ Stable 7.1 only because that tag predates doc/gams-mode.texi in the recipe.)
    - 2026-12-05：段階 2 のグループ 3（TEMPLATE）を完了（gams-mode-new.el）。残りは SIL/SID、OUTLINE、MODLIB、LXI。
    - 2026-12-05：段階 2 のグループ 4（SIL/SID）を完了（gams-mode-new.el）。残りは OUTLINE、MODLIB、LXI。
    - 2026-12-05：段階 2 のグループ 5（OUTLINE）を完了（gams-mode-new.el）。残りは MODLIB、LXI。
+   - 2026-12-05：段階 2 のグループ 6（MODLIB）を完了（gams-mode-new.el）。残りは LXI。
 
 4. docstring の修正中に気づいた問題（docstring 以外なので未修正）
    - `gams-stat-write-list` はどこからも呼ばれていない。
@@ -198,6 +199,16 @@ Stable 7.1 only because that tag predates doc/gams-mode.texi in the recipe.)
    - `gams-ol-select-mode` は `(interactive)` だが必須引数を取るため、M-x で呼ぶとエラーになる。
    - `gams-ol-item-make-number-list` は使われていない。`gams-ol-item-renumber` はリストの順序を逆にする（SIL と同じ）。
    - メッセージのスペルミス："toogle"（`gams-ol-show-key`）、"correspoding"（`gams-ol-view-quit`）、"binded"（`gams-ol-item-view`）。
+   - （以下はグループ 6 で気づいたもの）
+   - `gams-modlib-search-library` は項目のプログラムファイルも検索するが、ファイル名を `(cdr (assoc "file" ele))` からそのまま作っている。複数のファイルを持つ項目では "a.gms,b.inc" のような名前になり、ファイルが見つからないため検索されない。
+   - `gams-modlib-extract-current-item` は `(concat dir fname)` でファイル名を作るため、入力したディレクトリ名の末尾に `/` がないと、抽出したファイルを開けない。
+   - `gams-model-library` は、ディレクトリが見つからないとき `(message "%s does not exist." dir)` を dir が nil のまま呼ぶため、"nil does not exist." と表示される。
+   - `gams-modlib-create-alist` は列数を正規表現 `Columns = \([0-9]\)` で読むため、列数が 10 以上だと 1 桁目しか読まれない。
+   - `gams-modlib-show-code-buffer-height` と `gams-modlib-show-exp-buffer-height` はどこでも設定されず、常に nil（画面を半分に分割）になる。
+   - `gams-modlib-extract-files-internal` は `(interactive)` だが必須引数を取る。また `(setq lib lib)` は何もしない。
+   - `gams-modlib-extract-current-item` などの確認に `read-char` を使っており、`y` 以外のどのキーでも「いいえ」になる。
+   - `gams-modlib-words-to-list` の docstring の例は語の順序が実際と逆だった（docstring は修正済み。OR 検索なので動作には影響しない）。
+   - メニューの "Scroll pgae down" のスペルミス。`gams-modlib-help` に J と K（ページ単位のスクロール）が書かれていない。
 
 
 <!--

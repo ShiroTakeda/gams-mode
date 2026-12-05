@@ -15042,7 +15042,9 @@ GAMS-OUTLINE buffer."
     (fin . "finlib_ml")
     (noa . "noalib_ml")
     (pso . "psoptlib_ml"))
-  "The alist of library directories.")
+  "The alist of library types and the names of their directories.
+Each element is (TYPE . NAME).  The directories are looked for in
+`gams-system-directory'.")
 
 (defconst gams-modlib-summary-file
   '((gam . "gamslib.glb")
@@ -15053,51 +15055,75 @@ GAMS-OUTLINE buffer."
     (fin . "finlib.glb")
     (noa . "noalib.glb")
     (pso . "psoptlib.glb"))
-  "The alist of library summary files.")
+  "The alist of library types and their summary files.
+Each element is (TYPE . FILE).  The summary file (.glb) lists the
+models of the library, and is placed in the library directory.")
 
 ;; The variables that stores library information.
 (defvar gams-modlib-gamslib nil
-  "The alist of the information on the GAMS model library.")
+  "The list of the models in the GAMS model library.
+Each element is an alist made by `gams-modlib-create-lib-info-alist'.
+It is nil until the library is read by `gams-model-library'.")
 (defvar gams-modlib-testlib nil
-  "The alist of the information on the GAMS test library.")
+  "The list of the models in the GAMS test library.
+See `gams-modlib-gamslib' for the format.")
 (defvar gams-modlib-datalib nil
-  "The alist of the information on the GAMS data utilities library.")
+  "The list of the models in the GAMS data utilities library.
+See `gams-modlib-gamslib' for the format.")
 (defvar gams-modlib-emplib nil
-  "The alist of the information on the GAMS EMP library.")
+  "The list of the models in the GAMS EMP library.
+See `gams-modlib-gamslib' for the format.")
 (defvar gams-modlib-apilib nil
-  "The alist of the information on the GAMS API library.")
+  "The list of the models in the GAMS API library.
+See `gams-modlib-gamslib' for the format.")
 (defvar gams-modlib-finlib nil
-  "The alist of the information on the GAMS FIN library.")
+  "The list of the models in the GAMS FIN library.
+See `gams-modlib-gamslib' for the format.")
 (defvar gams-modlib-noalib nil
-  "The alist of the information on the GAMS NOA library.")
+  "The list of the models in the GAMS NOA library.
+See `gams-modlib-gamslib' for the format.")
 (defvar gams-modlib-psolib nil
-  "The alist of the information on the GAMS PSO library.")
+  "The list of the models in the GAMS PSO library.
+See `gams-modlib-gamslib' for the format.")
 
 ;; The variables that stores library index information.
 (defvar gams-modlib-gamslib-index nil
-  "The alist of the column index of the GAMS model library.")
+  "The alist of the column numbers and names of the GAMS model library.
+Each element is (NUM . NAME), for example (1 . \"SeqNr\").  It is read
+from the summary file by `gams-modlib-create-alist'.")
 (defvar gams-modlib-testlib-index nil
-  "The alist of the column index of the GAMS test library.")
+  "The alist of the column numbers and names of the GAMS test library.
+See `gams-modlib-gamslib-index' for the format.")
 (defvar gams-modlib-datalib-index nil
-  "The alist of the column index of the GAMS data utilities library.")
+  "The alist of the column numbers and names of the GAMS data utilities library.
+See `gams-modlib-gamslib-index' for the format.")
 (defvar gams-modlib-emplib-index nil
-  "The alist of the column index of the GAMS EMP library.")
+  "The alist of the column numbers and names of the GAMS EMP library.
+See `gams-modlib-gamslib-index' for the format.")
 (defvar gams-modlib-apilib-index nil
-  "The alist of the column index of the GAMS API library.")
+  "The alist of the column numbers and names of the GAMS API library.
+See `gams-modlib-gamslib-index' for the format.")
 (defvar gams-modlib-finlib-index nil
-  "The alist of the column index of the GAMS FIN library.")
+  "The alist of the column numbers and names of the GAMS FIN library.
+See `gams-modlib-gamslib-index' for the format.")
 (defvar gams-modlib-noalib-index nil
-  "The alist of the column index of the GAMS NOA library.")
+  "The alist of the column numbers and names of the GAMS NOA library.
+See `gams-modlib-gamslib-index' for the format.")
 (defvar gams-modlib-psolib-index nil
-  "The alist of the column index of the GAMS PSO library.")
+  "The alist of the column numbers and names of the GAMS PSO library.
+See `gams-modlib-gamslib-index' for the format.")
 
 (defconst gams-modlib-temp-buffer "*modlib-temp*")
 
 (defvar gams-modlib-directory-list nil
-  "The alist of library directories.")
+  "The alist of the library directories that exist.
+Each element is (TYPE . DIR).  It is created by
+`gams-modlib-return-directory-list' the first time
+`gams-model-library' is called.")
 
 (defvar gams-modlib-sort-rev nil
-  "Non-nil means the reverse sorting.")
+  "Non-nil means that the items are sorted in reverse order.
+It is toggled when the same sort key is used twice in a row.")
 
 (defconst gams-modlib-width-list
   '((gam . gams-modlib-mod-width)
@@ -15108,7 +15134,8 @@ GAMS-OUTLINE buffer."
     (fin . gams-modlib-fin-width)
     (noa . gams-modlib-noa-width)
     (pso . gams-modlib-pso-width))
-  "The alist of column width variables.")
+  "The alist of library types and the variables of column widths.
+Each element is (TYPE . VARIABLE).")
 
 (defvar gams-modlib-mod-width
   '(("SeqNr" . 7)
@@ -15117,13 +15144,16 @@ GAMS-OUTLINE buffer."
     ("Application Area" . 25)
     ("Type" . 8)
     ("Contributor" . 15))
-  "Column width for gamslib.")
+  "The columns shown for the GAMS model library and their widths.
+Each element is (COLUMN . WIDTH).  The columns that exist in the
+library are shown in this order, followed by the description.")
 
 (defvar gams-modlib-tes-width
   '(("SeqNr" . 7)
     ("Name" . 15)
     ("Type" . 10))
-  "Column width for testlib.")
+  "The columns shown for the GAMS test library and their widths.
+See `gams-modlib-mod-width' for the format.")
 
 (defvar gams-modlib-dat-width
   '(("SeqNr" . 7)
@@ -15131,20 +15161,23 @@ GAMS-OUTLINE buffer."
     ("File type" . 15)
     ("Tool" . 15)
     ("Windows Only" . 10))
-  "Column width for datalib.")
+  "The columns shown for the GAMS data utilities library and their widths.
+See `gams-modlib-mod-width' for the format.")
 
 (defvar gams-modlib-emp-width
   '(("SeqNr" . 7)
     ("Name" . 15)
     ("Type" . 10))
-  "Column width for emplib.")
+  "The columns shown for the GAMS EMP library and their widths.
+See `gams-modlib-mod-width' for the format.")
 
 (defvar gams-modlib-api-width
   '(("SeqNr" . 7)
     ("Name" . 20)
     ("Type" . 15)
     ("Category" . 10))
-  "Column width for apilib.")
+  "The columns shown for the GAMS API library and their widths.
+See `gams-modlib-mod-width' for the format.")
 
 (defvar gams-modlib-fin-width
   '(("SeqNr" . 7)
@@ -15152,7 +15185,8 @@ GAMS-OUTLINE buffer."
     ("Name" . 20)
     ("Chapter" . 25)
     ("PFONr" . 15))
-  "Column width for finslib.")
+  "The columns shown for the GAMS FIN library and their widths.
+See `gams-modlib-mod-width' for the format.")
 
 (defvar gams-modlib-noa-width
   '(("SeqNr" . 7)
@@ -15160,7 +15194,8 @@ GAMS-OUTLINE buffer."
     ("Name" . 15)
     ("Chapter" . 30)
     ("FigureNr" . 8))
-  "Column width for noalib.")
+  "The columns shown for the GAMS NOA library and their widths.
+See `gams-modlib-mod-width' for the format.")
 
 (defvar gams-modlib-pso-width
   '(("SeqNr" . 7)
@@ -15168,13 +15203,16 @@ GAMS-OUTLINE buffer."
     ("Name" . 15)
     ("Chapter" . 30)
     ("FigureNr" . 8))
-  "Column width for psoptlib.")
+  "The columns shown for the GAMS PSO library and their widths.
+See `gams-modlib-mod-width' for the format.")
 
 (defconst gams-modlib-mess
   "Key: [a]=Select lib.,[SPACE]=show,[n]ext,[p]rev,[e]xtract,[s]ort,[f]=search,[m]ark,[c]=toggle,[?]=Help.")
 
 (defvar gams-modlib-follow-mode t
-  "Non-nil means that the follow mode is on in GAMS-MODLIB mode.")
+  "Non-nil means that follow mode is on in GAMS-MODLIB mode.
+If follow mode is on, `gams-modlib-show-next' and
+`gams-modlib-show-prev' show the content of the item on the new line.")
 
 (defconst gams-modlib-sort-mess
   '((gam . gams-modlib-mod-sort-mess)
@@ -15185,7 +15223,9 @@ GAMS-OUTLINE buffer."
     (fin . gams-modlib-fin-sort-mess)
     (noa . gams-modlib-noa-sort-mess)
     (pso . gams-modlib-pso-sort-mess))
-  "The alist of message variables.")
+  "The alist of library types and the variables of sort key messages.
+Each element is (TYPE . VARIABLE).  The message lists the sort keys
+that `gams-modlib-sort-library' accepts for the library.")
 
 (defconst gams-modlib-mod-sort-mess
   '("[s]:SeqNr, [l]:Lic, [n]:Name, [a]:Application Area, [t]:Type, [c]:Contributor"))
@@ -15212,7 +15252,9 @@ GAMS-OUTLINE buffer."
   '("[s]:SeqNr, [l]:Lic, [n]:Name, [c]:Chapter, [f]:FigureNr"))
 
 (defun gams-modlib-initialize ()
-  "Initialize variables related to GAMS-MODLIB mode."
+  "Clear the library directories and the library information.
+The libraries are read again the next time `gams-model-library' is
+called.  Library buffers that already exist are not changed."
   (interactive)
   (setq gams-modlib-directory-list nil)
   (setq gams-modlib-gamslib nil
@@ -15241,7 +15283,8 @@ GAMS-OUTLINE buffer."
     (fin . gams-modlib-finlib)
     (noa . gams-modlib-noalib)
     (pso . gams-modlib-psolib))
-  "The alist of library information variables.")
+  "The alist of library types and the variables of library information.
+Each element is (TYPE . VARIABLE).")
 
 (defconst gams-modlib-lib-variable-list-index
   '((gam . gams-modlib-gamslib-index)
@@ -15252,10 +15295,13 @@ GAMS-OUTLINE buffer."
     (fin . gams-modlib-finlib-index)
     (noa . gams-modlib-noalib-index)
     (pso . gams-modlib-psolib-index))
-  "The alist of library index information variables.")
+  "The alist of library types and the variables of column indexes.
+Each element is (TYPE . VARIABLE).")
 
 (defun gams-modlib-return-directory-list ()
-  "Return the alist of library directories."
+  "Return the alist of the library directories that exist.
+Each element is (TYPE . DIR).  DIR is a directory in
+`gams-modlib-directory-names' under `gams-system-directory'."
   (let ((dir-name gams-modlib-directory-names)
         ele name type dir dir-list)
     (while dir-name
@@ -15270,10 +15316,13 @@ GAMS-OUTLINE buffer."
 
 ;;;###autoload
 (defun gams-model-library ()
-  "View GAMS model library.
+  "View the GAMS model libraries.
+You are asked which library to view, and the models in the library
+are listed in GAMS-MODLIB mode.  You can also choose to open the
+online model libraries (`gams-model-library-url') in a browser.
 
 To use this command, you need to set the proper value to the variable
-`gams-system-directory'.  This command command works only in GAMS of
+`gams-system-directory'.  This command works only in GAMS
 ver.22.8 or later.
 
 See also the variable `gams-gamslib-command'."
@@ -15361,6 +15410,7 @@ See also the variable `gams-gamslib-command'."
 
 (defun gams-modlib-display (type &optional list)
   "Display the library of TYPE in the current buffer.
+TYPE is a library type such as `gam'.  The previous content is erased.
 If LIST is non-nil, display the items in LIST instead."
   (setq buffer-read-only nil)
   (setq truncate-lines t)
@@ -15370,7 +15420,8 @@ If LIST is non-nil, display the items in LIST instead."
 
 (defun gams-modlib-display-sub (type &optional list)
   "Insert the items of the library of TYPE.
-If LIST is non-nil, insert the items in LIST instead."
+The first line is the header of the columns.  Each following line
+shows one item.  If LIST is non-nil, insert the items in LIST instead."
   (let* ((index (symbol-value
                  (cdr (assoc type gams-modlib-lib-variable-list-index))))
          (li (or list (symbol-value
@@ -15419,8 +15470,11 @@ If LIST is non-nil, insert the items in LIST instead."
       (setq li (cdr li)))))
 
 (defun gams-modlib-create-lib-info-alist (colnum)
-  "Create the alist of the items in the library index buffer.
-COLNUM is the number of columns."
+  "Return the list of the items in the summary file in the current buffer.
+The items are separated by \"*$*$*$\".  Each item is an alist:
+\(\"file\" . FILES) gives the file names separated by commas, (NUM .
+TEXT) gives the value of column NUM, and (\"cont\" . TEXT) gives the
+explanatory text.  COLNUM is the number of columns."
   (let ((cnum colnum)
         co al item cont beg end reg
         fname)
@@ -15466,7 +15520,10 @@ COLNUM is the number of columns."
     al))
 
 (defun gams-modlib-create-alist (lib)
-  "Create the alists of the library LIB from the current buffer."
+  "Read the summary file in the current buffer and store it for LIB.
+LIB is a library type such as `gam'.  The column index is stored in the
+variable given by `gams-modlib-lib-variable-list-index', and the list
+of items in the variable given by `gams-modlib-lib-variable-list'."
   (let (vnum colnum libname al al-lib num cont)
     ;; narrowing
     (goto-char (point-min))
@@ -15504,22 +15561,28 @@ COLNUM is the number of columns."
     (set (cdr (assoc lib gams-modlib-lib-variable-list)) (reverse al-lib))))
 
 (defvar gams-modlib-show-code-buffer-height nil
-  "Height of GAMS-MODLIB mode buffer for showing code.")
+  "The height of the library list window when the code is shown.
+If nil, the frame is split in half.  GAMS mode does not set it.")
 
 (defvar gams-modlib-show-exp-buffer-height nil
-  "Height of GAMS-MODLIB mode buffer for showing explanatory.")
+  "The height of the library list window when the explanation is shown.
+If nil, the frame is split in half.  GAMS mode does not set it.")
 
 (defcustom gams-modlib-show-code-p-default nil
-  "Non-nil -> GAMS-MODLIB mode shows code of model.
-Nil -> show explanatory text."
+  "Non-nil means that GAMS-MODLIB mode shows the code of models.
+If nil, it shows the explanatory text.  This is the initial value of
+`gams-modlib-show-code-p'."
   :type 'boolean
   :group 'gams)
 (defvar gams-modlib-show-code-p gams-modlib-show-code-p-default
   "Non-nil means that GAMS-MODLIB mode shows the code of models.
-nil means that it shows the explanatory text.")
+nil means that it shows the explanatory text.  It is toggled by
+`gams-modlib-toggle-show-content'.")
 
 (defun gams-modlib-toggle-show-content ()
-  "Toggle code or explanation."
+  "Toggle whether the code or the explanatory text is shown.
+The item on the current line is shown again.  See
+`gams-modlib-show-code-p'."
   (interactive)
   (if gams-modlib-show-code-p
       (setq gams-modlib-show-code-p nil)
@@ -15528,13 +15591,18 @@ nil means that it shows the explanatory text.")
   (message gams-modlib-mess))
 
 (defun gams-modlib-show-content ()
-  "Show the content of the model under the cursor."
+  "Show the content of the item on the current line in another window.
+The code or the explanatory text is shown, according to
+`gams-modlib-show-code-p'."
   (interactive)
   (gams-modlib-show-content-internal)
   (message gams-modlib-mess))
 
 (defun gams-modlib-show-content-internal ()
-  "Show the content of the item on the current line."
+  "Show the content of the item on the current line.
+The content is shown in the *lib-content* buffer below the library
+list.  If `gams-modlib-show-code-p' is non-nil, the first file of the
+item is shown in GAMS mode; otherwise, the explanatory text is shown."
   (let (seqnr type item dir fname exp)
     (setq seqnr (gams-modlib-get-seqnr))
     (when seqnr
@@ -15578,8 +15646,10 @@ FNAME is a string of file names separated by commas."
     (reverse fl)))
 
 (defun gams-modlib-return-item (type seqnr)
-  "Return the item with SEQNR.
-TYPE is the type of library."
+  "Return the item whose sequence number is SEQNR in the library TYPE.
+SEQNR is a string.  The item is an alist made by
+`gams-modlib-create-lib-info-alist'.  Return nil if there is no such
+item."
   (let ((seqnr-i
          (car (rassoc
                "SeqNr"
@@ -15597,7 +15667,9 @@ TYPE is the type of library."
     item))
 
 (defun gams-modlib-return-type ()
-  "Return the library type of the current buffer."
+  "Return the library type of the current buffer.
+The type, such as `gam', is determined from the buffer name, such as
+*gamslib*.  Return nil if the buffer is not a library buffer."
   (let (type)
     (cond
      ((equal (buffer-name) "*gamslib*")
@@ -15619,7 +15691,8 @@ TYPE is the type of library."
     type))
 
 (defun gams-modlib-get-seqnr ()
-  "Return the sequence number of the item on the current line."
+  "Return the sequence number of the item on the current line.
+The value is a string, or nil if the line has no item."
   (let (seqnr)
     (save-excursion
       (beginning-of-line)
@@ -15629,7 +15702,8 @@ TYPE is the type of library."
     seqnr))
 
 (defun gams-modlib-quit ()
-  "Quit GAMS-MODLIB mode."
+  "Quit GAMS-MODLIB mode and kill all library buffers.
+The *lib-content* buffer is also killed."
   (interactive)
   (when (get-buffer "*gamslib*") (kill-buffer "*gamslib*"))
   (when (get-buffer "*testlib*") (kill-buffer "*testlib*"))
@@ -15641,7 +15715,7 @@ TYPE is the type of library."
   (when (get-buffer "*psoptlib*") (kill-buffer "*psoptlib*"))
   (when (get-buffer "*lib-content*") (kill-buffer "*lib-content*")))
 
-(defvar gams-modlib-mode-map (make-keymap) "Keymap.")
+(defvar gams-modlib-mode-map (make-keymap) "Keymap for GAMS-MODLIB mode.")
 ;; Key assignment.
 (let ((map gams-modlib-mode-map))
   (define-key map "a" 'gams-model-library)
@@ -15693,14 +15767,15 @@ TYPE is the type of library."
     ["Help for GAMS-MODLIB" gams-modlib-help t]))
 
 (defun gams-modlib-toggle-follow-mode ()
-  "Toggle the follow mode in GAMS-MODLIB mode."
+  "Toggle follow mode in GAMS-MODLIB mode.
+See `gams-modlib-follow-mode'."
   (interactive)
   (if gams-modlib-follow-mode
       (setq gams-modlib-follow-mode nil)
     (setq gams-modlib-follow-mode t)))
 
 (defun gams-modlib-help ()
-  "Show the help for GAMS-MODLIB mode."
+  "Show the keys of GAMS-MODLIB mode in the *MODLIB-HELP* buffer."
   (interactive)
   (let ((temp-buf (get-buffer-create "*MODLIB-HELP*")))
     (pop-to-buffer temp-buf)
@@ -15736,11 +15811,17 @@ U       Unmark all items
     (setq buffer-read-only t)))
 
 (defvar gams-modlib-marked-item-list nil
-  "The list of the sequence numbers of the marked items.")
+  "The list of the sequence numbers of the marked items.
+Each number is a string.  It is buffer-local in each library buffer.")
 (setq-default gams-modlib-marked-item-list nil)
 
 (defun gams-modlib-mode ()
-  "Major mode for viewing GAMS model library."
+  "Major mode for viewing a GAMS model library.
+The buffer, created by `gams-model-library', lists the models of a
+library.  You can show the code or the explanatory text of each model,
+sort and search the list, and extract models.
+
+\\{gams-modlib-mode-map}"
   (interactive)
   (kill-all-local-variables)
   (mapc
@@ -15753,7 +15834,9 @@ U       Unmark all items
   (run-mode-hooks))
 
 (defun gams-modlib-show-next ()
-  "Move to the next item and show its content."
+  "Move to the next item and show its content.
+The content is shown only if follow mode is on (see
+`gams-modlib-follow-mode')."
   (interactive)
   (forward-line 1)
   (when gams-modlib-follow-mode
@@ -15761,7 +15844,9 @@ U       Unmark all items
   (message gams-modlib-mess))
 
 (defun gams-modlib-show-prev ()
-  "Move to the previous item and show its content."
+  "Move to the previous item and show its content.
+The content is shown only if follow mode is on (see
+`gams-modlib-follow-mode')."
   (interactive)
   (forward-line -1)
   (when gams-modlib-follow-mode
@@ -15772,16 +15857,19 @@ U       Unmark all items
   "The directory to which models were extracted last.")
 
 (defun gams-modlib-extract-files ()
-  "Extract models from the library.
-If there are marked items, all marked items are extracted.
-If there is no marked items, the item of the current line is extracted."
+  "Extract models from the library to a directory.
+If there are marked items, all marked items are extracted.  Otherwise,
+the item on the current line is extracted.  You are asked to confirm,
+and then asked for the directory."
   (interactive)
   (if gams-modlib-marked-item-list
       (gams-modlib-extract-marked-items)
     (gams-modlib-extract-current-item)))
 
 (defun gams-modlib-extract-current-item ()
-  "Extract the model on the current line."
+  "Extract the model on the current line.
+You are asked to confirm by typing y, and then asked for the directory.
+After the extraction, you can open the GMS file of the model."
   (let (seqnr type index-list item dir key name name-ind fname)
     (setq seqnr (gams-modlib-get-seqnr))
     (when seqnr
@@ -15812,7 +15900,9 @@ If there is no marked items, the item of the current line is extracted."
         (setq gams-modlib-extract-dir dir)))))
 
 (defun gams-modlib-extract-marked-items ()
-  "Extract the marked models."
+  "Extract the marked models.
+You are asked to confirm by typing y, and then asked for the directory.
+After the extraction, you can open the directory."
   (interactive)
   (let ((type (gams-modlib-return-type))
         (item-l gams-modlib-marked-item-list)
@@ -15835,9 +15925,9 @@ If there is no marked items, the item of the current line is extracted."
           (setq gams-modlib-extract-dir dir))))))
 
 (defun gams-modlib-extract-files-internal (type list dir)
-  "TYPE:
-LIST: the list of index
-DIR: the destination directory."
+  "Extract the models in LIST of the library TYPE to the directory DIR.
+LIST is a list of sequence numbers (strings).  Each model is extracted
+by running `gams-gamslib-command'."
   (interactive)
   (let ((glib gams-gamslib-command)
         (lib (concat
@@ -15867,10 +15957,14 @@ DIR: the destination directory."
 (defvar gams-modlib-last-sort nil
   "The sort key used last in GAMS-MODLIB mode.")
 (defvar gams-modlib-sort-current-key nil
-  "The current sort key in GAMS-MODLIB mode.")
+  "The current sort key in GAMS-MODLIB mode.
+It is a column name such as \"Name\", and is used by
+`gams-modlib-startkeyfun' and `gams-modlib-endkeyfun'.")
 
 (defun gams-modlib-startkeyfun ()
-  "Startkeyfun for `sort-subr'."
+  "Move to the beginning of the sort key column on the current line.
+This is the STARTKEYFUN of `sort-subr' in `gams-modlib-sort'.  The
+column is `gams-modlib-sort-current-key'.  Return nil."
   (let* ((type (gams-modlib-return-type))
          (wid-list
           (symbol-value
@@ -15895,7 +15989,9 @@ DIR: the destination directory."
     nil))
 
 (defun gams-modlib-endkeyfun ()
-  "Endkeyfun for `sort-subr'."
+  "Move to the end of the sort key column on the current line.
+This is the ENDKEYFUN of `sort-subr' in `gams-modlib-sort'.  Return
+nil."
   (let* ((type (gams-modlib-return-type))
          (wid-list
           (symbol-value
@@ -15912,7 +16008,10 @@ DIR: the destination directory."
     nil))
 
 (defun gams-modlib-sort-library ()
-  "Sort items in the library."
+  "Sort the items in the library by a key that you choose.
+The available keys depend on the library and are shown in the echo
+area; type one character to choose.  Sorting by the same key again
+reverses the order."
   (interactive)
   (let* ((type (gams-modlib-return-type))
          (mess (car (symbol-value (cdr (assoc type gams-modlib-sort-mess)))))
@@ -15944,7 +16043,9 @@ DIR: the destination directory."
         (gams-modlib-sort skey)))))
 
 (defun gams-modlib-sort (key)
-  "Sort the items in the library by KEY."
+  "Sort the items in the library by KEY.
+KEY is a column name such as \"Name\".  If KEY is the same as the last
+key, the order is reversed.  The highlight of a search is removed."
   (let* ((type (gams-modlib-return-type))
          (wid-list (symbol-value
                     (cdr (assoc type gams-modlib-width-list))))
@@ -15977,7 +16078,7 @@ DIR: the destination directory."
         (widen)
         (setq buffer-read-only t)))))
 
-(defvar gams-modlib-search-words-history nil "Holds history.")
+(defvar gams-modlib-search-words-history nil "The history of the words searched for in GAMS-MODLIB mode.")
 (put 'gams-modlib-search-words-history 'no-default t)
 
 (defun gams-get-search-words (prompt)
@@ -15986,7 +16087,8 @@ DIR: the destination directory."
    prompt nil nil nil nil 'gams-modlib-search-words-history))
 
 (defun gams-modlib-query-search-words ()
-  "Query the words to search and return them as a list."
+  "Read the words to search for and return them as a list.
+If the input is empty, the last words are used."
   (interactive)
   (let* ((hist gams-modlib-search-words-history)
          (prev (car hist))
@@ -16001,8 +16103,8 @@ DIR: the destination directory."
     (gams-modlib-words-to-list words)))
 
 (defun gams-modlib-words-to-list (str)
-  "Split STR at spaces and tabs and return the list of words.
-For example, \"abc cde 1234\" is converted to (\"abc\" \"cde\" \"1234\")."
+  "Split STR at spaces and tabs and return the words in reverse order.
+For example, \"abc cde 1234\" is converted to (\"1234\" \"cde\" \"abc\")."
   (let (li mw end)
     (while str
       (if (not (string-match "[ \t]" str))
@@ -16016,7 +16118,9 @@ For example, \"abc cde 1234\" is converted to (\"abc\" \"cde\" \"1234\")."
     li))
 
 (defvar gams-modlib-highlight-overlays [nil]
-  "A vector of overlays used for highlighting in GAMS-MODLIB mode.")
+  "A vector of overlays used for highlighting in GAMS-MODLIB mode.
+It highlights the items found by `gams-modlib-search-library' with
+`gams-statement-face'.")
 
 ;; Initialize the overlays
 (aset gams-modlib-highlight-overlays 0 (make-overlay 1 1))
@@ -16030,13 +16134,17 @@ BUFFER defaults to the current buffer."
                 begin end (or buffer (current-buffer))))
 
 (defun gams-modlib-unhighlight (index)
-  "Detach overlay INDEX."
+  "Remove the highlight of the overlay number INDEX."
   (delete-overlay (aref gams-modlib-highlight-overlays index)))
 
 (defun gams-modlib-search-library ()
-  "Search items in the library.
-Search is `OR search'.  For example, if you search `cge mpsge',
-Models that include words cge `or' mpsge are searched."
+  "Search the items in the library for words.
+You are asked for words separated by spaces.  The search is an OR
+search: for example, if you search for \"cge mpsge\", items that
+contain cge or mpsge are found.  The columns, the explanatory text and
+the program file of each item are searched, and case is ignored.  The
+matched items are listed first and highlighted, and the marks are
+cleared."
   (interactive)
   (let* ((type (gams-modlib-return-type))
          (case-fold-search t)
@@ -16094,7 +16202,8 @@ Models that include words cge `or' mpsge are searched."
       (setq gams-modlib-marked-item-list nil))))
 
 (defun gams-modlib-search-in-program (fname word)
-  "Return non-nil if WORD is found in the file FNAME."
+  "Return non-nil if WORD is found in the file FNAME.
+WORD is a regexp."
   (let ((tbuf (get-buffer-create " *modlib-temp*"))
         flag)
     (save-excursion
@@ -16108,9 +16217,9 @@ Models that include words cge `or' mpsge are searched."
     flag))
 
 (defun gams-modlib-scroll (&optional down page)
-  "Command for scrolling in GAMS-MODLIB mode.
-If DOWN is non-nil, scroll down.
-If PAGE is non-nil, page scroll."
+  "Scroll the other window, which shows the content, up one line.
+If DOWN is non-nil, scroll down.  If PAGE is non-nil, scroll by a
+page.  Nothing happens if there is only one window."
   (interactive)
   (let ((cwin (selected-window))
         (win-num (gams-count-win))
@@ -16125,32 +16234,34 @@ If PAGE is non-nil, page scroll."
         (select-window cwin)))))
 
 (defun gams-modlib-scroll-up ()
-  "Scroll up the content buffer in GAMS-MODLIB mode."
+  "Scroll the content window up one line in GAMS-MODLIB mode."
   (interactive)
   (gams-modlib-scroll)
   (message gams-modlib-mess))
 
 (defun gams-modlib-scroll-down ()
-  "Scroll down the content buffer in GAMS-MODLIB mode."
+  "Scroll the content window down one line in GAMS-MODLIB mode."
   (interactive)
   (gams-modlib-scroll t)
   (message gams-modlib-mess))
 
 (defun gams-modlib-scroll-page-up ()
-  "Scroll up the content buffer by a page in GAMS-MODLIB mode."
+  "Scroll the content window up a page in GAMS-MODLIB mode."
   (interactive)
   (gams-modlib-scroll nil t)
   (message gams-modlib-mess))
 
 (defun gams-modlib-scroll-page-down ()
-  "Scroll down the content buffer by a page in GAMS-MODLIB mode."
+  "Scroll the content window down a page in GAMS-MODLIB mode."
   (interactive)
   (gams-modlib-scroll t t)
   (message gams-modlib-mess))
 
 (defun gams-modlib-mark-sub (&optional unmark)
   "Mark the item on the current line.
-If UNMARK is non-nil, unmark it instead."
+If UNMARK is non-nil, unmark it instead.  A marked line begins with
+\"*\", and its sequence number is kept in
+`gams-modlib-marked-item-list'."
   (let ((mlist gams-modlib-marked-item-list)
         seqnr f-mem)
     (setq seqnr (gams-modlib-get-seqnr))
@@ -16181,19 +16292,20 @@ If UNMARK is non-nil, unmark it instead."
         (setq gams-modlib-marked-item-list mlist)))))
 
 (defun gams-modlib-mark-item ()
-  "Mark the item on the current line."
+  "Mark the item on the current line and move to the next line."
   (interactive)
   (gams-modlib-mark-sub)
   (forward-line 1))
 
 (defun gams-modlib-unmark-item ()
-  "Unmark the item on the current line."
+  "Unmark the item on the current line and move to the next line."
   (interactive)
   (gams-modlib-mark-sub t)
   (forward-line 1))
 
 (defun gams-modlib-mark-unmark-item ()
-  "Mark/unmark the item on the current line."
+  "Mark the item on the current line, or unmark it if it is marked.
+Then move to the next line."
   (interactive)
   (let* ((mlist gams-modlib-marked-item-list)
          (seqnr (gams-modlib-get-seqnr))
@@ -16209,7 +16321,7 @@ If UNMARK is non-nil, unmark it instead."
     (forward-line 1)))
 
 (defun gams-modlib-unmark-all-items ()
-  "Unmark all items."
+  "Unmark all items in the library buffer."
   (interactive)
   (save-excursion
     (goto-char (point-min))
@@ -16217,7 +16329,7 @@ If UNMARK is non-nil, unmark it instead."
       (gams-modlib-mark-sub t))))
 
 (defun gams-modlib-mark-all-items ()
-  "Mark all items."
+  "Mark all items in the library buffer."
   (interactive)
   (save-excursion
     (goto-char (point-min))

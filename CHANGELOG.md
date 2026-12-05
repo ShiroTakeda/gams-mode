@@ -11,6 +11,16 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Rewrite the documentation strings of GAMS-MODLIB mode after reading the
+  code. Wrong descriptions are corrected: the example in
+  `gams-modlib-words-to-list` showed the words in the wrong order;
+  `gams-modlib-scroll` scrolls the other window, which shows the content;
+  and `gams-modlib-extract-files-internal` had an unfinished description of
+  its arguments. The format of the library information, the column
+  indexes and the column widths is now described, and short descriptions
+  such as "Keymap.", "Holds history." and "Startkeyfun for `sort-subr'."
+  are made specific. The help of `gams-modlib-mode` now describes the mode
+  and lists its keys. Only docstrings change.
 * Rewrite the documentation strings of GAMS-OUTLINE mode after reading the
   code. Wrong descriptions are corrected: `gams-ol-make-alist` described an
   argument that does not exist; `gams-ol-item-view` lists the registered
