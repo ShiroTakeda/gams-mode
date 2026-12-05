@@ -163,6 +163,7 @@ Stable 7.1 only because that tag predates doc/gams-mode.texi in the recipe.)
    - 作業中（2026-12-05、gams-mode-new.el）：段階 1（ファイル全体：checkdoc の警告 55 件、スペルミス、先頭の `*`、曲がった引用符）は完了。段階 2（中身の書き直し）はモードごとに進める。GAMS mode 本体は完了。残りは LST、TEMPLATE、SIL/SID、OUTLINE、MODLIB、LXI。
    - 2026-12-05：段階 2 のグループ 2（LST：Include File Summary と align 関連の関数も含む）を完了。残りは TEMPLATE、SIL/SID、OUTLINE、MODLIB、LXI。
    - 2026-12-05：段階 2 のグループ 3（TEMPLATE）を完了（gams-mode-new.el）。残りは SIL/SID、OUTLINE、MODLIB、LXI。
+   - 2026-12-05：段階 2 のグループ 4（SIL/SID）を完了（gams-mode-new.el）。残りは OUTLINE、MODLIB、LXI。
 
 4. docstring の修正中に気づいた問題（docstring 以外なので未修正）
    - `gams-stat-write-list` はどこからも呼ばれていない。
@@ -180,6 +181,13 @@ Stable 7.1 only because that tag predates doc/gams-mode.texi in the recipe.)
    - `gams-temp-delete` と `gams-temp-change-template-file` は確認に `read-char` を使っており、`y` 以外のどのキーでも「いいえ」になる（ほかの確認は `y-or-n-p` に変更済み）。
    - `gams-temp-edit-save-sub` のプロンプト "This template name is already exists." は文法が誤っている（"is already used" などが正しい）。
    - `gams-add-template-file` は名前と違い、ファイル名ではなくテンプレート名を保持している（内部変数なので改名も検討できる）。
+   - （以下はグループ 4 で気づいたもの）
+   - `gams-sil-get-alist-mpsge` の正規表現で `"commodity"` と `"consumer"` の間に `\\|` が抜けており、`$commodity:` と `$consumer:`（単数形）のブロックが認識されない。
+   - `gams-sil-get-alist-dollar` の `(re-search-forward " \t" ...)` は「空白の後にタブ」という並びを探しており、`"[ \t]"` の誤りと思われる。
+   - `gams-sil-select-quit`（q）は `gams-sil-select-select`（RET）と同じく選択を反映する。キャンセルのつもりで q を押しても変更が反映される。
+   - `gams-sil-select-mode` は `(interactive)` だが必須引数を取るため、M-x で呼ぶとエラーになる。
+   - 次は使われていない：`gams-sil-buffers-to-kill`、`gams-sil-item-make-number-list`、`gams-regexp-declaration-sub`、`gams-in-alias-p`、`gams-sid-search-id-in-current-file`。
+   - `gams-sil-get-file-buffer-force` には reftex から写したコメント（"license to kill" など）が残っている。
 
 
 <!--

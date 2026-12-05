@@ -11,6 +11,21 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Rewrite the documentation strings of GAMS-SIL mode and
+  `gams-show-identifier` (SID) after reading the code. Wrong descriptions
+  are corrected: `gams-sil-scroll-up` and `gams-sil-scroll-down` scroll the
+  other window, not the list; `gams-sil-toggle-on-prev` and
+  `gams-sil-toggle-off-prev`, and the variables `gams-sil-key-*`, act on the
+  current line and then move up, not on the previous item;
+  `gams-sil-get-file-buffer-force` and `gams-sil-get-identifier-alist`
+  described arguments that do not exist; `gams-sil-get-alist-fil-alt`
+  handles the "gams-include-file:" comment, not $ginclude; the TYPE
+  argument of `gams-sid-search-id-in-current-file` had the opposite
+  meaning; and `gams-sil-item-mode-map` named the wrong mode. The format of
+  the identifier list and the file structure is now described, short
+  descriptions such as "Quit." and "Move to next tree." are made specific,
+  and unused variables and functions are marked as such. Only docstrings
+  change.
 * Rewrite the documentation strings of GAMS-TEMPLATE mode after reading the
   code. Wrong descriptions are corrected: `gams-template-mode` and
   `gams-template-edit-mode` described arguments that do not exist,
