@@ -14048,7 +14048,6 @@ BUFFNAME is the name of the GAMS-OUTLINE buffer.  ALIST is a list of
 items in the form of `gams-ol-alist', usually only the viewable ones.
 The previous content of the buffer is erased.  If ALIST is nil, a
 message that there is no viewable item is inserted."
-  (interactive)
   (let ((temp-alist alist)
         fl-flag)
     (switch-to-buffer buffname)
@@ -14079,7 +14078,6 @@ LIST-LIST is an item entry whose third, fourth and fifth elements are
 the item type, the item name and the item content.  The content is
 placed after `gams-ol-item-name-width' columns.  A special comment is
 inserted as \"[ NAME ]\"."
-  (interactive)
   (let* ((list-type (nth 2 list-list))
          (list-name (nth 3 list-list))
          (list-cont (nth 4 list-list))

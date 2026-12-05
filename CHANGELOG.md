@@ -11,6 +11,9 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* `gams-lst-insert-item` and `gams-ol-show` are no longer commands. They
+  take required arguments, so calling them with M-x signaled an error.
+  They are internal functions that fill the GAMS-OUTLINE buffer.
 * `gams-comment-indent` and `gams-comment-dwim-insert` are no longer
   commands. They take two required arguments, so calling them with M-x
   signaled an error. They are internal functions called from
