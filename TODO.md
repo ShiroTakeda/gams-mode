@@ -162,7 +162,7 @@ problems, so they were left unchanged.
 Found in stage 1 and group 1 (GAMS mode):
 
 - (Fixed) `gams-stat-write-list` is not called from anywhere. The function was removed.
-- `gams-comment-indent` is `(interactive "*")` but takes two required arguments, so calling it with M-x signals an error.
+- (Fixed) `gams-comment-indent` is `(interactive "*")` but takes two required arguments, so calling it with M-x signals an error. The interactive spec was removed. `gams-comment-dwim-insert` had the same problem (`(interactive "*P")` with two required arguments), and its interactive spec was also removed.
 - `gams-lst-insert-item` is `(interactive)` but takes a required argument, so calling it with M-x signals an error.
 - Help strings (not docstrings), such as the one in `gams-sil-help`, still contain spelling mistakes such as "identifers".
 

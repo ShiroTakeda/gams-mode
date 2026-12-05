@@ -11,6 +11,11 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* `gams-comment-indent` and `gams-comment-dwim-insert` are no longer
+  commands. They take two required arguments, so calling them with M-x
+  signaled an error. They are internal functions called from
+  `gams-comment-dwim` and `gams-comment-dwim-inline`, which still check
+  that the buffer is not read-only.
 * Remove the unused function `gams-stat-write-list`. It was not called
   from anywhere.
 * Rewrite the documentation strings of GAMS-LXI mode after reading the

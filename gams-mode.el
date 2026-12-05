@@ -18717,7 +18717,6 @@ non-nil, insert $inlinecom.  Otherwise, insert $eolcom."
 START is the comment starter and END is the comment ender, which is
 nil for the end-of-line comment.  If the current line has no comment,
 insert one; then let the user adjust its position."
-  (interactive "*")
   (let* ((comment-start start)
          (starter comment-start)
          (ender end)
@@ -18759,7 +18758,6 @@ insert one; then let the user adjust its position."
   "Comment or uncomment the region, or insert a comment.
 If the region is active, comment or uncomment it.  Otherwise,
 insert an in-line comment with STARTER and ENDER."
-  (interactive "*P")
   (if (and mark-active transient-mark-mode)
       (let ((beg (min (point) (mark)))
             (end (max (point) (mark))))
