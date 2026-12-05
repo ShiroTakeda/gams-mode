@@ -384,6 +384,36 @@ so undo is enabled in it."
       (when (get-buffer buffname)
         (kill-buffer buffname)))))
 
+;;; Closing the LST buffer (TODO 17-2-1).
+
+(defun gams-mode-test--close-lst (command)
+  "Visit an LST file, create its OUTLINE buffer and call COMMAND.
+Return a list of whether the LST buffer and the OUTLINE buffer are
+still live."
+  (let* ((file (gams-mode-test--file "close-test.lst" "LST file\n"))
+         (lst-buf (find-file-noselect file))
+         ol-buf)
+    (unwind-protect
+        (save-window-excursion
+          (with-current-buffer lst-buf
+            (should (eq major-mode 'gams-lst-mode))
+            (setq ol-buf (get-buffer-create
+                          (concat "*" (buffer-name) "-OL*")))
+            (setq gams-lst-ol-buffer-point nil)
+            (call-interactively command))
+          (list (buffer-live-p lst-buf) (buffer-live-p ol-buf)))
+      (when (buffer-live-p lst-buf) (kill-buffer lst-buf))
+      (when (buffer-live-p ol-buf) (kill-buffer ol-buf)))))
+
+(ert-deftest gams-mode-test-lst-exit-kills-outline-buffer ()
+  "`gams-lst-exit' kills the LST buffer and its OUTLINE buffer."
+  (should (equal (gams-mode-test--close-lst 'gams-lst-exit) '(nil nil))))
+
+(ert-deftest gams-mode-test-lst-kill-buffer-kills-outline-buffer ()
+  "`gams-lst-kill-buffer' kills the LST buffer and its OUTLINE buffer."
+  (should (equal (gams-mode-test--close-lst 'gams-lst-kill-buffer)
+                 '(nil nil))))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here

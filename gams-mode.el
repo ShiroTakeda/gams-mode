@@ -6333,7 +6333,7 @@ first with `gams-lst-jump-to-input-file'."
   "Kill the LST buffer without switching to the input file.
 Unlike `gams-lst-kill-buffer', this does not visit the input file."
   (interactive)
-  (let ((ov-buff (concat "*" (buffer-file-name) "-OL*"))
+  (let ((ov-buff (concat "*" (buffer-name) "-OL*"))
         (cur-buf (current-buffer)))
     (if (get-buffer ov-buff)
         (kill-buffer ov-buff))

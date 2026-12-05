@@ -11,6 +11,10 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* `gams-lst-exit` (`Q` in GAMS-LST mode) now kills the GAMS-OUTLINE
+  buffer of the LST buffer. It made the name of the GAMS-OUTLINE buffer
+  from `buffer-file-name` instead of `buffer-name`, so the buffer was not
+  found and was left.
 * Fix spelling mistakes in the help texts of GAMS-SIL mode,
   `gams-show-identifier` and GAMS-OUTLINE mode, in the GAMS-SIL menu and
   in the prompt of `gams-show-identifier`: "identifers", "iewable",

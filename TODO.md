@@ -168,7 +168,7 @@ Found in stage 1 and group 1 (GAMS mode):
 
 Found in group 2 (LST):
 
-- `gams-lst-exit` makes the name of the OUTLINE buffer from `buffer-file-name`, so the OUTLINE buffer is not killed (`gams-lst-kill-buffer` uses `buffer-name`).
+- (Fixed) `gams-lst-exit` makes the name of the OUTLINE buffer from `buffer-file-name`, so the OUTLINE buffer is not killed (`gams-lst-kill-buffer` uses `buffer-name`). `gams-lst-exit` now uses `buffer-name`.
 - `gams-lst-kill-buffer` reads `gams-lst-ol-buffer-point` after it switches to the GMS buffer with `gams-lst-jump-to-input-file`, so the default value may be used instead of the local value in the LST buffer.
 - `gams-lst-get-input-filename` signals an error in `(file-exists-p nil)` when there is no FILE SUMMARY and the GMS file is not found.
 - If "o" (other than table) is chosen in `gams-align-block`, `gams-align-default-spacing` is set to 0.
