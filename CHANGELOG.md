@@ -11,6 +11,17 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Rewrite the documentation strings of GAMS-LXI mode after reading the
+  code. Wrong descriptions are corrected: `gams-lxi-mode-map` is the keymap
+  of GAMS-LXI mode, not of GAMS mode; the example in the docstring of
+  `gams-lxi-import-command-name` set `gams-lxi-command-name`; and
+  `gams-lxi` now tells where gams-lxi-sample.gms is. The scroll types of
+  `gams-lxi-scroll-sub`, the format of the LXI file and the text
+  properties used for folding are now described, and short descriptions
+  such as "Quit GAMS-LXI mode.", "Move to the next tree." and "Toggle
+  follow (other window follows with context)." are made specific. The
+  help of `gams-lxi-mode` and `gams-lxi-view-mode` now describes the
+  modes. Only docstrings change.
 * Rewrite the documentation strings of GAMS-MODLIB mode after reading the
   code. Wrong descriptions are corrected: the example in
   `gams-modlib-words-to-list` showed the words in the wrong order;

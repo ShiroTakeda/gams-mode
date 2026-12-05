@@ -166,6 +166,7 @@ Stable 7.1 only because that tag predates doc/gams-mode.texi in the recipe.)
    - 2026-12-05：段階 2 のグループ 4（SIL/SID）を完了（gams-mode-new.el）。残りは OUTLINE、MODLIB、LXI。
    - 2026-12-05：段階 2 のグループ 5（OUTLINE）を完了（gams-mode-new.el）。残りは MODLIB、LXI。
    - 2026-12-05：段階 2 のグループ 6（MODLIB）を完了（gams-mode-new.el）。残りは LXI。
+   - 2026-12-05：段階 2 のグループ 7（LXI）を完了（gams-mode-new.el）。これで段階 2 はすべて完了。
 
 4. docstring の修正中に気づいた問題（docstring 以外なので未修正）
    - `gams-stat-write-list` はどこからも呼ばれていない。
@@ -209,6 +210,15 @@ Stable 7.1 only because that tag predates doc/gams-mode.texi in the recipe.)
    - `gams-modlib-extract-current-item` などの確認に `read-char` を使っており、`y` 以外のどのキーでも「いいえ」になる。
    - `gams-modlib-words-to-list` の docstring の例は語の順序が実際と逆だった（docstring は修正済み。OR 検索なので動作には影響しない）。
    - メニューの "Scroll pgae down" のスペルミス。`gams-modlib-help` に J と K（ページ単位のスクロール）が書かれていない。
+   - （以下はグループ 7 で気づいたもの）
+   - `gams-lxi-mode-start` は `gams-lxi-gms-file` に GAMS-LXI バッファの `(buffer-file-name)`（nil）を設定している。この変数はどこでも使われていない。
+   - `gams-lxi-jump-to-gms-file` は `gams-lxi-gms-buffer` が nil かどうかだけを調べ、`buffer-live-p` を調べない。GMS バッファを削除した後に呼ぶと、削除済みのバッファに `switch-to-buffer` してエラーになる。また、削除済みのバッファからはファイル名が得られないため、GMS ファイルを開き直す処理も働かない。
+   - `gams-lxi-calculate-region` は `(< beg 0)` で範囲の先頭を補正しているが、`beg` が 0 のときは補正されない（`(< beg 1)` が正しいと思われる）。
+   - `gams-lxi-show-item-process` は LST ファイル名を引用符で囲まずにシェルのコマンドを作っているため、空白を含むパスで失敗する。
+   - `gams-lxi-scroll` と `gams-lxi-scroll-down` はどのキーにも割り当てられておらず、どこからも呼ばれていない。
+   - メッセージのスペルミス："Foled all items."、"Unfoled all items."（`gams-lxi-fold-all-items`、`gams-lxi-unfold-all-items`）。`gams-lxi-create-lxi-buffer` のメッセージ "LXI (GLX) file is not created.  See ..." は文が途中で終わっている。
+   - `gams-lxi-help` に、スクロールのキー（d、f、g、h、j、k など）と `r`（`gams-lxi-update`）が書かれていない。
+   - `gams-lxi-import-command-name` の docstring の設定例は、誤って `gams-lxi-command-name` を設定していた（docstring は修正済み）。
 
 
 <!--
