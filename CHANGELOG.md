@@ -11,6 +11,16 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* The GAMS-OUTLINE buffer now opens where it was last quit. When it is
+  quit with `q` (`gams-ol-view-quit`) and opened again with `gams-outline`,
+  the point goes back to the same line. After `q` in the LST buffer
+  (`gams-lst-kill-buffer`), the point is kept in the GMS buffer, and
+  `gams-from-gms-to-outline` (C-c C-i) uses it, also after GAMS is run
+  again and the LST buffer is created again. If the LST file has
+  changed, the line may show another item. This completes the mechanism
+  of `gams-lst-ol-buffer-point` and `gams-ol-buffer-point`, whose saved
+  point was never used. `gams-lst-exit` (`Q`) no longer sets the global
+  value of `gams-ol-buffer-point`.
 * Remove the unused function `gams-align-return-point-mpsge`. It was not
   called from anywhere, and it did not work: it always threw to the tag
   `found` before the rest of its code.

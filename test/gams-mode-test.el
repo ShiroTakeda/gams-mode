@@ -493,6 +493,89 @@ of `gams-align-default-spacing' after the call."
   "Choosing \"t\" stores the spacing in `gams-align-default-spacing'."
   (should (= (gams-mode-test--align-block ?t "5") 5)))
 
+;;; The point in the GAMS-OUTLINE buffer (TODO 17-2-6).
+
+(defconst gams-mode-test--ol-lst
+  (concat "GAMS test\n\n"
+          "----      1 PARAMETER a                    =        1.000  \n\n"
+          "----      2 PARAMETER b                    =        2.000  \n\n"
+          "----      3 PARAMETER c                    =        3.000  \n")
+  "An LST file whose GAMS-OUTLINE buffer has three items: a, b and c.")
+
+(defun gams-mode-test--ol-line ()
+  "Return the name of the item on the current line of the OUTLINE buffer."
+  (should (derived-mode-p 'gams-ol-mode))
+  (should (bolp))
+  (and (looking-at "  PAR  \\([abc]\\)")
+       (match-string 1)))
+
+(defmacro gams-mode-test--with-ol-files (base &rest body)
+  "Write BASE.gms and BASE.lst, run BODY and kill their buffers.
+In BODY, `gms-file' and `lst-file' are the names of the files."
+  (declare (indent 1))
+  `(let ((gms-file (gams-mode-test--file (concat ,base ".gms") "set i;\n"))
+         (lst-file (gams-mode-test--file (concat ,base ".lst")
+                                         gams-mode-test--ol-lst)))
+     (unwind-protect
+         (save-window-excursion ,@body)
+       (dolist (file (list lst-file gms-file))
+         (let ((buf (find-buffer-visiting file)))
+           (when buf
+             (let ((ol (get-buffer (concat "*" (buffer-name buf) "-OL*"))))
+               (when ol (kill-buffer ol)))
+             (with-current-buffer buf (set-buffer-modified-p nil))
+             (kill-buffer buf)))))))
+
+(ert-deftest gams-mode-test-outline-reopens-at-last-point ()
+  "`gams-outline' opens the OUTLINE buffer where it was last quit."
+  (gams-mode-test--with-ol-files "ol-reopen"
+    (switch-to-buffer (find-file-noselect lst-file))
+    (gams-outline)
+    (should (equal (gams-mode-test--ol-line) "a"))
+    (forward-line 2)
+    (should (equal (gams-mode-test--ol-line) "c"))
+    (gams-ol-view-quit)
+    (should (eq major-mode 'gams-lst-mode))
+    (should gams-lst-ol-buffer-point)
+    (gams-outline)
+    (should (equal (gams-mode-test--ol-line) "c"))))
+
+(ert-deftest gams-mode-test-outline-point-beyond-end ()
+  "A stored point beyond the end of the OUTLINE buffer is accepted."
+  (gams-mode-test--with-ol-files "ol-beyond"
+    (switch-to-buffer (find-file-noselect lst-file))
+    (setq gams-lst-ol-buffer-point 100000)
+    (gams-outline)
+    (should (equal (gams-mode-test--ol-line) "c"))))
+
+(ert-deftest gams-mode-test-outline-point-via-gms-buffer ()
+  "The point is kept in the GMS buffer after `q' and used again."
+  (gams-mode-test--with-ol-files "ol-gms"
+    (let (gms-buf)
+      (switch-to-buffer (setq gms-buf (find-file-noselect gms-file)))
+      (gams-from-gms-to-outline)
+      (should (equal (gams-mode-test--ol-line) "a"))
+      (forward-line 1)
+      (should (equal (gams-mode-test--ol-line) "b"))
+      ;; q in the OUTLINE buffer, then q in the LST buffer.
+      (gams-ol-view-quit)
+      (gams-lst-kill-buffer)
+      (should (eq (current-buffer) gms-buf))
+      (should (buffer-local-value 'gams-ol-buffer-point gms-buf))
+      (should-not (find-buffer-visiting lst-file))
+      ;; The LST buffer is created again, as after running GAMS again.
+      (gams-from-gms-to-outline)
+      (should (equal (gams-mode-test--ol-line) "b")))))
+
+(ert-deftest gams-mode-test-lst-exit-keeps-default-ol-point ()
+  "`gams-lst-exit' does not change the default of `gams-ol-buffer-point'."
+  (gams-mode-test--with-ol-files "ol-exit"
+    (let ((default (default-value 'gams-ol-buffer-point)))
+      (switch-to-buffer (find-file-noselect lst-file))
+      (setq gams-lst-ol-buffer-point 7)
+      (gams-lst-exit)
+      (should (equal (default-value 'gams-ol-buffer-point) default)))))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here

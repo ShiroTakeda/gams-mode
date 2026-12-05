@@ -3015,7 +3015,11 @@ user-defined commands instead."
 (defvar gams-temp-window nil
   "The window configuration saved before the template mode is started.")
 (defvar gams-ol-buffer-point nil
-  "The point in the GAMS-OUTLINE buffer.")
+  "The point in the GAMS-OUTLINE buffer, kept in the GMS buffer.
+`gams-lst-kill-buffer' copies `gams-lst-ol-buffer-point' of the LST
+buffer to this variable of the GMS buffer, so that the point is kept
+after the LST buffer is killed.  `gams-from-gms-to-outline' uses it
+to open the GAMS-OUTLINE buffer at that point again.")
 (defvar gams-lxi-buffer nil
   "The GAMS-LXI buffer associated with the current buffer.")
 (defvar gams-master-file nil
@@ -4574,12 +4578,21 @@ The directory of the local GAMS documents is determined by the variable
 
 
 ;;; New command.
+(defvar gams-lst-ol-buffer-point)  ; Defined in the GAMS-LST mode part.
+
 (defun gams-from-gms-to-outline ()
   "Jump directly to the OUTLINE buffer from gms file buffer.
-If any errors exists, just move to the LST buffer."
+If any errors exists, just move to the LST buffer.
+If `gams-ol-buffer-point' of the GMS buffer is non-nil and the LST
+buffer has no `gams-lst-ol-buffer-point' yet, pass the point to the
+LST buffer, so that `gams-outline' opens the GAMS-OUTLINE buffer at
+that point."
   (interactive)
-  (when (gams-view-lst)
-    (gams-outline)))
+  (let ((ol-point gams-ol-buffer-point))
+    (when (gams-view-lst)
+      (when (and ol-point (not gams-lst-ol-buffer-point))
+        (setq gams-lst-ol-buffer-point ol-point))
+      (gams-outline))))
 
 ;;;;; Commands for ontext-offtext pair.
 (defun gams-insert-on-off-text (arg)
@@ -6194,8 +6207,11 @@ It is buffer-local in each GAMS-LST buffer.")
 (setq-default gams-ol-flag nil)
 (defvar gams-lst-ol-buffer-point nil
   "The point in the GAMS-OUTLINE buffer when it was last quit.
-`gams-ol-view-quit' stores it in the LST buffer.  `gams-lst-kill-buffer'
-and `gams-lst-exit' copy it to `gams-ol-buffer-point'.")
+`gams-ol-view-quit' stores it in the LST buffer, and `gams-outline'
+opens the GAMS-OUTLINE buffer at this point again.
+`gams-lst-kill-buffer' copies it to `gams-ol-buffer-point' of the GMS
+buffer.  A non-nil value also means that the GAMS-OUTLINE buffer has
+been used, and then `gams-lst-kill-buffer' switches to the GMS file.")
 
 ;;;###autoload
 (defun gams-lst-mode ()
@@ -6332,14 +6348,14 @@ first with `gams-lst-jump-to-input-file'."
 
 (defun gams-lst-exit ()
   "Kill the LST buffer without switching to the input file.
-Unlike `gams-lst-kill-buffer', this does not visit the input file."
+Unlike `gams-lst-kill-buffer', this does not visit the input file, so
+the point in the GAMS-OUTLINE buffer (`gams-lst-ol-buffer-point') is
+not passed to the GMS buffer."
   (interactive)
   (let ((ov-buff (concat "*" (buffer-name) "-OL*"))
         (cur-buf (current-buffer)))
     (if (get-buffer ov-buff)
         (kill-buffer ov-buff))
-    (when gams-lst-ol-buffer-point
-      (setq gams-ol-buffer-point gams-lst-ol-buffer-point))
     (kill-buffer cur-buf)))
 
 (defun gams-lst-view-error ()
@@ -12922,11 +12938,18 @@ in the LST file, such as SOLVE SUMMARY, displayed parameters, variables
 and equations, and special comments.  If the GAMS-OUTLINE buffer
 already exists and is up to date, just switch to it.
 
+When the GAMS-OUTLINE buffer is created and `gams-lst-ol-buffer-point'
+of the LST buffer is non-nil, move to the beginning of the line at
+that point, that is, where the GAMS-OUTLINE buffer was last quit, or
+to the last item if the point is beyond it.  If the LST file has
+changed since then, the line may show another item.
+
 Type \\<gams-ol-mode-map>\\[gams-ol-help] in the GAMS-OUTLINE buffer for help."
   (interactive)
   (let ((buffname
          (concat "*" (buffer-name) "-OL*"))
         (lst-file-buf (current-buffer))
+        (ol-point gams-lst-ol-buffer-point)
         alist)
     ;; Judge whether OL buffer is already created or not.
     (if (or (not (get-buffer buffname))
@@ -12945,7 +12968,14 @@ Type \\<gams-ol-mode-map>\\[gams-ol-help] in the GAMS-OUTLINE buffer for help."
           (switch-to-buffer buffname)
           ;; (recenter)
           ;; Start gams-ol-mode.
-          (gams-ol-mode lst-file-buf))
+          (gams-ol-mode lst-file-buf)
+          ;; Go back to the point where the OL buffer was last quit.
+          (when ol-point
+            (goto-char (min ol-point (point-max)))
+            (beginning-of-line)
+            ;; Do not stay on the empty line at the end of the buffer.
+            (when (and (eobp) (not (bobp)))
+              (forward-line -1))))
       ;; Switch to the OL buffer.
       (switch-to-buffer buffname)
       ;; (recenter)
