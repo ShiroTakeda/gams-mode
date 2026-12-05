@@ -1,7 +1,7 @@
 <!--
 Author:			Shiro Takeda
 First-written:  <2026-11-28>
-Time-stamp: <2026-12-04 21:52:08 shiro>
+Time-stamp: <2026-12-05 01:33:43 st>
 -->
 
 ------------------------------------------------------------
@@ -158,8 +158,22 @@ Stable 7.1 only because that tag predates doc/gams-mode.texi in the recipe.)
 
 2. checkdoc の警告が新たに2件出ます：gams-sil-item-flag と gams-ol-item-flag は名前が -flag で終わるため、docstring を「Non-nil means」で始めるよう警告されます。中身は真偽値ではなく項目の組み合わせ（alist）なので、正確さを優先してこの書き出しにはしていません。
    - 対応済み（2026-12-05）：gams-mode-new.el で gams-sil-item-flag を gams-sil-item-selection に、gams-ol-item-flag を gams-ol-item-selection に改名した（旧名のエイリアスは残さない）。checkdoc の上記2件の警告は出なくなった。
-3. 作業中に gams-mode.el 本体が変更されていました：20:42 に8510行目の gams-f が `gams-f' に直されています。私のコマンドはオリジナルに書き込んでいないので、Emacs 側での編集だと思います。コピーはこの変更より前に取ったため、gams-mode-new.el には入っていません。
 
+3. 既にほぼ全ての変数、関数に docstring が付加されているが、その既存の docstring を適切に修正してください。
+   - 作業中（2026-12-05、gams-mode-new.el）：段階 1（ファイル全体：checkdoc の警告 55 件、スペルミス、先頭の `*`、曲がった引用符）は完了。段階 2（中身の書き直し）はモードごとに進める。GAMS mode 本体は完了。残りは LST、TEMPLATE、SIL/SID、OUTLINE、MODLIB、LXI。
+   - 2026-12-05：段階 2 のグループ 2（LST：Include File Summary と align 関連の関数も含む）を完了。残りは TEMPLATE、SIL/SID、OUTLINE、MODLIB、LXI。
+
+4. docstring の修正中に気づいた問題（docstring 以外なので未修正）
+   - `gams-stat-write-list` はどこからも呼ばれていない。
+   - `gams-comment-indent` は `(interactive "*")` だが必須引数を2つ取るため、M-x で呼ぶとエラーになる。
+   - `gams-lst-insert-item` は `(interactive)` だが必須引数を取るため、M-x で呼ぶとエラーになる。
+   - `gams-sil-help` などのヘルプ文字列（docstring ではない）に "identifers" などのスペルミスが残っている。
+   - （以下はグループ 2 で気づいたもの）
+   - `gams-lst-exit` は OUTLINE バッファの名前を `buffer-file-name` から作っているため、OUTLINE バッファが削除されない（`gams-lst-kill-buffer` は `buffer-name` を使っている）。
+   - `gams-lst-kill-buffer` は `gams-lst-jump-to-input-file` で GMS バッファに切り替えた後に `gams-lst-ol-buffer-point` を読むため、LST バッファのローカル値ではなく既定値が使われる可能性がある。
+   - `gams-lst-get-input-filename` は、FILE SUMMARY がなく GMS ファイルも見つからないとき、`(file-exists-p nil)` でエラーになる。
+   - `gams-align-block` で "o"（table 以外）を選ぶと、`gams-align-default-spacing` が 0 に書き換えられる。
+   - `gams-align-return-point-mpsge` はどこからも呼ばれておらず、`throw` より後のコードは実行されない。
 
 
 <!--

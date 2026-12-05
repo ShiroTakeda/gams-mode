@@ -11,6 +11,21 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Revise the documentation strings in gams-mode.el. checkdoc now reports no
+  warnings: the missing descriptions of arguments are added, and
+  descriptions that did not match the code are corrected. Spelling mistakes,
+  leading `*` characters, and curved quotes (‘GAMS’) are fixed in the whole
+  file. The docstrings of GAMS mode itself and of GAMS-LST mode are
+  rewritten after reading the code: placeholders such as "?" and "Def." are
+  replaced, wrong descriptions are corrected (for example, the keys `n` and
+  `p` of `gams-lst-move-frame` were described the wrong way round, and
+  `gams-lst-previous-par` said "next"), and short descriptions such as
+  "Next line." are made specific. The names of variables and functions do
+  not change. Apart from docstrings, only a few messages change: the spacing
+  between sentences in the prompt of `gams-template`, the trailing period
+  of the error messages of `gams-show-identifier-list` and
+  `gams-sid-create-id-structure`, and the typo "followings" in the help of
+  `gams-ol-help`.
 * Rename the internal variables `gams-sil-item-flag` and `gams-ol-item-flag`
   to `gams-sil-item-selection` and `gams-ol-item-selection`. They hold an
   alist of items, not a boolean, so checkdoc no longer asks their
