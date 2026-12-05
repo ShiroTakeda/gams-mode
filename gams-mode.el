@@ -6321,12 +6321,13 @@ If `gams-lst-ol-buffer-point' is non-nil, switch to the input file
 first with `gams-lst-jump-to-input-file'."
   (interactive)
   (let ((ov-buff (concat "*" (buffer-name) "-OL*"))
-        (cur-buf (current-buffer)))
+        (cur-buf (current-buffer))
+        (ol-point gams-lst-ol-buffer-point))
     (if (get-buffer ov-buff)
         (kill-buffer ov-buff))
-    (when gams-lst-ol-buffer-point
+    (when ol-point
       (gams-lst-jump-to-input-file)
-      (setq gams-ol-buffer-point gams-lst-ol-buffer-point))
+      (setq gams-ol-buffer-point ol-point))
     (kill-buffer cur-buf)))
 
 (defun gams-lst-exit ()

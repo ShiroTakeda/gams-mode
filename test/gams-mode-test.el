@@ -414,6 +414,24 @@ still live."
   (should (equal (gams-mode-test--close-lst 'gams-lst-kill-buffer)
                  '(nil nil))))
 
+(ert-deftest gams-mode-test-lst-kill-buffer-passes-ol-point ()
+  "`gams-lst-kill-buffer' passes the OUTLINE point to the GMS buffer (TODO 17-2-2)."
+  (let* ((gms-file (gams-mode-test--file "point-test.gms" "set i;\n"))
+         (lst-file (gams-mode-test--file "point-test.lst" "LST file\n"))
+         (gms-buf (find-file-noselect gms-file))
+         (lst-buf (find-file-noselect lst-file)))
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer lst-buf)
+          (should (eq major-mode 'gams-lst-mode))
+          (setq gams-lst-ol-buffer-point 5)
+          (call-interactively 'gams-lst-kill-buffer)
+          (should-not (buffer-live-p lst-buf))
+          (should (eq (current-buffer) gms-buf))
+          (should (equal (buffer-local-value 'gams-ol-buffer-point gms-buf) 5)))
+      (when (buffer-live-p lst-buf) (kill-buffer lst-buf))
+      (when (buffer-live-p gms-buf) (kill-buffer gms-buf)))))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here

@@ -11,6 +11,11 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* `gams-lst-kill-buffer` (`q` in GAMS-LST mode) now reads
+  `gams-lst-ol-buffer-point` in the LST buffer before it switches to the
+  GMS buffer, so the value of the LST buffer is passed to
+  `gams-ol-buffer-point` of the GMS buffer. Before, the default value
+  (nil) was read in the GMS buffer.
 * `gams-lst-exit` (`Q` in GAMS-LST mode) now kills the GAMS-OUTLINE
   buffer of the LST buffer. It made the name of the GAMS-OUTLINE buffer
   from `buffer-file-name` instead of `buffer-name`, so the buffer was not

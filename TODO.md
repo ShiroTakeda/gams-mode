@@ -169,10 +169,11 @@ Found in stage 1 and group 1 (GAMS mode):
 Found in group 2 (LST):
 
 - (Fixed) `gams-lst-exit` makes the name of the OUTLINE buffer from `buffer-file-name`, so the OUTLINE buffer is not killed (`gams-lst-kill-buffer` uses `buffer-name`). `gams-lst-exit` now uses `buffer-name`.
-- `gams-lst-kill-buffer` reads `gams-lst-ol-buffer-point` after it switches to the GMS buffer with `gams-lst-jump-to-input-file`, so the default value may be used instead of the local value in the LST buffer.
+- (Fixed) `gams-lst-kill-buffer` reads `gams-lst-ol-buffer-point` after it switches to the GMS buffer with `gams-lst-jump-to-input-file`, so the default value may be used instead of the local value in the LST buffer. The value is now read in the LST buffer before the switch.
 - `gams-lst-get-input-filename` signals an error in `(file-exists-p nil)` when there is no FILE SUMMARY and the GMS file is not found.
 - If "o" (other than table) is chosen in `gams-align-block`, `gams-align-default-spacing` is set to 0.
 - `gams-align-return-point-mpsge` is not called from anywhere, and the code after `throw` is never run.
+- `gams-ol-buffer-point` is not read from anywhere. `gams-ol-view-quit` stores the point of the OUTLINE buffer in `gams-lst-ol-buffer-point`, and `gams-lst-kill-buffer` copies it to `gams-ol-buffer-point` of the GMS buffer, but `gams-outline` does not use it to restore the point. Either remove this mechanism or complete it in `gams-outline`. Note that `gams-lst-kill-buffer` switches to the GMS file only when `gams-lst-ol-buffer-point` is non-nil, so removing it changes the behavior of `q`. Also, `gams-lst-exit` does not switch to the GMS buffer, so its `setq` of `gams-ol-buffer-point` changes the global default value.
 
 Found in group 3 (TEMPLATE):
 
