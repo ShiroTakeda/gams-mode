@@ -8450,7 +8450,7 @@ empty."
             ;; Already used.
             ;; Overwrite it?
             (if (y-or-n-p
-                 "This template name is already exists.  Do you want to override it? ")
+                 (format "Template `%s' already exists.  Overwrite it? " temp-name))
                 ;; Yes
                 (progn (gams-template-processing
                         "red" (car list-tmp) (car (cdr list-tmp)))

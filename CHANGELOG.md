@@ -11,6 +11,11 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Fix the prompt shown when a template is saved under a name that is
+  already used in GAMS-TEMPLATE-EDIT mode (`gams-temp-edit-save-sub`).
+  "This template name is already exists.  Do you want to override it?"
+  is now "Template `NAME' already exists.  Overwrite it?", which shows
+  the name.
 * `gams-temp-delete` (`d` in GAMS-TEMPLATE mode) and
   `gams-temp-change-template-file` now ask for confirmation with
   `y-or-n-p`. They read one character with `read-char`, so any key other
