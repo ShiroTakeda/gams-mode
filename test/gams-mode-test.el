@@ -241,6 +241,46 @@ so undo is enabled in it."
                      (gams-mode-test--file "temp-bad.txt" text))))
     (should-not gams-template-file-already-loaded)))
 
+(ert-deftest gams-mode-test-load-template-file-without-cl-extra ()
+  "A template file can be loaded before cl-extra is loaded.
+cl-extra is already loaded in this Emacs, so the test runs a new
+Emacs in batch mode that loads only gams-mode."
+  (let* ((emacs (expand-file-name invocation-name invocation-directory))
+         (lib-dir (file-name-directory (locate-library "gams-mode")))
+         (dir (file-name-as-directory
+               (expand-file-name "subprocess" gams-mode-test--dir)))
+         (file (expand-file-name "temp-3.txt" dir))
+         (form
+          `(progn
+             (setq user-emacs-directory ,dir)
+             (defvar gams-user-data-file ,(expand-file-name "user-data.txt" dir))
+             (defvar gams-template-file ,(expand-file-name "template.txt" dir))
+             (require 'gams-mode)
+             (remove-hook 'kill-emacs-hook 'gams-kill-emacs-hook)
+             (princ
+              (format "\nRESULT: %S\n"
+                      (if (featurep 'cl-extra)
+                          'cl-extra-loaded
+                        (condition-case err
+                            (progn (gams-temp-load-template-file ,file)
+                                   gams-user-template-alist)
+                          (error (list 'error (error-message-string err)))))))))
+         (process-environment (cons (concat "HOME=" dir) process-environment))
+         result)
+    (make-directory dir t)
+    (let ((coding-system-for-write 'utf-8-unix))
+      (with-temp-file file
+        (insert ";;; -*- coding: utf-8 -*-\n((\"loop\" . \"loop(i,\\n);\"))\n")))
+    (with-temp-buffer
+      (call-process emacs nil (list t nil) nil "-Q" "-batch" "-L" lib-dir
+                    "--eval" (prin1-to-string form))
+      (goto-char (point-min))
+      (should (re-search-forward "^RESULT: " nil t))
+      (setq result (read (current-buffer))))
+    (when (eq result 'cl-extra-loaded)
+      (ert-skip "cl-extra is loaded together with gams-mode"))
+    (should (equal result '(("loop" . "loop(i,\n);"))))))
+
 (ert-deftest gams-mode-test-write-template-file ()
   (gams-mode-test--with-template-state
     (let* ((file (gams-mode-test--file "temp-2.txt"))

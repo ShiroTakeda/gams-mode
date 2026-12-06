@@ -7720,10 +7720,13 @@ loaded."
   (with-temp-buffer
     (insert-file-contents file)
     (with-syntax-table emacs-lisp-mode-syntax-table
-      (let* ((read-circle nil)
-             (templates
+      (let* ((templates
               (condition-case err
-                  (read (current-buffer))
+                  ;; Bind `read-circle' only around `read'.  The
+                  ;; validation below may autoload cl-extra, which
+                  ;; cannot be loaded while `read-circle' is nil.
+                  (let ((read-circle nil))
+                    (read (current-buffer)))
                 (error (error "Invalid template file %s: %s"
                               file (error-message-string err))))))
         (forward-comment (point-max))

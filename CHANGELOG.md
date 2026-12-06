@@ -11,6 +11,14 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Fix loading the template file (`gams-temp-load-template-file`) when
+  cl-extra has not been loaded yet, for example in `emacs -Q` without
+  a user data file. `read-circle` was bound to nil also while the
+  template list was checked, so autoloading cl-extra failed and a
+  valid template file was rejected with "Invalid template data". This
+  problem was introduced by the fix of template loading in this
+  version. `read-circle` is now bound only around `read`. An ERT test
+  that loads a template file in a new Emacs process was added.
 * The help of GAMS-TEMPLATE mode (`?`) now aligns the descriptions
   with the keys, and shows the keys also when it is opened from
   another buffer with `C-h f gams-template-mode`. The GAMS-TEMPLATE
