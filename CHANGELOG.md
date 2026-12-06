@@ -11,6 +11,11 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* In the list of identifiers (`gams-show-identifier-list`, `C-c
+  C-a`), the text shown for `$set`, `$setglobal`, `$goto`, `$label`,
+  and `$call` no longer includes the spaces and tabs at the end of the
+  line. The regexp in `gams-sil-get-alist-dollar` that should remove
+  them matched only a space followed by a tab and kept the match.
 * The list of identifiers (`gams-show-identifier-list`, `C-c C-a`)
   now includes the variables declared in the MPSGE blocks
   `$commodity:` and `$consumer:` (singular forms). `\\|` was missing

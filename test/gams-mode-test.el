@@ -704,6 +704,26 @@ After the file is deleted, the time is not shown."
                                        entries))
                      '("Y" "P" "RA" "PL" "RB"))))))
 
+(ert-deftest gams-mode-test-sil-dollar-text ()
+  "The text of a dollar control option is taken up to the end of the line.
+Spaces and tabs at the end of the line are removed."
+  (dolist (case '(("$set a 1" . "a 1")
+                  ("$set a 1   " . "a 1")
+                  ("$set a 1\t\t" . "a 1")
+                  ("$set a 1 \t" . "a 1")
+                  ("$set a 1\t " . "a 1")
+                  ("$set a \t1" . "a \t1")
+                  ("$setglobal xx  some value " . "xx  some value")
+                  ("$call gams foo.gms" . "gams foo.gms")
+                  ("$set   " . "")))
+    (gams-mode-test--with-gms (concat (car case) "\n")
+      (goto-char (point-min))
+      (re-search-forward "[$][ ]*\\(set\\|setglobal\\|goto\\|label\\|call\\)[ ]+")
+      (let ((beg (match-beginning 1)))
+        (skip-chars-forward " \t")
+        (should (equal (nth 4 (gams-sil-get-alist-dollar 1 "$set" beg))
+                       (cdr case)))))))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here

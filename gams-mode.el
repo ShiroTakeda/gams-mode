@@ -9967,15 +9967,15 @@ The explanatory text is \"EXIT !!!\" with `gams-lst-warning-face'."
 (defsubst gams-sil-get-alist-dollar (fnum dollar beg)
   "Return a DOL entry for the dollar control option DOLLAR.
 FNUM is the file number, and BEG is the position of the option.
-The explanatory text is taken from point to the end of the line, or
-to the first space followed by a tab."
+The explanatory text is taken from point to the end of the line,
+without the spaces and tabs at the end of the line."
   (let ((cpo (point))
         (line-epo (line-end-position))
         epo cont)
     (save-excursion
       (setq epo
-            (if (re-search-forward " \t" line-epo t)
-                (point)
+            (if (re-search-forward "[ \t]*$" line-epo t)
+                (match-beginning 0)
               line-epo)))
     (setq cont (gams-buffer-substring cpo epo))
     (list 'dol fnum beg dollar
