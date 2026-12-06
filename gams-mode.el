@@ -8390,7 +8390,8 @@ Key bindings are almost the same as in GAMS mode.
 Ask for the name of the template (see `gams-temp-edit-save-sub').
 The edit buffer becomes the template content buffer."
   (interactive)
-  (let ((flag (gams-temp-edit-save-sub)))
+  (let* ((flag (gams-temp-edit-save-sub))
+         (name gams-temp-edit-name))
     (if flag
         (progn
           (rename-buffer gams-temp-cont-buffer)
@@ -8400,7 +8401,8 @@ The edit buffer becomes the template content buffer."
           (when (equal flag t)
             (gams-temp-show-list)
             (forward-line 1))
-          (gams-temp-show-cont))
+          (gams-temp-show-cont)
+          (gams-temp-edit-saved-message name))
       (message "Not saved."))))
 
 (defun gams-temp-edit-save ()
@@ -8416,15 +8418,28 @@ Ask for the name of the template (see `gams-temp-edit-save-sub')."
         (gams-temp-show-list)
         (goto-char (point-min))
         (gams-temp-add-key)))
-     (t nil))))
+     (t nil))
+    (when flag
+      (gams-temp-edit-saved-message gams-temp-edit-name))))
+
+(defun gams-temp-edit-saved-message (name)
+  "Show a message that the template NAME has been saved.
+If `gams-save-template-change' is nil, also tell that the template
+file is updated when Emacs exits."
+  (if gams-save-template-change
+      (message "Template `%s' saved to %s." name gams-template-file)
+    (message "Template `%s' saved (the template file is updated when Emacs exits)."
+             name)))
 
 (defun gams-temp-edit-save-sub ()
   "Ask for a name and register the buffer content as a template.
-The default name is `gams-temp-edit-name'.  If the name is already
-used, ask whether to overwrite that template.  Return t if a new
-template is registered, `reedit' if an existing template is
-overwritten, and nil otherwise.  Signal an error if the name is
-empty."
+The default name is `gams-temp-edit-name'.  If the name is used by
+another template, ask whether to overwrite it.  If the name is
+`gams-temp-edit-name', overwrite the template without asking.
+Return t if a new template is registered, `reedit' if an existing
+template is overwritten, and nil otherwise.  After a template is
+registered or overwritten, set `gams-temp-edit-name' to its name.
+Signal an error if the name is empty."
   (let* ((temp-name (read-string
                      "Enter a name of this template: "
                      gams-temp-edit-name))
@@ -8439,12 +8454,15 @@ empty."
         ;; The same name is already used?
         (if (assoc temp-name temp-alist)
             ;; Already used.
-            ;; Overwrite it?
-            (if (y-or-n-p
-                 (format "Template `%s' already exists.  Overwrite it? " temp-name))
+            ;; Overwrite it?  Do not ask if it is the template being
+            ;; edited.
+            (if (or (equal temp-name gams-temp-edit-name)
+                    (y-or-n-p
+                     (format "Template `%s' already exists.  Overwrite it? " temp-name)))
                 ;; Yes
                 (progn (gams-template-processing
                         "red" (car list-tmp) (car (cdr list-tmp)))
+                       (setq gams-temp-edit-name temp-name)
                        (setq flag 'reedit))
               ;; No. Do nothing.
               nil)

@@ -11,6 +11,13 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Saving a template in GAMS-TEMPLATE-EDIT mode (`C-x C-s` or `C-c
+  C-s`) under the name of the template being edited no longer asks
+  whether to overwrite it; the question was asked every time a
+  template opened with `e` was saved. Saving under the name of another
+  existing template still asks. After such a template is overwritten,
+  it becomes the template being edited, so its name is offered at the
+  next save. A message now tells that the template has been saved.
 * `gams-temp-change-template-file` is now bound to `f` in
   GAMS-TEMPLATE mode and added to the menu, the help, and the manual.
   It now rejects a directory with an error; typing RET without a file
