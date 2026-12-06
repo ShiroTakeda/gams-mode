@@ -7827,25 +7827,25 @@ current line is shown in another window.
 
 The following commands are available in this mode.
 
-\\[gams-temp-show-cont]                     Show a content of a template.
-\\[gams-temp-exit]                          Insert a template into the program file.
-\\[gams-temp-quit]                          Quit.
-\\[gams-temp-add]                           Add a new template.
+\\<gams-template-mode-map>\\[gams-temp-show-cont]     Show the content of a template.
+\\[gams-temp-exit]     Insert a template into the program file.
+\\[gams-temp-quit]       Quit.
+\\[gams-temp-add]       Add a new template.
 
-\\[gams-temp-delete]                        Delete a template.
-\\[gams-temp-reedit]                        Re-edit a template.
-\\[gams-temp-rename]                        Rename a template.
-\\[gams-temp-up]                            Move a template up.
-\\[gams-temp-down]                          Move a template down.
+\\[gams-temp-delete]       Delete a template.
+\\[gams-temp-reedit]       Re-edit a template.
+\\[gams-temp-rename]       Rename a template.
+\\[gams-temp-up]       Move a template up.
+\\[gams-temp-down]       Move a template down.
 
-\\[gams-temp-gms]                           Back to the gms file buffer.
-\\[gams-temp-scroll](\\[gams-temp-scdown])  Scroll up (down) the template content window.
-\\[gams-temp-help]                          Show this help.
-\\[gams-temp-write-alist-to-file]           Save the template list to `gams-template-file'.
-\\[gams-temp-change-template-file]          Switch to another template file.
+\\[gams-temp-gms]       Back to the gms file buffer.
+\\[gams-temp-scroll](\\[gams-temp-scdown])    Scroll up (down) the template content window.
+\\[gams-temp-help]       Show this help.
+\\[gams-temp-write-alist-to-file]       Save the template list to `gams-template-file'.
+\\[gams-temp-change-template-file]       Switch to another template file.
 
-\\[gams-temp-prev]                          Show the previous template.
-\\[gams-temp-next]                          Show the next template."
+\\[gams-temp-prev]       Show the previous template.
+\\[gams-temp-next]       Show the next template."
   (kill-all-local-variables)
   (setq mode-name "GAMS-TEMPLATE"
         major-mode 'gams-template-mode)

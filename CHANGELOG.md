@@ -11,6 +11,12 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* The help of GAMS-TEMPLATE mode (`?`) now aligns the descriptions
+  with the keys, and shows the keys also when it is opened from
+  another buffer with `C-h f gams-template-mode`. The GAMS-TEMPLATE
+  mode section of the reference card (doc/refcard-gams.tex and .pdf)
+  now shows the current keys: `k(l)` for scrolling, `?` for the help,
+  and the new `f` for switching to another template file.
 * Saving a template in GAMS-TEMPLATE-EDIT mode (`C-x C-s` or `C-c
   C-s`) under the name of the template being edited no longer asks
   whether to overwrite it; the question was asked every time a
