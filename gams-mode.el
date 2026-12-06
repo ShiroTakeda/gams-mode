@@ -10494,13 +10494,16 @@ The list is in reverse order."
                            (forward-line 1)
                            (when (eobp)
                              (throw 'flag t)))
-                         (if rep
-                             ;; report block.
-                             (setq alist
-                                   (cons (gams-sil-get-mpsge-report-variable fnum) alist))
-                           ;; not report block.
-                           (setq alist
-                                 (cons (gams-sil-get-mpsge-variable fnum) alist)))
+                         (let ((entry
+                                (if rep
+                                    ;; report block.
+                                    (gams-sil-get-mpsge-report-variable fnum)
+                                  ;; not report block.
+                                  (gams-sil-get-mpsge-variable fnum))))
+                           ;; A line without a variable, such as a
+                           ;; continued line, returns nil.
+                           (when entry
+                             (setq alist (cons entry alist))))
                          (forward-line 1)))
                      (goto-char (point-max))
                      (widen)))

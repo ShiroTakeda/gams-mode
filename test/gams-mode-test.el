@@ -715,7 +715,10 @@ After the file is deleted, the time is not shown."
               . ("Y" "PY" "P"))
              ;; $report: last.
              ("$sectors:\n  Y\n\n$commodities:\n  P\n\n$report:\n  v:PY o:P prod:Y\n\n"
-              . ("Y" "P" "PY"))))
+              . ("Y" "P" "PY"))
+             ;; A declaration continued on the next line.
+             ("$sectors:\n  Y\n\n$report:\n  v:PY o:P\n     prod:Y\n  v:QY o:P prod:Y\n\n"
+              . ("Y" "PY" "QY"))))
     (gams-mode-test--with-gms
         (concat "$ontext\n$model:m\n\n" (car case) "$offtext\n")
       (goto-char (point-min))

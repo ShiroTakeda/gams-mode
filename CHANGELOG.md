@@ -11,6 +11,10 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* In MPSGE blocks, a line from which no variable is read, such as a
+  declaration continued on the next line in a `$report:` block, no
+  longer adds a nil element to the list of identifiers
+  (`gams-id-structure`).
 * The following internal functions are no longer commands:
   `gams-ol-mode`, `gams-ol-convert`, `gams-ol-make-alist-lisp`,
   `gams-ol-select-mode`, `gams-ci-mode`, `gams-register`,
