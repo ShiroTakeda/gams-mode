@@ -11,6 +11,14 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* `gams-temp-delete` (`d` in GAMS-TEMPLATE mode) and
+  `gams-temp-change-template-file` now ask for confirmation with
+  `y-or-n-p`. They read one character with `read-char`, so any key other
+  than `y` meant "no", and a non-character key such as an arrow key
+  signaled an error. A mistyped key at the prompt for saving the changed
+  template list lost the changes. The prompt for saving no longer shows
+  the internal variable name `gams-user-template-alist`, and the prompt
+  for creating a template file is the same as in `gams-template`.
 * Remove the unused variable `gams-user-template-alist-init-alt` and the
   unused command `gams-template-show-temp-list`. The variable was not
   referred to anywhere. The command was not called from anywhere and

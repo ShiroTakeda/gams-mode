@@ -8170,18 +8170,14 @@ If `gams-save-template-change' is non-nil, save the template list."
 
 (defun gams-temp-delete ()
   "Delete the template on the current line.
-Ask for confirmation first; the template is deleted only if you type
-`y'.  If `gams-save-template-change' is non-nil, save the template
-list."
+Ask for confirmation with `y-or-n-p' first.  If
+`gams-save-template-change' is non-nil, save the template list."
   (interactive)
   (when gams-user-template-alist
     (let ((temp-name (gams-temp-get-name))
-          (line-num (count-lines (point-min) (+ 1 (point))))
-          key)
+          (line-num (count-lines (point-min) (+ 1 (point)))))
       ;; Delete.
-      (message "Do you really want to delete `%s'?  Type `y' if yes." temp-name)
-      (setq key (read-char))
-      (when (equal key ?y)
+      (when (y-or-n-p (format "Delete the template `%s'? " temp-name))
         (forward-line 1)
         (gams-template-processing "del" temp-name)
         (gams-temp-show-list)
@@ -8650,17 +8646,13 @@ save it.  Then ask for a template file; if it does not exist, ask
 whether to create it.  The file is loaded and set to
 `gams-template-file'."
   (interactive)
-  (let (file key change)
+  (let (file change)
     ;; Save gams-user-template-alist before switching to other
     ;; `gams-template-file'.
     (when gams-template-file-already-loaded
-      (when (not (equal gams-user-template-alist gams-user-template-alist-init))
-        (message
-         (concat "`gams-user-template-alist' has changed."
-                 " Save it? Type `y' if yes"))
-        (setq key (read-char))
-        (when (equal key (string-to-char "y"))
-          (gams-temp-write-alist-to-file))))
+      (when (and (not (equal gams-user-template-alist gams-user-template-alist-init))
+                 (y-or-n-p "The template list has been changed.  Save it? "))
+        (gams-temp-write-alist-to-file)))
     ;; Specify the template file you want to switch to.
     (setq file
           (read-file-name "Select gams-template-file: "
@@ -8670,9 +8662,7 @@ whether to create it.  The file is loaded and set to
       (if (file-exists-p file)
           (progn (gams-temp-load-template-file file)
                  (setq change t))
-        (message "`%s' does not exist. Create it? Type `y' if yes." file)
-        (setq key (read-char))
-        (when (equal key (string-to-char "y"))
+        (when (y-or-n-p (format "Template file %s does not exist.  Create it? " file))
           (gams-temp-create-template-file file nil)
           (setq change t))))
     (when change

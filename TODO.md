@@ -180,9 +180,12 @@ Found in group 2 (LST):
 Found in group 3 (TEMPLATE):
 
 - (Fixed) `gams-user-template-alist-init-alt` is not used. `gams-template-show-temp-list` is not called from anywhere and is not bound to any key. Both were removed. `gams-template-show-temp-list` was an interactive command, so `M-x gams-template-show-temp-list` is no longer available.
-- `gams-temp-delete` and `gams-temp-change-template-file` use `read-char` for confirmation, so any key other than `y` means "no" (the other confirmations were changed to `y-or-n-p`).
+- (Fixed) `gams-temp-delete` and `gams-temp-change-template-file` use `read-char` for confirmation, so any key other than `y` means "no" (the other confirmations were changed to `y-or-n-p`). The three confirmations now use `y-or-n-p`. A key other than `y` or `n` no longer means "no", and a non-character key such as an arrow key no longer signals an error. The prompt for saving no longer shows the internal variable name `gams-user-template-alist`, and the prompt for creating a file is the same as in `gams-template`.
 - The prompt "This template name is already exists." in `gams-temp-edit-save-sub` is ungrammatical ("is already used" would be correct).
 - Despite its name, `gams-add-template-file` holds a template name, not a file name (it is internal, so it could be renamed).
+- Outside GAMS-TEMPLATE mode, some yes/no confirmations still use `read-char` and treat any key other than `y` (or SPC) as "no": "Store ... for future use?" in `gams-insert-statement-internal` and `gams-insert-dollar-control-internal`, "Insert another option?" in `gams-insert-post-option` (SPC means "yes"), "Define another model?" in `gams-insert-post-model`, the confirmations for extracting models and opening the result in `gams-modlib-extract-current-item` and `gams-modlib-extract-marked-items`, and "GMS file Buffer does not exist.  Open?" in `gams-lxi-jump-to-gms-file`. Check each case, including how the keys are used there, and change them to `y-or-n-p` where it fits.
+- In `gams-temp-change-template-file`, typing RET without a file name returns the directory name, so `gams-temp-load-template-file` signals an error in `insert-file-contents`. Also, `read-file-name` never returns nil, so `(when file ...)` has no effect. A directory should be rejected.
+- `gams-temp-change-template-file` is not bound to any key or menu item and is not described in the manual. Consider binding it in GAMS-TEMPLATE mode (and adding it to the menu and the help) or documenting it.
 
 Found in group 4 (SIL/SID):
 
