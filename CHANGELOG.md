@@ -11,6 +11,11 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Remove the unused variable `gams-user-template-alist-init-alt` and the
+  unused command `gams-template-show-temp-list`. The variable was not
+  referred to anywhere. The command was not called from anywhere and
+  was not bound to any key or menu item, so `M-x
+  gams-template-show-temp-list` is no longer available.
 * `gams-lst-view-error` (`y` in GAMS-LST mode) no longer shows a wrong
   modification time. When the LST buffer did not visit a file, or the
   LST file had been deleted, `file-attributes` returned nil and the

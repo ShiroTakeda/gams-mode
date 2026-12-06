@@ -179,7 +179,7 @@ Found in group 2 (LST):
 
 Found in group 3 (TEMPLATE):
 
-- `gams-user-template-alist-init-alt` is not used. `gams-template-show-temp-list` is not called from anywhere and is not bound to any key.
+- (Fixed) `gams-user-template-alist-init-alt` is not used. `gams-template-show-temp-list` is not called from anywhere and is not bound to any key. Both were removed. `gams-template-show-temp-list` was an interactive command, so `M-x gams-template-show-temp-list` is no longer available.
 - `gams-temp-delete` and `gams-temp-change-template-file` use `read-char` for confirmation, so any key other than `y` means "no" (the other confirmations were changed to `y-or-n-p`).
 - The prompt "This template name is already exists." in `gams-temp-edit-save-sub` is ungrammatical ("is already used" would be correct).
 - Despite its name, `gams-add-template-file` holds a template name, not a file name (it is internal, so it could be renamed).

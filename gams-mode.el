@@ -7706,8 +7706,6 @@ template list buffer.")
 (defvar gams-user-template-alist-init nil
   "A copy of `gams-user-template-alist' when it was last loaded or saved.
 It is used to tell whether the template list has been changed.")
-(defvar gams-user-template-alist-init-alt nil
-  "This variable is not used.")
 
 (defvar gams-add-template-file nil
   "The name of the template edited in the GAMS-TEMPLATE-EDIT buffer.
@@ -8323,15 +8321,6 @@ The cursor stays in the GAMS-TEMPLATE-EDIT buffer."
   (delete-other-windows)
   (pop-to-buffer gams-temp-buffer)
   (switch-to-buffer gams-prog-file-buff)
-  (other-window 1))
-
-(defun gams-template-show-temp-list ()
-  "Show the template list buffer in another window.
-The cursor stays in the current window.  This command is not bound
-to any key."
-  (interactive)
-  (delete-other-windows)
-  (pop-to-buffer gams-temp-buffer)
   (other-window 1))
 
 ;;; Menu for GAMS-TEMPLATE-EDIT mode.
