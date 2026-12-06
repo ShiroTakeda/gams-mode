@@ -11,6 +11,17 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* In the select-item mode of GAMS-SIL mode (`s`), `q` now quits
+  without applying the selection; use RET to apply it. `q` applied the
+  selection like RET.
+* `gams-sil-select-mode` is no longer a command. It takes a required
+  argument, so calling it with `M-x` signaled an error.
+* Remove the unused variables `gams-sil-buffers-to-kill` and
+  `gams-regexp-declaration-sub`, and the unused functions
+  `gams-sil-item-make-number-list`, `gams-in-alias-p`, and
+  `gams-sid-search-id-in-current-file`.
+* Remove comments copied from reftex that do not apply to
+  `gams-sil-get-file-buffer-force`.
 * In the list of identifiers (`gams-show-identifier-list`, `C-c
   C-a`), the text shown for `$set`, `$setglobal`, `$goto`, `$label`,
   and `$call` no longer includes the spaces and tabs at the end of the

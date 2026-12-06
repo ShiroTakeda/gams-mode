@@ -724,6 +724,33 @@ Spaces and tabs at the end of the line are removed."
         (should (equal (nth 4 (gams-sil-get-alist-dollar 1 "$set" beg))
                        (cdr case)))))))
 
+(ert-deftest gams-mode-test-sil-select-quit-discards-selection ()
+  "`q' in the select-item mode does not apply the selection."
+  (let* ((gams-sil-view-item (copy-tree gams-sil-view-item))
+         (orig (copy-tree gams-sil-view-item))
+         (silbuf (generate-new-buffer "*gams-test-sil*"))
+         (selbuf (generate-new-buffer "*gams-test-sil-item*")))
+    (unwind-protect
+        (save-window-excursion
+          (with-current-buffer silbuf (insert "SIL list\n"))
+          (switch-to-buffer selbuf)
+          (gams-sil-select-mode silbuf)
+          ;; Turn off the first item type.
+          (setcdr (car gams-sil-item-selection) nil)
+          (should-not (equal gams-sil-item-selection gams-sil-view-item))
+          (gams-sil-select-quit)
+          (should (equal gams-sil-view-item orig))
+          (should-not (buffer-live-p selbuf))
+          (should (eq (current-buffer) silbuf))
+          (should (equal (with-current-buffer silbuf (buffer-string))
+                         "SIL list\n")))
+      (when (buffer-live-p selbuf) (kill-buffer selbuf))
+      (kill-buffer silbuf))))
+
+(ert-deftest gams-mode-test-sil-select-mode-not-command ()
+  "`gams-sil-select-mode' takes a required argument, so it is not a command."
+  (should-not (commandp 'gams-sil-select-mode)))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here

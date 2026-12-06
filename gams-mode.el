@@ -9265,13 +9265,7 @@ FILE cannot be read, return nil."
            buf)
           ((file-readable-p file)
            ;; At least there is such a file and we can read it.
-
-           ;; Visit the file with full magic
            (setq buf (find-file-noselect file)))
-           ;; Else: Visit the file just briefly, without or
-           ;;       with limited Magic
-          ;; Lets see if we got a license to kill :-|
-
           ;; If no such file exists, return nil
           (t nil))))
 
@@ -10094,9 +10088,6 @@ entry."
       (list 'def fnum beg name nil
             (set-marker (make-marker) beg)))))
 
-(defvar gams-sil-buffers-to-kill nil
-  "This variable is not used.")
-
 (defsubst gams-sil-get-filename (file &optional dir)
   "Return the absolute name of the file FILE.
 FILE is expanded relative to DIR.  If it does not exist, FILE with
@@ -10748,7 +10739,6 @@ It is buffer-local in the select-item buffer.")
 BUFFNAME is the GAMS-SIL buffer.  The selection is made on
 `gams-sil-item-selection', a buffer-local copy of
 `gams-sil-view-item'."
-  (interactive)
   (kill-all-local-variables)
   (setq major-mode 'gams-sil-select-mode)
   (setq mode-name "gams-select-item")
@@ -11060,28 +11050,6 @@ first line, which shows the item types."
        ((looking-at "^\\*?[ \t]+\\(default\\)[ \t]+")
         "default")))))
 
-(defun gams-sil-item-make-number-list (num-list)
-  "Return NUM-LIST as a string of \"1\" and \"0\" separated by spaces.
-NUM-LIST is a list of 1 and 0.  If it is shorter than
-`gams-sil-item-alist-2', zeros are added at the beginning.  This
-function is not used."
-  (let* ((co (length gams-sil-item-alist-2))
-         (old-list (reverse num-list))
-         (diff (- (length gams-sil-item-alist-2) (length old-list)))
-         new-list)
-    (when (not (equal 0 diff))
-      (setq old-list (append (make-list diff 0) old-list)))
-    (while (<= 1 co)
-      (setq new-list (concat
-                      (if (equal 1 (car old-list))
-                          " 1"
-                        " 0")
-                      new-list))
-      (setq co (- co 1))
-      (setq old-list (cdr old-list)))
-    (setq new-list (substring new-list 1))
-    new-list))
-
 (defun gams-register-sil-item ()
   "Save the registered item combinations of GAMS-SIL mode.
 If `gams-user-identifier-item-alist' has changed, save it to
@@ -11111,44 +11079,18 @@ Ask for confirmation first.  The combination is added to
         (message "Added this viewable item combination to item list."))))
 
 (defun gams-sil-select-quit ()
-  "Quit the select-item mode and return to the GAMS-SIL buffer.
-The selection is applied as in `gams-sil-select-select': if it has
-changed, the GAMS-SIL buffer is recreated."
+  "Quit the select-item mode without applying the selection.
+The select-item buffer is killed, and the GAMS-SIL buffer is shown
+as it was.  Use `gams-sil-select-select' to apply the selection."
   (interactive)
   (let ((cur-buff (current-buffer))
-        (silbuf gams-sil-silbuff)
-        (item gams-sil-item-selection)
-        mbuf idlist)
+        (silbuf gams-sil-silbuff))
     (if (buffer-live-p silbuf)
         ;; if identifier buffer exits.
         (progn
           (switch-to-buffer silbuf)
           (kill-buffer cur-buff)
-          (delete-other-windows)
-          (if (equal item gams-sil-view-item)
-              ;; if no change has been made to gams-sil-view-item.
-              nil
-            ;; if any change has been made.
-
-            (set-buffer silbuf)
-            (setq mbuf  gams-sil-gms-buffer)
-
-            (set-buffer mbuf)
-            (setq idlist gams-id-structure)
-
-            (switch-to-buffer silbuf)
-            (setq gams-sil-view-item item)
-            (setq buffer-read-only nil)
-            (erase-buffer)
-            (setq gams-sil-id-str-old gams-sil-id-str)
-
-            (gams-sil-create-list idlist mbuf t)
-
-            (sit-for 0)
-            (setq buffer-read-only t)
-
-            ;; give lst buffer name.
-            ))
+          (delete-other-windows))
       ;; if identifier buffer does not exists.
       (message "No identifier buffer exists!")
       (sleep-for 0.5)
@@ -11547,12 +11489,6 @@ nothing if that line is not a heading line."
    "[ ]restore,[ENT]jump,[TAB]jump+keep")
   "Status message displayed while browsing SID results.")
 
-(defvar gams-regexp-declaration-sub
-  "\\(parameter[s]?\\)[
-(]+"
-  "A regexp that matches the keyword PARAMETER(S).
-This variable is not used.")
-
 (defvar gams-regexp-declaration-3
   (concat
    "^[ \t]*\\("
@@ -11815,36 +11751,6 @@ used."
   (interactive)
   (and gams-highline-overlay
        (setq gams-highline-overlay (move-overlay gams-highline-overlay 1 1))))
-
-(defun gams-in-alias-p ()
-  "Return the beginning of the ALIAS statement that contains point.
-Return nil if point is not in an ALIAS statement.  This function is
-not used."
-  (let ((cpo (point))
-        temp-po beg-po)
-    (save-excursion
-      ;; Search reserved expression backward.
-      (if (re-search-backward
-           (concat "^[ \t]*\\(alias\\)[ \t\n(]+") nil t)
-          ;; Search ; forward.
-          (let (flag)
-            (setq temp-po (point))
-            (catch 'found
-              (while (re-search-forward ";" cpo t)
-                (when (and (not (gams-in-comment-p))
-                           (not (gams-in-quote-p)))
-                  (setq flag t)))
-              (throw 'found t))
-            (when (not flag)
-              ;; If not found.
-              (goto-char cpo)
-              ;; Move to the next line.
-              (while (and (gams-check-line-type) (not (eobp)))
-                (forward-line 1))
-              (when (not (eobp))
-                (when (not (looking-at (concat "^[ \t]*" gams-regexp-declaration-2)))
-                  (setq beg-po temp-po)))))))
-    beg-po))
 
 (defun gams-show-identifier (&optional arg)
   "Show the declaration and other places of the identifier at point.
@@ -12139,35 +12045,6 @@ list (FNUM TYPE MARKER POS), or nil if NAME is not declared."
                 (setq idst (cdr idst))))
           (setq idst (cdr idst)))))
     res))
-
-(defun gams-sid-search-id-in-current-file (name &optional type beg end)
-  "Return the position of the first identifier NAME in the current buffer.
-The search is made between BEG and END (the whole buffer by
-default).  Matches in comments, quoted text, $ontext-$offtext blocks,
-and ignored lines are skipped.  If TYPE is nil, matches in
-declaration statements are also skipped.  Return nil if NAME is not
-found.  This function is not used."
-  (let ((reg (concat "[^a-zA-Z0-9_.]+\\(" name "\\)[^a-zA-Z0-9_]+"))
-        (case-fold-search t)
-        po-beg po)
-    (save-excursion
-      (goto-char (or beg (point-min)))
-      (catch 'found
-        (while t
-          (if (re-search-forward reg end t)
-              (progn
-                (setq po-beg (match-beginning 1))
-                (goto-char (match-end 1))
-                (if (gams-in-on-off-text-p)
-                    (gams-goto-next-offtext)
-                  (if (and (not (gams-check-line-type))
-                           (or type (not (gams-in-declaration-p t)))
-                           (not (gams-in-quote-p-extended))
-                           (not (gams-in-comment-p)))
-                      (progn (setq po po-beg)
-                             (throw 'found t)))))
-            (throw 'found t)))))
-    po))
 
 (defvar gams-highline-overlay-tree nil
   "The overlay that highlights the current position in the tree buffer.
