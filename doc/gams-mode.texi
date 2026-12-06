@@ -454,6 +454,14 @@ reorder template entries.  The default template file is
 @file{~/.emacs.d/gams-template.txt}.  A sample file ships with the
 package.
 
+@findex gams-temp-change-template-file
+To use another template file, type @kbd{f} in GAMS Template mode or
+run @kbd{M-x gams-temp-change-template-file}.  The command asks for a
+file name and, if the current template list has unsaved changes,
+whether to save it first.  If the file does not exist, you are asked
+whether to create it.  The file is then loaded and used as
+@code{gams-template-file} for the rest of the session.
+
 @node Viewing Solver Output
 @chapter Viewing Solver Output
 @cindex Listing files

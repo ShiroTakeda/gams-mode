@@ -7781,6 +7781,7 @@ GAMS-TEMPLATE mode is quit."
   (define-key map "l"     'gams-temp-scdown)
   (define-key map "?"     'gams-temp-help)
   (define-key map "o"     'gams-temp-write-alist-to-file)
+  (define-key map "f"     'gams-temp-change-template-file)
   (define-key map "p"     'gams-temp-prev)
   (define-key map "n"     'gams-temp-next)
   (define-key map [up]     'gams-temp-prev)
@@ -7807,6 +7808,7 @@ GAMS-TEMPLATE mode is quit."
     "--"
     ["Show help" gams-temp-help t]
     ["Save" gams-temp-write-alist-to-file t]
+    ["Switch to another template file" gams-temp-change-template-file t]
     "--"
     ["Show the previous template" gams-temp-prev t]
     ["Show the next template" gams-temp-next t]))
@@ -7840,6 +7842,7 @@ The following commands are available in this mode.
 \\[gams-temp-scroll](\\[gams-temp-scdown])  Scroll up (down) the template content window.
 \\[gams-temp-help]                          Show this help.
 \\[gams-temp-write-alist-to-file]           Save the template list to `gams-template-file'.
+\\[gams-temp-change-template-file]          Switch to another template file.
 
 \\[gams-temp-prev]                          Show the previous template.
 \\[gams-temp-next]                          Show the next template."
@@ -8629,30 +8632,32 @@ and return nil if no marker is found."
 
 (defun gams-temp-change-template-file ()
   "Switch to another template file and start GAMS-TEMPLATE mode.
-If the current template list has unsaved changes, ask whether to
-save it.  Then ask for a template file; if it does not exist, ask
-whether to create it.  The file is loaded and set to
-`gams-template-file'."
+Ask for a template file first; signal an error if a directory is
+given.  Then, if the current template list has unsaved changes, ask
+whether to save it.  If the file does not exist, ask whether to
+create it.  The file is loaded and set to `gams-template-file'."
   (interactive)
   (let (file change)
+    ;; Specify the template file you want to switch to.
+    (setq file
+          (expand-file-name
+           (read-file-name "Template file: "
+                           (file-name-directory
+                            (expand-file-name gams-template-file)))))
+    (when (file-directory-p file)
+      (user-error "%s is a directory" file))
     ;; Save gams-user-template-alist before switching to other
     ;; `gams-template-file'.
     (when gams-template-file-already-loaded
       (when (and (not (equal gams-user-template-alist gams-user-template-alist-init))
                  (y-or-n-p "The template list has been changed.  Save it? "))
         (gams-temp-write-alist-to-file)))
-    ;; Specify the template file you want to switch to.
-    (setq file
-          (read-file-name "Select gams-template-file: "
-                          nil default-directory nil))
-
-    (when file
-      (if (file-exists-p file)
-          (progn (gams-temp-load-template-file file)
-                 (setq change t))
-        (when (y-or-n-p (format "Template file %s does not exist.  Create it? " file))
-          (gams-temp-create-template-file file nil)
-          (setq change t))))
+    (if (file-exists-p file)
+        (progn (gams-temp-load-template-file file)
+               (setq change t))
+      (when (y-or-n-p (format "Template file %s does not exist.  Create it? " file))
+        (gams-temp-create-template-file file nil)
+        (setq change t)))
     (when change
       (setq gams-template-file file)
       (let* ((temp-buffer (get-buffer-create gams-temp-buffer))

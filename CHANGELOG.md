@@ -11,6 +11,13 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* `gams-temp-change-template-file` is now bound to `f` in
+  GAMS-TEMPLATE mode and added to the menu, the help, and the manual.
+  It now rejects a directory with an error; typing RET without a file
+  name returned the directory, which made loading the templates fail.
+  The prompt is now "Template file: ", the directory of the current
+  `gams-template-file` is offered first, and the file name is asked
+  for before the question about saving the changed template list.
 * The remaining yes/no confirmations that used `read-char` now use
   `y-or-n-p`: "Store ... for future use?" when a statement or a dollar
   control option is inserted, "Insert another option?" and "Define
