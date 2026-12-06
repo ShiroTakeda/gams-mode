@@ -3498,7 +3498,6 @@ and `gams-user-statement-list'."
   (unwind-protect
       (let*
           ((completion-ignore-case t)
-           key1
            (statement (gams-insert-statement-get-name))) ;; let
         (if gams-statement-upcase
             (setq statement (upcase statement))
@@ -3506,14 +3505,11 @@ and `gams-user-statement-list'."
         (setq gams-statement-name statement)
         ;; Register or not?
         (if (not (member (list statement) gams-statement-alist))
-            (progn
-              (message "Store `%s' for future use?  Type `y' if yes: " statement)
-              (setq key1 (read-char))
-              (if (equal key1 ?y)
-                  (progn
-                    (setq statement (upcase statement))
-                    (gams-register statement))
-                nil))
+            (if (y-or-n-p (format "Store `%s' for future use? " statement))
+                (progn
+                  (setq statement (upcase statement))
+                  (gams-register statement))
+              nil)
           nil)
         ;; Insert.
         (if gams-statement-upcase
@@ -3598,7 +3594,6 @@ if `gams-use-mpsge' is non-nil)."
   (unwind-protect
       (let*
           ((completion-ignore-case t)
-           key1
            (statement (gams-insert-dollar-control-get-name)));; let
         (if (not (equal statement ""))
             (setq gams-dollar-control-name statement))
@@ -3608,13 +3603,10 @@ if `gams-use-mpsge' is non-nil)."
         ;; Register or not?
         (if (not (or (member (list statement) gams-dollar-control-alist)
                       (equal statement "")))
-            (progn
-              (message "Store `%s' for future use?  Type `y' if yes: " statement)
-              (setq key1 (read-char))
-              (if (equal key1 ?y)
-                  (progn (setq statement (upcase statement))
-                         (gams-register statement t))
-                nil))
+            (if (y-or-n-p (format "Store `%s' for future use? " statement))
+                (progn (setq statement (upcase statement))
+                       (gams-register statement t))
+              nil)
           nil)
         ;; Insert.
         (if gams-dollar-control-upcase
@@ -5565,8 +5557,7 @@ HISTORY and INITIAL are forwarded to `completing-read'."
              ((and (equal arg "") opt-default)
               (insert (concat opt-default ", ")))
              (t nil))))
-        (message "Insert another option?: SPACE = yes, other keys = no.")
-        (unless (equal ? (read-char))
+        (unless (y-or-n-p "Insert another option? ")
           (skip-chars-backward ", ")
           (delete-char 2)
           (insert ";")
@@ -5745,7 +5736,7 @@ HISTORY and INITIAL are forwarded to `completing-read'."
 
 (defun gams-insert-post-model ()
   "Insert the skeleton of a MODEL statement."
-  (let (m-name m-exp key)
+  (let (m-name m-exp)
     (insert " ")
     (catch 'flag
       (while t
@@ -5764,9 +5755,7 @@ HISTORY and INITIAL are forwarded to `completing-read'."
         ;; Insert equation labels.
         (gams-insert-model-components)
         (end-of-line)
-        (message "Define another model?: Type `y' = yes, other keys = no.")
-        (setq key (read-char))
-        (if (equal key ?y)
+        (if (y-or-n-p "Define another model? ")
             (progn (end-of-line)
                    (skip-chars-backward " \t")
                    (insert ",\n") (gams-indent-line))
@@ -15854,9 +15843,10 @@ and then asked for the directory."
 
 (defun gams-modlib-extract-current-item ()
   "Extract the model on the current line.
-You are asked to confirm by typing y, and then asked for the directory.
-After the extraction, you can open the GMS file of the model."
-  (let (seqnr type index-list item dir key name name-ind fname)
+Ask for confirmation with `y-or-n-p' first, and then ask for the
+directory.  After the extraction, you can open the GMS file of the
+model."
+  (let (seqnr type index-list item dir name name-ind fname)
     (setq seqnr (gams-modlib-get-seqnr))
     (when seqnr
       (setq type (gams-modlib-return-type))
@@ -15865,18 +15855,15 @@ After the extraction, you can open the GMS file of the model."
       (setq name-ind (car (rassoc "Name" index-list)))
       (setq item (gams-modlib-return-item type seqnr))
       (setq name (cdr (assoc name-ind item)))
-      (message
-       "Extract model `%s'? type `y' if yes." name)
-      (setq key (read-char))
-      (when (equal key ?y)
+      (when (y-or-n-p (format "Extract model `%s'? " name))
         (setq dir (read-file-name
                    (format "Extract `%s' to which directory?: " name)
                    (or gams-modlib-extract-dir default-directory)
                    nil  t))
         (gams-modlib-extract-files-internal type (list seqnr) dir)
-        (message "Model `%s' is extracted to `%s'. Open the file? type `y' if yes." name dir)
-        (setq key (read-char))
-        (when (equal key ?y)
+        (when (y-or-n-p
+               (format "Model `%s' has been extracted to %s.  Open the file? "
+                       name dir))
           (setq fname (cdr (assoc "file" item)))
           (setq fname
                 (concat
@@ -15887,26 +15874,23 @@ After the extraction, you can open the GMS file of the model."
 
 (defun gams-modlib-extract-marked-items ()
   "Extract the marked models.
-You are asked to confirm by typing y, and then asked for the directory.
-After the extraction, you can open the directory."
+Ask for confirmation with `y-or-n-p' first, and then ask for the
+directory.  After the extraction, you can open the directory."
   (interactive)
   (let ((type (gams-modlib-return-type))
         (item-l gams-modlib-marked-item-list)
-        dir key)
+        dir)
     (save-excursion
-      (message
-       (format "Extract marked models? type `y' if yes."))
-      (setq key (read-char))
-      (when (equal key ?y)
+      (when (y-or-n-p "Extract the marked models? ")
         (setq dir (read-file-name
                    (format "Extract marked models to which directory?: ")
                    (or gams-modlib-extract-dir default-directory)
                    nil t))
         (when dir
           (gams-modlib-extract-files-internal type item-l dir)
-          (message "Marked models are extracted to `%s'. Open the directory? type `y' if yes." dir)
-          (setq key (read-char))
-          (when (equal key ?y)
+          (when (y-or-n-p
+                 (format "The marked models have been extracted to %s.  Open the directory? "
+                         dir))
             (find-file dir))
           (setq gams-modlib-extract-dir dir))))))
 
@@ -16462,14 +16446,12 @@ If there is no GMS buffer, you are asked whether to open the GMS file.
 The GAMS-LXI buffer is not killed."
   (interactive)
   (let* ((g-file (buffer-file-name gams-lxi-gms-buffer))
-         (g-buf gams-lxi-gms-buffer)
-         key)
+         (g-buf gams-lxi-gms-buffer))
     (if g-buf
         (progn (switch-to-buffer g-buf)
                (delete-other-windows))
-      (message (format "GMS file Buffer does not exist.  Open? [y/n]"))
-      (setq key (read-char))
-      (when (equal key ?y)
+      (when (y-or-n-p
+             (format "The GMS buffer does not exist.  Open %s? " g-file))
         (if (file-exists-p g-file)
             (progn (find-file g-file)
                   (delete-other-windows))

@@ -11,6 +11,16 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* The remaining yes/no confirmations that used `read-char` now use
+  `y-or-n-p`: "Store ... for future use?" when a statement or a dollar
+  control option is inserted, "Insert another option?" and "Define
+  another model?" when an OPTION or MODEL statement is inserted, the
+  confirmations for extracting models and opening the result in
+  GAMS-MODLIB mode, and the confirmation for opening the GMS file in
+  GAMS-LXI mode (`i`). Any key other than `y` (or SPC) meant "no", and
+  a non-character key such as an arrow key signaled an error. SPC
+  still means "yes", but RET and other keys no longer mean "no"; type
+  `n` or DEL instead.
 * Rename the internal variable `gams-add-template-file` to
   `gams-temp-edit-name`. Despite its name, it held the name of the
   template edited in the GAMS-TEMPLATE-EDIT buffer, not a file name.
