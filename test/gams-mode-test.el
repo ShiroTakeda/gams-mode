@@ -775,6 +775,17 @@ Spaces and tabs at the end of the line are removed."
   "`gams-sil-select-mode' takes a required argument, so it is not a command."
   (should-not (commandp 'gams-sil-select-mode)))
 
+(ert-deftest gams-mode-test-internal-functions-not-commands ()
+  "Internal functions that take required arguments are not commands.
+They were `(interactive)' without an argument specification, so
+calling them with M-x signaled an error."
+  (dolist (fn '(gams-ol-mode gams-ol-convert gams-ol-make-alist-lisp
+                gams-ol-select-mode gams-ci-mode gams-register
+                gams-temp-alist-change gams-temp-replace
+                gams-modlib-extract-files-internal))
+    (should (fboundp fn))
+    (should-not (commandp fn))))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here

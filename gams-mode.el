@@ -3456,7 +3456,6 @@ PROMPT is the prompt string."
   "Register NAME as a new statement or dollar control option.
 NAME is saved into `gams-user-data-file'.  If FLAG is non-nil, NAME is
 a dollar control option.  Otherwise, it is a statement."
-  (interactive)
   (let* ((key (if flag :dollar-controls :statements))
          (variable (cdr (assq key gams--user-data-variables)))
          (previous (symbol-value variable))
@@ -8588,7 +8587,6 @@ ALIST is a template alist, and ELE is the name of a template.  If
 FLAG is non-nil, move the element down; otherwise move it up.  If
 the element is already at the top (or the bottom), or ELE is not in
 ALIST, return ALIST unchanged."
-  (interactive)
   (let ((temp-alist alist)
         (car-p ele)
         alist-a alist-b list-a list-b)
@@ -8642,7 +8640,6 @@ ALIST, return ALIST unchanged."
   "Remove the first literal template marker between BEGIN and END.
 Leave point at the removed marker and return its position, or move to END
 and return nil if no marker is found."
-  (interactive)
   (goto-char begin)
   (if (search-forward gams-template-mark end t)
       (progn
@@ -13088,7 +13085,6 @@ upper case.
     Scroll two buffers (LST-1 and LST-2) up (down) a page.
 
 LST-FILE-BUF is the LST buffer from which the OUTLINE buffer is created."
-  (interactive)
   (kill-all-local-variables)
   (setq major-mode 'gams-ol-mode)
   (setq mode-name "GAMS-OUTLINE")
@@ -13711,7 +13707,6 @@ number from 1, POS is the position of the item, and TYPE is one of
 \"SUM\", \"VAR\", \"EQU\", \"PAR\", \"SET\", \"VRI\", \"LOO\", \"OTH\",
 \"COM\" and \"INF\".  NAME is the name of the item, and EXPL is its
 explanatory text or a summary of its content."
-  (interactive)
   (let ((co 0) ; co
         (malist nil) ; alist
         (case-fold-search t)
@@ -13911,7 +13906,6 @@ explanatory text or a summary of its content."
 ALIST has the form of `gams-ol-alist'.  The items whose types are
 turned on in `gams-ol-view-item' are kept and renumbered from 1.  The
 value is also stored in `gams-ol-alist-tempo' of the current buffer."
-  (interactive)
   (let ((list-count 1)
         (al alist)
         al-new
@@ -14164,7 +14158,6 @@ BUFFNAME is the GAMS-OUTLINE buffer (not its name) from which the mode
 is called.  The selection is kept in `gams-ol-item-selection'.
 
 \\{gams-ol-select-mode-map}"
-  (interactive)
   (kill-all-local-variables)
   (setq major-mode 'gams-ol-select-mode)
   (setq mode-name "gams-select-item")
@@ -15802,7 +15795,6 @@ directory.  After the extraction, you can open the directory."
   "Extract the models in LIST of the library TYPE to the directory DIR.
 LIST is a list of sequence numbers (strings).  Each model is extracted
 by running `gams-gamslib-command'."
-  (interactive)
   (let ((glib gams-gamslib-command)
         (lib (concat
               (file-name-as-directory
@@ -18681,7 +18673,6 @@ insert an in-line comment with STARTER and ENDER."
 (defun gams-ci-mode (width)
   "Select the position of the end-of-line or inline comment interactively.
 WIDTH is the width of the comment starter before point."
-  (interactive)
   (let (key)
     (catch 'quit
       (while t

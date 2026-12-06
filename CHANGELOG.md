@@ -11,6 +11,12 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* The following internal functions are no longer commands:
+  `gams-ol-mode`, `gams-ol-convert`, `gams-ol-make-alist-lisp`,
+  `gams-ol-select-mode`, `gams-ci-mode`, `gams-register`,
+  `gams-temp-alist-change`, `gams-temp-replace`, and
+  `gams-modlib-extract-files-internal`. They take required arguments,
+  so calling them with `M-x` signaled an error.
 * The list of identifiers (`gams-show-identifier-list`, `C-c C-a`)
   now includes the variables declared in the MPSGE blocks that come
   after `$report:`. Once a `$report:` block was read, the following
