@@ -11,6 +11,11 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* The list of identifiers (`gams-show-identifier-list`, `C-c C-a`)
+  now includes the variables declared in the MPSGE blocks that come
+  after `$report:`. Once a `$report:` block was read, the following
+  blocks, such as `$sectors:` and `$commodities:`, were also read as
+  report blocks, so their variables were not listed.
 * In the select-item mode of GAMS-SIL mode (`s`), `q` now quits
   without applying the selection; use RET to apply it. `q` applied the
   selection like RET.

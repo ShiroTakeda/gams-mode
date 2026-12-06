@@ -704,6 +704,30 @@ After the file is deleted, the time is not shown."
                                        entries))
                      '("Y" "P" "RA" "PL" "RB"))))))
 
+(ert-deftest gams-mode-test-sil-mpsge-report-block ()
+  "The blocks after $report: are not read as report blocks."
+  (dolist (case
+           '(;; $report: first.
+             ("$report:\n  v:PY o:P prod:Y\n\n$sectors:\n  Y\n\n$commodities:\n  P\n\n"
+              . ("PY" "Y" "P"))
+             ;; $report: between other blocks.
+             ("$sectors:\n  Y\n\n$report:\n  v:PY o:P prod:Y\n\n$commodities:\n  P\n\n$prod:Y\n  o:P q:1\n\n"
+              . ("Y" "PY" "P"))
+             ;; $report: last.
+             ("$sectors:\n  Y\n\n$commodities:\n  P\n\n$report:\n  v:PY o:P prod:Y\n\n"
+              . ("Y" "P" "PY"))))
+    (gams-mode-test--with-gms
+        (concat "$ontext\n$model:m\n\n" (car case) "$offtext\n")
+      (goto-char (point-min))
+      (search-forward "$model:")
+      (let ((entries (reverse (gams-sil-get-alist-mpsge 1))))
+        (should-not (memq nil entries))
+        (should (equal (delq nil (mapcar (lambda (entry)
+                                           (and (eq (car entry) 'mps)
+                                                (nth 3 entry)))
+                                         entries))
+                       (cdr case)))))))
+
 (ert-deftest gams-mode-test-sil-dollar-text ()
   "The text of a dollar control option is taken up to the end of the line.
 Spaces and tabs at the end of the line are removed."

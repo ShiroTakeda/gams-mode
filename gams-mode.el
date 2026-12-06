@@ -10477,8 +10477,9 @@ The list is in reverse order."
             (progn (setq block-begin (match-end 0))
                    (setq m-string (gams-buffer-substring
                                    (match-beginning 0) (match-end 0)))
-                   (when (string-match "report" m-string)
-                     (setq rep t))
+                   ;; Set for each block, so that the blocks after
+                   ;; $report: are not read as report blocks.
+                   (setq rep (string-match "report" m-string))
                    (if (string-match "^$\\(prod\\|demand\\|constraint\\):" m-string)
                        (progn
                          (skip-chars-forward " ")
