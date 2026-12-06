@@ -7707,13 +7707,12 @@ template list buffer.")
   "A copy of `gams-user-template-alist' when it was last loaded or saved.
 It is used to tell whether the template list has been changed.")
 
-(defvar gams-add-template-file nil
+(defvar gams-temp-edit-name nil
   "The name of the template edited in the GAMS-TEMPLATE-EDIT buffer.
-Despite its name, this is a template name, not a file name.  It is
-the default of the name asked for when the template is saved, and
-nil for a new template.  It is buffer-local in the
+It is the default of the name asked for when the template is saved,
+and nil for a new template.  It is buffer-local in the
 GAMS-TEMPLATE-EDIT buffer.")
-(setq-default gams-add-template-file nil)
+(setq-default gams-temp-edit-name nil)
 
 (defvar gams--template-file-hash nil
   "Digest of the template file at the last successful load or save.")
@@ -8146,7 +8145,7 @@ The content is opened in a GAMS-TEMPLATE-EDIT buffer.  See
     (rename-buffer gams-temp-edit-buffer)
     ;; Switch to gams-template-edit-mode mode.
     (gams-template-edit-mode)
-    (setq gams-add-template-file temp-name)))
+    (setq gams-temp-edit-name temp-name)))
 
 (defun gams-temp-rename ()
   "Rename the template on the current line.
@@ -8382,7 +8381,7 @@ Key bindings are almost the same as in GAMS mode.
   (make-local-variable 'font-lock-defaults)
   (setq font-lock-defaults '(gams-font-lock-keywords t t))
   ;; set file name used for
-  (make-local-variable 'gams-add-template-file)
+  (make-local-variable 'gams-temp-edit-name)
   (setq buffer-read-only nil)
   ;; TEST.
   (set-buffer-modified-p nil)
@@ -8429,14 +8428,14 @@ Ask for the name of the template (see `gams-temp-edit-save-sub')."
 
 (defun gams-temp-edit-save-sub ()
   "Ask for a name and register the buffer content as a template.
-The default name is `gams-add-template-file'.  If the name is already
+The default name is `gams-temp-edit-name'.  If the name is already
 used, ask whether to overwrite that template.  Return t if a new
 template is registered, `reedit' if an existing template is
 overwritten, and nil otherwise.  Signal an error if the name is
 empty."
   (let* ((temp-name (read-string
                      "Enter a name of this template: "
-                     gams-add-template-file))
+                     gams-temp-edit-name))
          (temp-alist gams-user-template-alist)
          list-tmp flag)
     (save-excursion
@@ -8460,7 +8459,7 @@ empty."
           ;; The same name is not registered.
           (gams-template-processing
            "reg" (car list-tmp) (car (cdr list-tmp)))
-          (setq gams-add-template-file temp-name)
+          (setq gams-temp-edit-name temp-name)
           (setq flag t))))
     flag))
 

@@ -11,6 +11,11 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Rename the internal variable `gams-add-template-file` to
+  `gams-temp-edit-name`. Despite its name, it held the name of the
+  template edited in the GAMS-TEMPLATE-EDIT buffer, not a file name.
+  It is used only as a buffer-local value in that buffer, so no
+  obsolete alias is kept.
 * Fix the prompt shown when a template is saved under a name that is
   already used in GAMS-TEMPLATE-EDIT mode (`gams-temp-edit-save-sub`).
   "This template name is already exists.  Do you want to override it?"
