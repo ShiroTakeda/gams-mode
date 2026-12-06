@@ -10480,7 +10480,7 @@ The list is in reverse order."
     (catch 'found
       (while t
         (if (re-search-forward
-             (concat "^$\\(sector[s]*\\|commodities\\|commodity"
+             (concat "^$\\(sector[s]*\\|commodities\\|commodity\\|"
                      "consumer\\|consumers\\|auxiliary\\|auxiliaries\\|report\\|prod\\|demand\\|constraint\\):")
              end t)
             (progn (setq block-begin (match-end 0))

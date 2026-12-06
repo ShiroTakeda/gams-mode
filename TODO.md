@@ -195,12 +195,13 @@ Found in group 3 (TEMPLATE):
 
 Found in group 4 (SIL/SID):
 
-- In the regexp in `gams-sil-get-alist-mpsge`, `\\|` is missing between `"commodity"` and `"consumer"`, so `$commodity:` and `$consumer:` blocks (singular) are not recognized.
-- `(re-search-forward " \t" ...)` in `gams-sil-get-alist-dollar` searches for a space followed by a tab; `"[ \t]"` was probably meant.
+- (Fixed) In the regexp in `gams-sil-get-alist-mpsge`, `\\|` is missing between `"commodity"` and `"consumer"`, so `$commodity:` and `$consumer:` blocks (singular) are not recognized. `\\|` was added, so the variables in the singular blocks are now listed in SIL. The ERT test `gams-mode-test-sil-mpsge-singular-blocks` was added.
+- (No change needed) `(re-search-forward " \t" ...)` in `gams-sil-get-alist-dollar` searches for a space followed by a tab; `"[ \t]"` was probably meant. The developer decided not to change it. The regexp is meant to take the text up to the end of the line, without the spaces and tabs at the end of the line.
 - `gams-sil-select-quit` (q) applies the selection, like `gams-sil-select-select` (RET). The changes are applied even if q is pressed to cancel.
 - `gams-sil-select-mode` is `(interactive)` but takes a required argument, so calling it with M-x signals an error.
 - Not used: `gams-sil-buffers-to-kill`, `gams-sil-item-make-number-list`, `gams-regexp-declaration-sub`, `gams-in-alias-p`, and `gams-sid-search-id-in-current-file`.
 - `gams-sil-get-file-buffer-force` still has comments copied from reftex (such as "license to kill").
+- In `gams-sil-get-alist-mpsge`, the variable `rep` is set to t when a `$report:` block is read and is never reset to nil. Blocks after `$report:`, such as `$sectors:` and `$commodities:`, are therefore also read as report blocks: their variables are not listed, and broken entries such as `(nil nil)` are made (checked with a model in which `$report:` comes first). If `$report:` is the last block, the model is read correctly. `rep` could be set again for each block.
 
 Found in group 5 (OUTLINE):
 

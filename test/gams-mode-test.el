@@ -683,6 +683,27 @@ After the file is deleted, the time is not shown."
                                       (gams-mode-test--view-error-message))))
       (kill-buffer buf))))
 
+(ert-deftest gams-mode-test-sil-mpsge-singular-blocks ()
+  "Variables in singular MPSGE blocks such as $commodity: are listed."
+  (gams-mode-test--with-gms
+      (concat "$ontext\n$model:m\n\n"
+              "$sectors:\n  Y\n\n"
+              "$commodity:\n  P\n\n"
+              "$consumer:\n  RA\n\n"
+              "$commodities:\n  PL\n\n"
+              "$consumers:\n  RB\n\n"
+              "$prod:Y s:1\n  o:P q:1\n  i:PL q:1\n\n"
+              "$demand:RA\n  d:P\n\n"
+              "$offtext\n")
+    (goto-char (point-min))
+    (search-forward "$model:")
+    (let ((entries (reverse (gams-sil-get-alist-mpsge 1))))
+      (should (equal (delq nil (mapcar (lambda (entry)
+                                         (and (eq (car entry) 'mps)
+                                              (nth 3 entry)))
+                                       entries))
+                     '("Y" "P" "RA" "PL" "RB"))))))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here

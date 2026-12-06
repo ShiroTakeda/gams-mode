@@ -11,6 +11,11 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* The list of identifiers (`gams-show-identifier-list`, `C-c C-a`)
+  now includes the variables declared in the MPSGE blocks
+  `$commodity:` and `$consumer:` (singular forms). `\\|` was missing
+  between "commodity" and "consumer" in the regexp in
+  `gams-sil-get-alist-mpsge`, so these blocks were not recognized.
 * Fix loading the template file (`gams-temp-load-template-file`) when
   cl-extra has not been loaded yet, for example in `emacs -Q` without
   a user data file. `read-circle` was bound to nil also while the
