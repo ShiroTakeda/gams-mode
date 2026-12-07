@@ -14266,10 +14266,9 @@ change is recorded in `gams-ol-item-selection'."
   (gams-ol-toggle t nil t))
 
 (defun gams-ol-toggle-all-on ()
-  "Turn on all item types in the select-item buffer.
-Note that only the item types on the first nine lines are changed."
+  "Turn on all item types in the select-item buffer."
   (interactive)
-  (let ((times 9))
+  (let ((times (length gams-ol-item-alist)))
     (save-excursion
       (goto-char (point-min))
       (while (> times 0)
@@ -14277,10 +14276,9 @@ Note that only the item types on the first nine lines are changed."
         (setq times (- times 1))))))
 
 (defun gams-ol-toggle-all-off ()
-  "Turn off all item types in the select-item buffer.
-Note that only the item types on the first nine lines are changed."
+  "Turn off all item types in the select-item buffer."
   (interactive)
-  (let ((times 9))
+  (let ((times (length gams-ol-item-alist)))
     (save-excursion
       (goto-char (point-min))
       (while (> times 0)

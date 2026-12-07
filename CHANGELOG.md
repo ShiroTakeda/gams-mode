@@ -11,6 +11,10 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* In the select-item mode of GAMS-OUTLINE mode, `d` and `f`
+  (`gams-ol-toggle-all-on` and `gams-ol-toggle-all-off`) now change
+  all item types. They processed only the first nine lines, so the
+  last type, `INF` by default, was not changed.
 * `r` in GAMS-OUTLINE mode (`gams-ol-refresh`) now recreates the
   GAMS-OUTLINE buffer when the LST file has been updated. The
   condition was inverted: the buffer was recreated when the LST file

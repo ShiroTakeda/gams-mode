@@ -685,6 +685,45 @@ point where the old one was."
       (gams-ol-refresh)
       (should (eq (current-buffer) ol-buf)))))
 
+;;; Turning on and off all item types in GAMS-OUTLINE (TODO 17-5-2).
+
+(defun gams-mode-test--ol-select-marks ()
+  "Return the list of marks (\"+\" or \"-\") in the select-item buffer."
+  (let (marks)
+    (save-excursion
+      (goto-char (point-min))
+      (while (re-search-forward "^  \\[\\([-+]\\)\\] [A-Z][A-Z][A-Z]$" nil t)
+        (push (match-string 1) marks)))
+    (nreverse marks)))
+
+(ert-deftest gams-mode-test-ol-toggle-all ()
+  "`gams-ol-toggle-all-off' and `gams-ol-toggle-all-on' change all types.
+The last type, INF, was not changed because only nine lines were
+processed."
+  (gams-mode-test--with-ol-files "ol-toggle-all"
+    (let ((view-item (copy-tree gams-ol-view-item))
+          select-buf)
+      (switch-to-buffer (find-file-noselect lst-file))
+      (gams-outline)
+      (unwind-protect
+          (progn
+            (gams-ol-select-item)
+            (setq select-buf (current-buffer))
+            (should (eq major-mode 'gams-ol-select-mode))
+            (should (= (length (gams-mode-test--ol-select-marks))
+                       (length gams-ol-item-alist)))
+            (should (assoc "INF" gams-ol-item-selection))
+            (gams-ol-toggle-all-off)
+            (should-not (delete nil (mapcar #'cdr gams-ol-item-selection)))
+            (should-not (member "+" (gams-mode-test--ol-select-marks)))
+            (gams-ol-toggle-all-on)
+            (should-not (memq nil (mapcar #'cdr gams-ol-item-selection)))
+            (should-not (member "-" (gams-mode-test--ol-select-marks)))
+            ;; The selection is not applied to `gams-ol-view-item'.
+            (should (equal gams-ol-view-item view-item)))
+        (when (buffer-live-p select-buf)
+          (kill-buffer select-buf))))))
+
 ;;; LST buffer that does not visit a file (TODO 17-2-7).
 
 (ert-deftest gams-mode-test-lst-get-gms-without-file ()
