@@ -15269,35 +15269,42 @@ See also the variable `gams-gamslib-command'."
           ;;
           (setq lib-cont
                 (symbol-value (cdr (assoc type gams-modlib-lib-variable-list))))
+          (setq dir (cdr (assoc type gams-modlib-directory-list)))
+          (setq sfile
+                (and dir
+                     (expand-file-name
+                      (cdr (assoc type gams-modlib-summary-file)) dir)))
           (cond
            ((and lib-cont (get-buffer lbuf))
-            (switch-to-buffer lbuf))
+            (switch-to-buffer lbuf)
+            (message gams-modlib-mess))
            ((and lib-cont (not (get-buffer lbuf)))
             (switch-to-buffer (get-buffer-create lbuf))
             (gams-modlib-display type)
             (gams-modlib-mode)
             (goto-char (point-min))
-            (forward-line 1))
+            (forward-line 1)
+            (message gams-modlib-mess))
+           ;; Do nothing to the current buffer if the library is not
+           ;; found.
+           ((not dir)
+            (message "The library directory %s is not found in %s."
+                     (cdr (assoc type gams-modlib-directory-names))
+                     gams-system-directory))
+           ((not (file-exists-p sfile))
+            (message "%s does not exist." sfile))
            (t
-            (setq dir (cdr (assoc type gams-modlib-directory-list)))
-            (if (not dir)
-                ;;
-                (message "%s does not exist." dir)
-              ;;
-              (setq sfile (concat dir "/" (cdr (assoc type gams-modlib-summary-file))))
-              (set-buffer (get-buffer-create tbuf))
+            (with-current-buffer (get-buffer-create tbuf)
               (erase-buffer)
-              (when (file-exists-p (expand-file-name sfile))
-                (insert-file-contents sfile)
-                (gams-modlib-create-alist type))
-              (kill-buffer tbuf)
-              (switch-to-buffer (get-buffer-create lbuf)))
+              (insert-file-contents sfile)
+              (gams-modlib-create-alist type))
+            (kill-buffer tbuf)
+            (switch-to-buffer (get-buffer-create lbuf))
             (gams-modlib-display type)
             (gams-modlib-mode)
             (goto-char (point-min))
-            (forward-line 1)))
-          ;;
-          (message gams-modlib-mess))))))
+            (forward-line 1)
+            (message gams-modlib-mess))))))))
 
 (defun gams-modlib-display (type &optional list)
   "Display the library of TYPE in the current buffer.
@@ -15431,7 +15438,7 @@ of items in the variable given by `gams-modlib-lib-variable-list'."
           (re-search-forward "LibraryName = \\(.+\\)" nil t)
           (setq libname (gams-buffer-substring (match-beginning 1) (match-end 1)))
           (goto-char (point-min))
-          (re-search-forward "Columns = \\([0-9]\\)" nil t)
+          (re-search-forward "Columns = \\([0-9]+\\)" nil t)
           (setq colnum (gams-buffer-substring (match-beginning 1) (match-end 1)))
           (list libname vnum colnum)
           ;;
@@ -15453,11 +15460,15 @@ of items in the variable given by `gams-modlib-lib-variable-list'."
 
 (defvar gams-modlib-show-code-buffer-height nil
   "The height of the library list window when the code is shown.
-If nil, the frame is split in half.  GAMS mode does not set it.")
+The value is the number of lines of the window that lists the models,
+which is shown above the code.  If nil, the frame is split in half.
+GAMS mode does not set it; you can set it in your init file.")
 
 (defvar gams-modlib-show-exp-buffer-height nil
   "The height of the library list window when the explanation is shown.
-If nil, the frame is split in half.  GAMS mode does not set it.")
+The value is the number of lines of the window that lists the models,
+which is shown above the explanatory text.  If nil, the frame is split
+in half.  GAMS mode does not set it; you can set it in your init file.")
 
 (defcustom gams-modlib-show-code-p-default nil
   "Non-nil means that GAMS-MODLIB mode shows the code of models.
@@ -15639,7 +15650,7 @@ The *lib-content* buffer is also killed."
     ["Scroll up" gams-modlib-scroll-up t]
     ["Scroll down" gams-modlib-scroll-down t]
     ["Scroll page up" gams-modlib-scroll-page-up t]
-    ["Scroll pgae down" gams-modlib-scroll-page-down t]
+    ["Scroll page down" gams-modlib-scroll-page-down t]
     "--"
     ["Select model library" gams-model-library t]
     ["Extract models" gams-modlib-extract-files t]
@@ -15681,6 +15692,8 @@ n       Show the next item.
 p       Show the previous item.
 j       Scroll up.
 k       Scroll down.
+J       Scroll up by a page.
+K       Scroll down by a page.
 
 ?       Help for GAMS-MODLIB.
 a       Select model library.
@@ -15771,11 +15784,9 @@ model."
       (setq name-ind (car (rassoc "Name" index-list)))
       (setq item (gams-modlib-return-item type seqnr))
       (setq name (cdr (assoc name-ind item)))
-      (when (y-or-n-p (format "Extract model `%s'? " name))
-        (setq dir (read-file-name
-                   (format "Extract `%s' to which directory?: " name)
-                   (or gams-modlib-extract-dir default-directory)
-                   nil  t))
+      (when (and (y-or-n-p (format "Extract model `%s'? " name))
+                 (setq dir (gams-modlib-read-extract-dir
+                            (format "Extract `%s' to which directory?: " name))))
         (gams-modlib-extract-files-internal type (list seqnr) dir)
         (when (y-or-n-p
                (format "Model `%s' has been extracted to %s.  Open the file? "
@@ -15785,8 +15796,27 @@ model."
                 (concat
                  (substring fname 0 (string-match "\\.[a-zA-Z0-9]+" fname))
                  ".gms"))
-          (find-file (concat dir fname)))
+          (find-file (expand-file-name fname dir)))
         (setq gams-modlib-extract-dir dir)))))
+
+(defun gams-modlib-read-extract-dir (prompt)
+  "Read the directory to which models are extracted, with PROMPT.
+The default is `gams-modlib-extract-dir' or `default-directory'.  If the
+directory does not exist, ask whether to create it.  Return the
+directory name, which ends with a slash, or nil if it is not created."
+  (let ((dir (file-name-as-directory
+              (expand-file-name
+               (read-directory-name
+                prompt (or gams-modlib-extract-dir default-directory))))))
+    (cond
+     ((file-directory-p dir) dir)
+     ((file-exists-p (directory-file-name dir))
+      (message "%s is not a directory." (directory-file-name dir))
+      nil)
+     ((y-or-n-p (format "Directory %s does not exist.  Create it? " dir))
+      (make-directory dir t)
+      dir)
+     (t nil))))
 
 (defun gams-modlib-extract-marked-items ()
   "Extract the marked models.
@@ -15798,10 +15828,8 @@ directory.  After the extraction, you can open the directory."
         dir)
     (save-excursion
       (when (y-or-n-p "Extract the marked models? ")
-        (setq dir (read-file-name
-                   (format "Extract marked models to which directory?: ")
-                   (or gams-modlib-extract-dir default-directory)
-                   nil t))
+        (setq dir (gams-modlib-read-extract-dir
+                   "Extract marked models to which directory?: "))
         (when dir
           (gams-modlib-extract-files-internal type item-l dir)
           (when (y-or-n-p
@@ -15822,7 +15850,6 @@ by running `gams-gamslib-command'."
         (t-co (length list))
         (co 0)
         dirname)
-    (setq lib lib)
     (setq dir (expand-file-name dir))
     (setq dirname dir)
     (when gams-win32

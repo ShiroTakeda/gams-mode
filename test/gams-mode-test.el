@@ -1278,6 +1278,123 @@ searched."
     ;; A GDX file is not searched.
     (should-not (gams-mode-test--modlib-search '("word-in-gdx")))))
 
+;;; A library that is not found (TODO 17-6-3).
+
+(ert-deftest gams-mode-test-modlib-missing-library-keeps-buffer ()
+  "Choosing a library that is not found does not change the buffer.
+The current buffer was erased and put in GAMS-MODLIB mode."
+  (let ((gams-modlib-directory-list
+         (list (cons 'gam (expand-file-name "gamslib_ml" gams-mode-test--dir))))
+        (gams-modlib-psolib nil))
+    (with-temp-buffer
+      (insert "important text\n")
+      (text-mode)
+      (cl-letf (((symbol-function 'read-char) (lambda (&rest _) ?p)))
+        (gams-model-library))
+      (should (equal (buffer-string) "important text\n"))
+      (should (eq major-mode 'text-mode))
+      (should-not (get-buffer "*psoptlib*")))))
+
+(ert-deftest gams-mode-test-modlib-missing-summary-file-keeps-buffer ()
+  "A library directory without the summary file does not change the buffer."
+  (let* ((dir (expand-file-name "emptylib_ml" gams-mode-test--dir))
+         (gams-modlib-directory-list (list (cons 'gam dir)))
+         (gams-modlib-gamslib nil))
+    (make-directory dir t)
+    (with-temp-buffer
+      (insert "important text\n")
+      (text-mode)
+      (cl-letf (((symbol-function 'read-char) (lambda (&rest _) ?m)))
+        (gams-model-library))
+      (should (equal (buffer-string) "important text\n"))
+      (should (eq major-mode 'text-mode))
+      (should-not (get-buffer "*gamslib*")))))
+
+;;; The number of columns of a library (TODO 17-6-4).
+
+(ert-deftest gams-mode-test-modlib-create-alist-columns ()
+  "A library with ten or more columns is read correctly."
+  (let ((gams-modlib-gamslib nil)
+        (gams-modlib-gamslib-index nil))
+    (with-temp-buffer
+      (insert "Version = 5\nLibraryName = Test Library\nColumns = 12\n")
+      (dotimes (i 12)
+        (insert (format "%d = Col%d\n" (1+ i) (1+ i))))
+      (insert "*$*$*$\nFiles = one.1\n")
+      (dotimes (i 12)
+        (insert (format "%d = v%d\n" (1+ i) (1+ i))))
+      (insert "Explanation\n")
+      (gams-modlib-create-alist 'gam))
+    (should (= (length gams-modlib-gamslib-index) 12))
+    (should (= (length gams-modlib-gamslib) 1))
+    (should (equal (assoc 12 (car gams-modlib-gamslib)) '(12 . "v12")))
+    (should (equal (assoc 10 (car gams-modlib-gamslib)) '(10 . "v10")))))
+
+;;; The directory to which models are extracted (TODO 17-6-2).
+
+(ert-deftest gams-mode-test-modlib-read-extract-dir ()
+  "The directory ends with a slash, and a new directory can be created."
+  (let* ((base (expand-file-name "extract" gams-mode-test--dir))
+         (new-dir (expand-file-name "new/sub" base))
+         (file (expand-file-name "file.txt" base))
+         (gams-modlib-extract-dir nil)
+         answer input)
+    (make-directory base t)
+    (with-temp-file file)
+    (cl-letf (((symbol-function 'read-directory-name)
+               (lambda (&rest _) input))
+              ((symbol-function 'y-or-n-p) (lambda (&rest _) answer)))
+      ;; An existing directory without a trailing slash.
+      (setq input base)
+      (should (equal (gams-modlib-read-extract-dir "Dir: ")
+                     (file-name-as-directory base)))
+      ;; A directory that does not exist is not created if not wanted.
+      (setq input new-dir answer nil)
+      (should-not (gams-modlib-read-extract-dir "Dir: "))
+      (should-not (file-exists-p new-dir))
+      ;; It is created if wanted.
+      (setq answer t)
+      (should (equal (gams-modlib-read-extract-dir "Dir: ")
+                     (file-name-as-directory new-dir)))
+      (should (file-directory-p new-dir))
+      ;; A file is not accepted.
+      (setq input file)
+      (should-not (gams-modlib-read-extract-dir "Dir: ")))))
+
+(ert-deftest gams-mode-test-modlib-extract-current-item-opens-file ()
+  "The extracted file is opened even if the directory has no trailing slash."
+  (let* ((dir (expand-file-name "extract2" gams-mode-test--dir))
+         (gams-modlib-extract-dir nil)
+         (gams-modlib-gamslib-index '((1 . "Name") (2 . "SeqNr")))
+         extracted opened)
+    (make-directory dir t)
+    (cl-letf (((symbol-function 'gams-modlib-get-seqnr) (lambda () "1"))
+              ((symbol-function 'gams-modlib-return-type) (lambda () 'gam))
+              ((symbol-function 'gams-modlib-return-item)
+               (lambda (&rest _)
+                 '(("file" . "trnsport.1") (1 . "TRNSPORT") (2 . "1"))))
+              ((symbol-function 'y-or-n-p) (lambda (&rest _) t))
+              ((symbol-function 'read-directory-name) (lambda (&rest _) dir))
+              ((symbol-function 'gams-modlib-extract-files-internal)
+               (lambda (_type _list d) (setq extracted d)))
+              ((symbol-function 'find-file) (lambda (f) (setq opened f))))
+      (gams-modlib-extract-current-item))
+    (should (equal extracted (file-name-as-directory dir)))
+    (should (equal opened (expand-file-name "trnsport.gms" dir)))
+    (should (equal gams-modlib-extract-dir (file-name-as-directory dir)))))
+
+;;; The help of GAMS-MODLIB mode (TODO 17-6-8).
+
+(ert-deftest gams-mode-test-modlib-help-page-scroll ()
+  "The help shows the page scroll keys."
+  (save-window-excursion
+    (gams-modlib-help)
+    (unwind-protect
+        (progn
+          (should (string-match-p "^J +Scroll up by a page\\.$" (buffer-string)))
+          (should (string-match-p "^K +Scroll down by a page\\.$" (buffer-string))))
+      (kill-buffer "*MODLIB-HELP*"))))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here

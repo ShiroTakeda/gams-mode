@@ -11,6 +11,20 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Choosing a model library that is not found in `gams-model-library`
+  (for example, a key that is not shown in the prompt) no longer
+  erases the current buffer and puts it in GAMS-MODLIB mode. A
+  message is shown instead. A message is also shown if the summary
+  file of the library does not exist.
+* When models are extracted from the model library, the directory is
+  now read with `read-directory-name`, and the extracted file can be
+  opened even if the directory name does not end with a slash. If the
+  directory does not exist, you are asked whether to create it.
+* The number of columns of a model library is read correctly even if
+  it is 10 or more.
+* The menu of GAMS-MODLIB mode now says "Scroll page down" (it said
+  "Scroll pgae down"), and the help (`?`) shows `J` and `K` (page
+  scrolling).
 * Searching the model library (`gams-modlib-search-library`) now
   searches the program files of an item that has several files. The
   file names were joined with commas, so no file of such an item was
