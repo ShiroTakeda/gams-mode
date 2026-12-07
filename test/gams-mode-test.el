@@ -1395,6 +1395,164 @@ The current buffer was erased and put in GAMS-MODLIB mode."
           (should (string-match-p "^K +Scroll down by a page\\.$" (buffer-string))))
       (kill-buffer "*MODLIB-HELP*"))))
 
+;;; The GMS file and buffer of GAMS-LXI mode (TODO 17-7-1 and 17-7-2).
+
+(defmacro gams-mode-test--with-lxi-buffers (&rest body)
+  "Run BODY with a GMS buffer and a GAMS-LXI buffer.
+In BODY, `gms-file' is the GMS file, `gms-buf' is its buffer and
+`lxi-buf' is the GAMS-LXI buffer.  The buffers are killed afterwards."
+  (declare (indent 0) (debug t))
+  `(let* ((gms-file (expand-file-name "lxi-test.gms" gams-mode-test--dir))
+          (gms-buf (progn (with-temp-file gms-file (insert "x = 1;\n"))
+                          (find-file-noselect gms-file)))
+          (lxi-buf (get-buffer-create "*lxi-test.gms-LXI*")))
+     (unwind-protect
+         (save-window-excursion
+           (with-current-buffer lxi-buf
+             (gams-lxi-mode)
+             (gams-lxi-mode-start gms-buf "lxi-test.lst" "lxi-test.glx" 10))
+           (switch-to-buffer lxi-buf)
+           ,@body)
+       (dolist (b (list lxi-buf gms-buf (get-file-buffer gms-file)))
+         (when (buffer-live-p b)
+           (with-current-buffer b (set-buffer-modified-p nil))
+           (kill-buffer b))))))
+
+(ert-deftest gams-mode-test-lxi-mode-start-gms-file ()
+  "`gams-lxi-gms-file' is the GMS file, not the GAMS-LXI buffer's file."
+  (gams-mode-test--with-lxi-buffers
+    (should (equal (buffer-local-value 'gams-lxi-gms-file lxi-buf) gms-file))
+    (should (eq (buffer-local-value 'gams-lxi-gms-buffer lxi-buf) gms-buf))))
+
+(ert-deftest gams-mode-test-lxi-jump-to-killed-gms-buffer ()
+  "The GMS file is opened again if the GMS buffer has been killed.
+`gams-lxi-jump-to-gms-file' switched to the killed buffer and
+signaled an error."
+  (gams-mode-test--with-lxi-buffers
+    (kill-buffer gms-buf)
+    (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t)))
+      (gams-lxi-jump-to-gms-file))
+    (should (equal (buffer-file-name) gms-file))
+    (should (eq (buffer-local-value 'gams-lxi-gms-buffer lxi-buf)
+                (current-buffer)))))
+
+(ert-deftest gams-mode-test-lxi-jump-to-unknown-gms-file ()
+  "Nothing is asked if the GMS file is unknown."
+  (gams-mode-test--with-lxi-buffers
+    (kill-buffer gms-buf)
+    (with-current-buffer lxi-buf (setq gams-lxi-gms-file nil))
+    (cl-letf (((symbol-function 'y-or-n-p)
+               (lambda (&rest _) (error "Should not ask"))))
+      (gams-lxi-jump-to-gms-file))
+    (should (eq (current-buffer) lxi-buf))))
+
+(ert-deftest gams-mode-test-lxi-killed-gms-buffer-no-error ()
+  "Updating and quitting do not fail if the GMS buffer has been killed."
+  (gams-mode-test--with-lxi-buffers
+    (kill-buffer gms-buf)
+    (gams-lxi-update)
+    (should (eq (current-buffer) lxi-buf))
+    (gams-lxi-quit)
+    (should-not (buffer-live-p lxi-buf))))
+
+(ert-deftest gams-mode-test-lxi-view-killed-lxi-buffer-no-error ()
+  "The GAMS-LXI-VIEW buffer works if the GAMS-LXI buffer has been killed."
+  (let ((view-buf (get-buffer-create "*lxi-test-LXI-VIEW*"))
+        (lxi-buf (get-buffer-create "*lxi-test-LXI*")))
+    (unwind-protect
+        (save-window-excursion
+          (with-current-buffer view-buf
+            (gams-lxi-view-mode)
+            (setq gams-lxi-view-lxi-buffer lxi-buf))
+          (kill-buffer lxi-buf)
+          (switch-to-buffer view-buf)
+          (gams-lxi-back-to-lxi)
+          (should (eq (current-buffer) view-buf))
+          (gams-lxi-view-quit)
+          (should-not (buffer-live-p view-buf)))
+      (when (buffer-live-p view-buf) (kill-buffer view-buf)))))
+
+;;; The region of the LST file shown in GAMS-LXI mode (TODO 17-7-3).
+
+(ert-deftest gams-mode-test-lxi-calculate-region ()
+  "The region starts at line 1 if it would start before it.
+The region was not corrected when it started at line 0."
+  (let ((gams-lxi-maximum-line 10)
+        (gams-lxi-lst-file-total-line 100))
+    (should (equal (gams-lxi-calculate-region 50 nil) '(45 55 6)))
+    (should (equal (gams-lxi-calculate-region 5 nil) '(1 11 5)))
+    (should (equal (gams-lxi-calculate-region 3 nil) '(1 11 3)))
+    (should (equal (gams-lxi-calculate-region 98 nil) '(90 100 9)))
+    ;; Outside the last region.
+    (should (equal (gams-lxi-calculate-region 5 '(60 70)) '(1 11 5)))
+    ;; Inside the last region.
+    (should (equal (gams-lxi-calculate-region 65 '(60 70)) '(60 70 6)))))
+
+;;; Importing a part of the LST file (TODO 17-7-4).
+
+(ert-deftest gams-mode-test-lxi-show-item-process-spaces ()
+  "The LST file name is passed as one argument even if it has spaces."
+  (let (args)
+    (cl-letf (((symbol-function 'call-process)
+               (lambda (&rest a) (setq args a) 0)))
+      (with-temp-buffer
+        (gams-lxi-show-item-process "C:/my dir/a b.lst" (current-buffer) 1 10)))
+    (should (equal (nth 0 args) gams-lxi-import-command-name))
+    (should (equal (nthcdr 4 args) '("1" "10" "C:/my dir/a b.lst")))))
+
+;;; Unused commands and messages of GAMS-LXI mode (TODO 17-7-5 and 17-7-6).
+
+(ert-deftest gams-mode-test-lxi-unused-scroll-commands-removed ()
+  "The unused scroll commands of GAMS-LXI mode are removed."
+  (should-not (fboundp 'gams-lxi-scroll))
+  (should-not (fboundp 'gams-lxi-scroll-down))
+  (should-not (fboundp 'gams-lxi-scroll-sub)))
+
+(ert-deftest gams-mode-test-lxi-sil-fold-messages ()
+  "The messages for folding all items are spelled correctly."
+  (let (msgs)
+    (cl-letf (((symbol-function 'message)
+               (lambda (fmt &rest args) (push (apply #'format fmt args) msgs))))
+      (with-temp-buffer
+        (gams-lxi-fold-all-items)
+        (gams-lxi-unfold-all-items)
+        (gams-sil-fold-all-items)
+        (gams-sil-unfold-all-items)))
+    (should (equal (nreverse msgs)
+                   '("Folded all items." "Unfolded all items."
+                     "Folded all items." "Unfolded all items.")))))
+
+(ert-deftest gams-mode-test-lxi-file-not-created ()
+  "No GAMS-LXI buffer is created if the LXI file cannot be created.
+The function went on and signaled an error when it read the LXI file."
+  (let* ((lst (expand-file-name "nolxi.lst" gams-mode-test--dir))
+         msg)
+    (with-temp-file lst (insert "LST\n"))
+    (with-temp-buffer
+      (rename-buffer "nolxi.gms" t)
+      (let ((lxi-name (concat "*" (buffer-name) "-LXI*")))
+        (cl-letf (((symbol-function 'gams-get-lst-filename) (lambda () lst))
+                  ((symbol-function 'gams-lxi-create-lxi-file) #'ignore)
+                  ((symbol-function 'message)
+                   (lambda (fmt &rest args) (setq msg (apply #'format fmt args)))))
+          (gams-lxi-create-lxi-buffer))
+        (should-not (get-buffer lxi-name))
+        (should (string-match-p "is not created" msg))))))
+
+;;; The help of GAMS-LXI mode (TODO 17-7-7).
+
+(ert-deftest gams-mode-test-lxi-help-keys ()
+  "The help shows `r' and the scroll keys."
+  (save-window-excursion
+    (gams-lxi-help)
+    (with-current-buffer "*LXI-HELP*"
+      (unwind-protect
+          (progn
+            (should (string-match-p "^r +Update the buffer" (buffer-string)))
+            (should (string-match-p "^d/f +Scroll" (buffer-string)))
+            (should (string-match-p "^D/F +Scroll" (buffer-string))))
+        (kill-buffer "*LXI-HELP*")))))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here

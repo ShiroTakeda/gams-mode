@@ -11,6 +11,25 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* In GAMS-LXI mode, `i` (`gams-lxi-jump-to-gms-file`) now asks
+  whether to open the GMS file again if the GMS buffer has been
+  killed. It switched to the killed buffer and signaled an error, and
+  it could ask "Open nil?". `r` (`gams-lxi-update`), `q`
+  (`gams-lxi-quit`), and `q` and `i` in the GAMS-LXI-VIEW buffer no
+  longer signal an error if the GMS or GAMS-LXI buffer has been
+  killed.
+* GAMS-LXI mode now works with an LST file whose path contains
+  spaces, when only a part of a large LST file is loaded.
+  `gams-lxi-import-command-name` is run directly, not through the
+  shell. The part of the LST file around the item is also calculated
+  correctly near the beginning of the file.
+* If the LXI file cannot be created, GAMS-LXI mode now shows a message
+  and stops. It signaled an error and left an empty GAMS-LXI buffer.
+* Remove the commands `gams-lxi-scroll` and `gams-lxi-scroll-down`,
+  which were not bound to any key, and `gams-lxi-scroll-sub`.
+* Fix spelling in the messages of GAMS-LXI and GAMS-SIL modes ("Foled
+  all items." and "Unfoled all items."). The help of GAMS-LXI mode
+  (`?`) now shows `r` and the scroll keys.
 * Choosing a model library that is not found in `gams-model-library`
   (for example, a key that is not shown in the prompt) no longer
   erases the current buffer and puts it in GAMS-MODLIB mode. A

@@ -11391,7 +11391,7 @@ the last item, and FOLDED is `gams-sil-fold-all-items-p'."
          (line-beginning-position) end :region (list t beg end))
         (gams-sil-invisible-item beg end)
         (goto-char end)))
-    (message "Foled all items.")
+    (message "Folded all items.")
     (setq gams-sil-fold-all-items-p t)))
 
 (defun gams-sil-unfold-all-items ()
@@ -11411,7 +11411,7 @@ the last item, and FOLDED is `gams-sil-fold-all-items-p'."
         (put-text-property
          (line-beginning-position) end :region (list nil beg end))
         (goto-char end)))
-    (message "Unfoled all items.")
+    (message "Unfolded all items.")
     (setq gams-sil-fold-all-items-p nil)))
 
 (defun gams-sil-toggle-fold-item ()
@@ -16297,9 +16297,9 @@ It is buffer-local in the GAMS-LXI buffer.")
 It is buffer-local in the GAMS-LXI buffer.")
 (defvar gams-lxi-gms-file nil
   "The GMS file associated with the GAMS-LXI buffer.
-It is buffer-local in the GAMS-LXI buffer.  Note that
-`gams-lxi-mode-start' sets it to the file name of the GAMS-LXI buffer,
-which is nil, and that it is not used.")
+It is buffer-local in the GAMS-LXI buffer.  It is used by
+`gams-lxi-jump-to-gms-file' to open the GMS file again if the GMS
+buffer has been killed.")
 (defvar gams-lxi-gms-buffer nil
   "The GMS buffer associated with the GAMS-LXI buffer.
 It is buffer-local in the GAMS-LXI buffer.")
@@ -16392,27 +16392,34 @@ GMS buffer is shown in the only window."
         (cur-buf (current-buffer)))
     (when (get-buffer v-buf)
       (kill-buffer v-buf))
-    (when g-buf
+    (when (buffer-live-p g-buf)
       (switch-to-buffer g-buf))
     (kill-buffer cur-buf)
     (delete-other-windows)))
 
 (defun gams-lxi-jump-to-gms-file ()
   "Switch back to the GMS buffer and show it in the only window.
-If there is no GMS buffer, you are asked whether to open the GMS file.
-The GAMS-LXI buffer is not killed."
+If the GMS buffer has been killed, you are asked whether to open the
+GMS file (`gams-lxi-gms-file') again.  The GAMS-LXI buffer is not
+killed."
   (interactive)
-  (let* ((g-file (buffer-file-name gams-lxi-gms-buffer))
-         (g-buf gams-lxi-gms-buffer))
-    (if g-buf
-        (progn (switch-to-buffer g-buf)
-               (delete-other-windows))
-      (when (y-or-n-p
-             (format "The GMS buffer does not exist.  Open %s? " g-file))
-        (if (file-exists-p g-file)
-            (progn (find-file g-file)
-                  (delete-other-windows))
-          (message "%s does not exist." g-file))))))
+  (let ((g-file gams-lxi-gms-file)
+        (g-buf gams-lxi-gms-buffer)
+        (lxi-buf (current-buffer)))
+    (cond
+     ((buffer-live-p g-buf)
+      (switch-to-buffer g-buf)
+      (delete-other-windows))
+     ((not g-file)
+      (message "The GMS buffer does not exist, and the GMS file is unknown."))
+     ((not (file-exists-p g-file))
+      (message "%s does not exist." g-file))
+     ((y-or-n-p (format "The GMS buffer does not exist.  Open %s? " g-file))
+      (find-file g-file)
+      (delete-other-windows)
+      (setq g-buf (current-buffer))
+      (with-current-buffer lxi-buf
+        (setq gams-lxi-gms-buffer g-buf))))))
 
 (defun gams-lxi-get-lxi-file-name (file)
   "Return the LXI file name corresponding to FILE.
@@ -16452,58 +16459,60 @@ the lxi directory of the GAMS mode distribution."
 (defun gams-lxi-create-lxi-buffer ()
   "Create the GAMS-LXI buffer for the current GMS buffer.
 The buffer is named *BUFFER-LXI*.  The LXI file is created or updated
-if needed, its items are inserted, and all trees are folded."
+if needed, its items are inserted, and all trees are folded.  If the
+LXI file cannot be created, a message is shown and the GAMS-LXI buffer
+is not created."
   (let* ((lst (gams-get-lst-filename))
          (gms-buf (current-buffer))
          (lxi (gams-lxi-get-lxi-file-name lst))
          (lxi-buf (concat "*" (buffer-name) "-LXI*"))
          alist alist-a alist-b fl-flag)
-    (switch-to-buffer (get-buffer-create lxi-buf))
-    ;;
-    (when (not (equal mode-name "GAMS-LXI"))
-      (gams-lxi-mode))
-    (setq buffer-read-only nil)
-    (setq fl-flag font-lock-mode)
-    ;; Deactivate font-lock to make the process faster.
-    (font-lock-mode -1)
-    ;;
-    (if (not (file-exists-p (gams-lxi-get-lxi-file-name lst)))
+    ;; Create or update the LXI file before the GAMS-LXI buffer is
+    ;; created.
+    (if (not (file-exists-p lxi))
         (progn
           (message "Creating the LXI file.")
-          (gams-lxi-create-lxi-file lst)
-          (when (not (file-exists-p lxi))
-            (message "LXI (GLX) file is not created.  See ...")))
+          (gams-lxi-create-lxi-file lst))
       (when (gams-lxi-lst-modified-p lst)
         (message "Updating the LXI file.")
-        (gams-lxi-create-lxi-file lst)
-        (when (not (file-exists-p lxi))
-          (message "LXI (GLX) file is not created.  See ..."))))
-    ;;
-    (message "Starting LXI mode.")
-    (setq alist (gams-lxi-create-lxi-alist lxi))
-    (setq alist-a (car alist))
-    (setq alist-b (car (cdr alist)))
-    ;;
-    (erase-buffer)
-    ;;
-    (gams-lxi-display-alist alist-b)
-    (gams-lxi-mode-start gms-buf lst lxi alist-a)
-    ;;
-    (set-buffer gms-buf)
-    (setq gams-lxi-buffer (get-buffer lxi-buf))
-    ;;
-    (set-buffer lxi-buf)
-    (setq buffer-read-only t)
-    (when (or fl-flag global-font-lock-mode)
-      (font-lock-mode 1))))
+        (gams-lxi-create-lxi-file lst)))
+    (if (not (file-exists-p lxi))
+        (message "The LXI file %s is not created.  Check `gams-lxi-command-name'."
+                 lxi)
+      (switch-to-buffer (get-buffer-create lxi-buf))
+      ;;
+      (when (not (equal mode-name "GAMS-LXI"))
+        (gams-lxi-mode))
+      (setq buffer-read-only nil)
+      (setq fl-flag font-lock-mode)
+      ;; Deactivate font-lock to make the process faster.
+      (font-lock-mode -1)
+      ;;
+      (message "Starting LXI mode.")
+      (setq alist (gams-lxi-create-lxi-alist lxi))
+      (setq alist-a (car alist))
+      (setq alist-b (car (cdr alist)))
+      ;;
+      (erase-buffer)
+      ;;
+      (gams-lxi-display-alist alist-b)
+      (gams-lxi-mode-start gms-buf lst lxi alist-a)
+      ;;
+      (set-buffer gms-buf)
+      (setq gams-lxi-buffer (get-buffer lxi-buf))
+      ;;
+      (set-buffer lxi-buf)
+      (setq buffer-read-only t)
+      (when (or fl-flag global-font-lock-mode)
+        (font-lock-mode 1)))))
 
 (defun gams-lxi-back-to-lxi ()
   "Switch from the GAMS-LXI-VIEW buffer back to the GAMS-LXI buffer."
   (interactive)
   (let ((lxi-buf gams-lxi-view-lxi-buffer))
-    (if (get-buffer lxi-buf)
+    (if (buffer-live-p lxi-buf)
         (switch-to-buffer lxi-buf)
-      (message "%s buffer does not exist." lxi-buf))))
+      (message "The GAMS-LXI buffer does not exist."))))
 
 (defun gams-lxi-mode-start (gms lst lxi lnum)
   "Initialize the GAMS-LXI buffer.
@@ -16513,7 +16522,7 @@ the buffer-local variables, and all trees are folded."
   (setq gams-lxi-lxi-file lxi)
   (setq gams-lxi-lst-file lst)
   (setq gams-lxi-gms-buffer gms)
-  (setq gams-lxi-gms-file (buffer-file-name))
+  (setq gams-lxi-gms-file (buffer-file-name gms))
   (setq gams-lxi-lst-file-total-line lnum)
   (gams-lxi-fold-all-items-first)
   (goto-char (point-min))
@@ -16572,84 +16581,6 @@ starts.")
       (define-key map "P" 'gams-lxi-tree-prev)
       (define-key map "o" 'gams-lxi-narrow-one-line)
       (define-key map "l" 'gams-lxi-widen-one-line)))
-
-(defun gams-lxi-scroll ()
-  "Scroll the other window, the GAMS-LXI-VIEW buffer, up one line.
-This command is not bound to any key."
-  (interactive)
-  (gams-lxi-scroll-sub))
-
-(defun gams-lxi-scroll-down ()
-  "Scroll the other window, the GAMS-LXI-VIEW buffer, down one line.
-This command is not bound to any key."
-  (interactive)
-  (gams-lxi-scroll-sub t))
-
-(defun gams-lxi-scroll-sub (&optional down num page)
-  "Scroll other windows up one line.
-If DOWN is non-nil, scroll down.  If PAGE is non-nil, scroll by a
-page.  NUM selects the windows: nil means the next window, \"2\" means
-the window after it if there are three windows, and \"d\" means the
-next two windows.  Nothing happens if there is only one window."
-  (interactive)
-  (let ((cur-win (selected-window))
-        (win-num (gams-count-win))
-        ;; flag for lst or ov?
-        (fl-pa (if page nil 1)))
-    (cond
-     ;; scroll type 1.
-     ((not num)
-      (cond
-       ((eq win-num 1)
-        nil)
-       ((> win-num 1)
-        (save-excursion
-          (other-window 1)
-          (if down
-              (scroll-down fl-pa)
-            (scroll-up fl-pa))
-          (select-window cur-win)))))
-     ;; scroll type 2.
-     ((equal num "2")
-      (cond
-       ((eq win-num 1)
-        nil)
-       ((eq win-num 2)
-        (other-window 1)
-        (if down
-            (scroll-down fl-pa)
-          (scroll-up fl-pa))
-        (select-window cur-win))
-       ((eq win-num 3)
-        (other-window 2)
-        (if down
-            (scroll-down fl-pa)
-          (scroll-up fl-pa))
-        (select-window cur-win))
-       (t nil)))
-     ;; scroll type double.
-     ((equal num "d")
-      (cond
-       ((eq win-num 1)
-        nil)
-       ((eq win-num 2)
-        (other-window 1)
-        (if down
-            (scroll-down fl-pa)
-          (scroll-up fl-pa))
-        (select-window cur-win))
-       ((eq win-num 3)
-        (other-window 1)
-        (if down
-            (scroll-down fl-pa)
-          (scroll-up fl-pa))
-        (other-window 1)
-        (if down
-            (scroll-down fl-pa)
-          (scroll-up fl-pa))
-        (select-window cur-win))
-       (t nil))))
-    (gams-lxi-show-key)))
 
 ;;; Menu for GAMS-LXI mode.
 (easy-menu-define
@@ -16729,7 +16660,7 @@ current line is shown in the GAMS-LXI-VIEW buffer.  Type
   (interactive)
   (let ((lxi-buf gams-lxi-view-lxi-buffer)
         (cur-buf (current-buffer)))
-    (when (get-buffer lxi-buf)
+    (when (buffer-live-p lxi-buf)
       (switch-to-buffer lxi-buf))
     (kill-buffer cur-buf)
     (delete-other-windows)))
@@ -16892,7 +16823,7 @@ See `gams-lxi-fold-all-items-p'."
          (line-beginning-position) end :region (list t beg end))
         (gams-lxi-invisible-item beg end)
         (goto-char end)))
-    (message "Foled all items.")
+    (message "Folded all items.")
     (setq gams-lxi-fold-all-items-p t)))
 
 (defun gams-lxi-unfold-all-items ()
@@ -16912,7 +16843,7 @@ See `gams-lxi-fold-all-items-p'."
         (put-text-property
          (line-beginning-position) end :region (list nil beg end))
         (goto-char end)))
-    (message "Unfoled all items.")
+    (message "Unfolded all items.")
     (setq gams-lxi-fold-all-items-p nil)))
 
 (defun gams-lxi-item (&optional unfold)
@@ -17010,8 +16941,8 @@ numbers of the region and LNUM is the position of LINE in it."
       (if (not last)
           (progn (setq beg (- line (/ max-size 2)))
                  (setq end (+ line (/ max-size 2)))
-                 (when (< beg 0)
-                   (setq end (+ end (* -1 beg)))
+                 (when (< beg 1)
+                   (setq end (+ end (- 1 beg)))
                    (setq beg 1))
                  (when (> end tlnum)
                    (setq beg (- beg (- end tlnum)))
@@ -17026,8 +16957,8 @@ numbers of the region and LNUM is the position of LINE in it."
                    (setq res (list beg-l end-l lnum)))
           (setq beg (- line (/ max-size 2)))
           (setq end (+ line (/ max-size 2)))
-          (when (< beg 0)
-            (setq end (+ end (* -1 beg)))
+          (when (< beg 1)
+            (setq end (+ end (- 1 beg)))
             (setq beg 1))
           (when (> end tlnum)
             (setq beg (- beg (- end tlnum)))
@@ -17039,20 +16970,15 @@ numbers of the region and LNUM is the position of LINE in it."
 (defun gams-lxi-show-item-process (lst buff beg end)
   "Import lines from BEG to END of the LST file LST into BUFF.
 The current buffer is erased, and `gams-lxi-import-command-name' is
-run through the shell."
-  (let (com)
-    (message "Importing line %s-%s from the LST file %s"
-             (number-to-string beg)
-             (number-to-string end)
-             (file-name-nondirectory lst))
-    (setq buffer-read-only nil)
-    (erase-buffer)
-    (setq com
-          (concat gams-lxi-import-command-name " "
-                  (number-to-string beg) " "
-                  (number-to-string end) " "
-                  lst))
-    (call-process shell-file-name nil buff nil gams-shell-c com)))
+run directly, not through the shell, so that LST may contain spaces."
+  (message "Importing line %s-%s from the LST file %s"
+           (number-to-string beg)
+           (number-to-string end)
+           (file-name-nondirectory lst))
+  (setq buffer-read-only nil)
+  (erase-buffer)
+  (call-process gams-lxi-import-command-name nil buff nil
+                (number-to-string beg) (number-to-string end) lst))
 
 (defun gams-lxi-show-item ()
   "Show the item on the current line in the GAMS-LXI-VIEW buffer.
@@ -17155,11 +17081,15 @@ the line is not a heading line."
 
 (defun gams-lxi-update ()
   "Update the GAMS-LXI buffer if the LST file has been updated.
-This calls `gams-lxi' in the GMS buffer."
+This calls `gams-lxi' in the GMS buffer.  Nothing is done if the GMS
+buffer has been killed."
   (interactive)
   (let ((gms-buf gams-lxi-gms-buffer))
-    (switch-to-buffer gms-buf)
-    (gams-lxi)))
+    (if (not (buffer-live-p gms-buf))
+        (message "The GMS buffer does not exist.  Type %s to open the GMS file."
+                 (substitute-command-keys "\\[gams-lxi-jump-to-gms-file]"))
+      (switch-to-buffer gms-buf)
+      (gams-lxi))))
 
 (defun gams-lxi-show-key ()
   "Show the main keys of GAMS-LXI mode in the echo area."
@@ -17183,11 +17113,16 @@ v       Toggle fold/unfold the current tree
 N/P     Next tree / Previous tree
 
 i       Back to the GMS buffer.
+r       Update the buffer if the LST file has been updated.
 ?       Show this help.
 q       Quit.
 
 l       Widen the LXI buffer.
 o       Narrow the LXI buffer.
+
+d/f     Scroll the GAMS-LXI-VIEW buffer up/down one line.
+D/F     Scroll the GAMS-LXI-VIEW buffer up/down by a page.
+g,h,j,k,G,H,J,K  Other scroll commands (see the help of GAMS-LST mode).
 
 ,       Go to the beginning of the buffer
 .       Go to the end of the buffer")
