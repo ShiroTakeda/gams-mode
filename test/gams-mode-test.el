@@ -32,7 +32,6 @@
 
 ;; Load the modified version.  It provides `gams-mode', so the
 ;; `require' below does not load gams-mode.el.
-(load "gams-mode-new" nil t)
 (require 'gams-mode)
 
 ;; Never save anything when the test run exits.
