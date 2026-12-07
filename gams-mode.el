@@ -16022,12 +16022,27 @@ BUFFER defaults to the current buffer."
   "Remove the highlight of the overlay number INDEX."
   (delete-overlay (aref gams-modlib-highlight-overlays index)))
 
+(defun gams-modlib-search-file-list (files)
+  "Return the list of the program files in FILES that are searched.
+FILES is a string of file names separated by commas, the value of
+\"Files\" of an item in the library.  The first file, which is the main
+program, and the other files whose extension is gms or inc are
+returned.  Other files, such as GDX and Excel files, are not searched."
+  (let ((fl (gams-modlib-get-filename-list files))
+        (case-fold-search t))
+    (cons (car fl)
+          (delq nil (mapcar (lambda (f)
+                              (and (string-match-p "\\.\\(gms\\|inc\\)\\'" f) f))
+                            (cdr fl))))))
+
 (defun gams-modlib-search-library ()
   "Search the items in the library for words.
 You are asked for words separated by spaces.  The search is an OR
 search: for example, if you search for \"cge mpsge\", items that
 contain cge or mpsge are found.  The columns, the explanatory text and
-the program file of each item are searched, and case is ignored.  The
+the program files of each item are searched, and case is ignored.  The
+program files are the main file and the other files of the item whose
+extension is gms or inc (see `gams-modlib-search-file-list').  The
 matched items are listed first and highlighted, and the marks are
 cleared."
   (interactive)
@@ -16036,8 +16051,9 @@ cleared."
          (llist
           (symbol-value
            (cdr (assoc type gams-modlib-lib-variable-list))))
+         (dir (cdr (assoc type gams-modlib-directory-list)))
          word
-         ele ele2 ele3 fname m
+         ele ele2 ele3 files m
          m-alist nm-alist alist
          num-match
          reg)
@@ -16047,18 +16063,17 @@ cleared."
       (setq ele (car llist))
       (setq ele3 ele)
       (setq m nil)
-      (setq fname
-            (concat (cdr (assoc type gams-modlib-directory-list))
-                    "/"
-                    (cdr (assoc "file" ele))))
+      (setq files (gams-modlib-search-file-list (cdr (assoc "file" ele))))
       (message "Searching %s..." word)
       (while ele
         (setq ele2 (car ele))
         (when (string-match reg (cdr ele2))
           (setq m t))
         (setq ele (cdr ele)))
-      (when (not m)
-        (setq m (gams-modlib-search-in-program fname reg)))
+      (while (and files (not m))
+        (setq m (gams-modlib-search-in-program
+                 (expand-file-name (car files) dir) reg))
+        (setq files (cdr files)))
       (if m
           (setq m-alist (cons ele3 m-alist))
         (setq nm-alist (cons ele3 nm-alist)))

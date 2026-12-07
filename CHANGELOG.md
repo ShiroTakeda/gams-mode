@@ -11,6 +11,12 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Searching the model library (`gams-modlib-search-library`) now
+  searches the program files of an item that has several files. The
+  file names were joined with commas, so no file of such an item was
+  searched, not even the main file. The main file and the other files
+  whose extension is `gms` or `inc` are searched; other files, such as
+  GDX and Excel files, are not.
 * Fix the section of GAMS-OUTLINE mode in the reference card
   (`doc/refcard-gams.tex`). `a` (not `1`) widens the window, the
   descriptions of `t` and `T` were swapped, `N` and `P`, which are not

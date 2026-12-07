@@ -1219,6 +1219,65 @@ calling them with M-x signaled an error."
     (should (fboundp fn))
     (should-not (commandp fn))))
 
+;;; Searching the program files of the model library (TODO 17-6-1).
+
+(ert-deftest gams-mode-test-modlib-search-file-list ()
+  "The main file and the GAMS source files of an item are searched."
+  (should (equal (gams-modlib-search-file-list "trnsport.1")
+                 '("trnsport.1")))
+  (should (equal (gams-modlib-search-file-list
+                  "gamsrep.101,gamsmod.inc,data.gdx,x.LIBSTEM,sub.GMS,y.zip.ignore")
+                 '("gamsrep.101" "gamsmod.inc" "sub.GMS")))
+  ;; The main file is always searched, whatever its extension is.
+  (should (equal (gams-modlib-search-file-list "main.gdx,data.inc")
+                 '("main.gdx" "data.inc"))))
+
+(defun gams-mode-test--modlib-search (words)
+  "Search the test library for WORDS and return the displayed items.
+Return nil if no item matches."
+  (let (displayed)
+    (cl-letf (((symbol-function 'gams-modlib-return-type) (lambda () 'gam))
+              ((symbol-function 'gams-modlib-query-search-words)
+               (lambda () words))
+              ((symbol-function 'gams-modlib-display)
+               (lambda (_type list)
+                 (setq displayed list)
+                 (let ((buffer-read-only nil))
+                   (erase-buffer)
+                   (dolist (_item list) (insert "\n"))))))
+      (with-temp-buffer
+        (gams-modlib-search-library)))
+    displayed))
+
+(ert-deftest gams-mode-test-modlib-search-multiple-files ()
+  "The program files of an item with several files are searched.
+The file names were joined with commas, so no file of such an item was
+searched."
+  (let* ((dir (file-name-as-directory
+               (expand-file-name "modlib" gams-mode-test--dir)))
+         (item1 '(("file" . "main1.1,sub1.inc,data1.gdx")
+                  (1 . "ONE") ("cont" . "First model")))
+         (item2 '(("file" . "main2.2")
+                  (1 . "TWO") ("cont" . "Second model")))
+         (gams-modlib-gamslib (list item1 item2))
+         (gams-modlib-directory-list (list (cons 'gam dir))))
+    (make-directory dir t)
+    (dolist (f '(("main1.1" . "word-in-main")
+                 ("sub1.inc" . "word-in-include")
+                 ("data1.gdx" . "word-in-gdx")
+                 ("main2.2" . "word-in-second")))
+      (with-temp-file (expand-file-name (car f) dir)
+        (insert (cdr f) "\n")))
+    ;; The main file and the include file of item1 are searched.
+    (should (equal (gams-mode-test--modlib-search '("word-in-main"))
+                   (list item1 item2)))
+    (should (equal (gams-mode-test--modlib-search '("WORD-IN-INCLUDE"))
+                   (list item1 item2)))
+    (should (equal (gams-mode-test--modlib-search '("word-in-second"))
+                   (list item2 item1)))
+    ;; A GDX file is not searched.
+    (should-not (gams-mode-test--modlib-search '("word-in-gdx")))))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here
