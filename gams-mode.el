@@ -13643,7 +13643,8 @@ status is its number, or its text if there is no number."
   "Return the numbers in the REPORT SUMMARY on the current line.
 The numbers at the beginning of the following lines (the counts of
 NONOPT, INFEASIBLE, UNBOUNDED and so on) are joined with commas and
-enclosed in brackets, for example \"[0, 0, 0]\"."
+enclosed in brackets, for example \"[0, 0, 0]\".  If no number is
+found, return \"[]\"."
   (let (end cont var var-list)
     (setq end (gams-ol-report-summary-region))
     (save-excursion
@@ -13656,7 +13657,7 @@ enclosed in brackets, for example \"[0, 0, 0]\"."
     (setq cont
           (concat "["
                   (gams-remove-unnecessary-characters-from-string
-                   (gams-ol-list-to-string var-list))
+                   (or (gams-ol-list-to-string var-list) ""))
                    "]"))
     cont))
 
@@ -13672,12 +13673,14 @@ Each string is preceded by \", \"; for example, (\"a\" \"b\") gives
 
 (defun gams-ol-report-summary-region ()
   "Return the end of the REPORT SUMMARY that begins on the current line.
-The end is the beginning of the first following line that is empty or
-begins with a page break."
+The end is the beginning of the first following line that is empty,
+consists only of a carriage return, or begins with a page break, or the
+end of the buffer."
   (let (p)
     (save-excursion
       (forward-line 1)
-      (while (not (looking-at "\n\\|\f\\|\\r"))
+      (while (not (or (eobp)
+                      (looking-at "\n\\|\f\\|\r")))
         (forward-line 1))
       (setq p (point)))
     p))

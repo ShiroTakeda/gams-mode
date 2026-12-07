@@ -724,6 +724,66 @@ processed."
         (when (buffer-live-p select-buf)
           (kill-buffer select-buf))))))
 
+;;; The end of REPORT SUMMARY in GAMS-OUTLINE (TODO 17-5-3).
+
+(defun gams-mode-test--report-sum (text)
+  "Return the REPORT SUMMARY counts read from TEXT.
+The value is a list of the line number of the end of the REPORT SUMMARY
+and the value of `gams-ol-report-sum', called after \"REPORT SUMMARY :\"
+as in `gams-ol-make-alist'."
+  (with-temp-buffer
+    (insert text)
+    (goto-char (point-min))
+    (re-search-forward "^\\*\\*\\*\\* REPORT SUMMARY :")
+    (list (line-number-at-pos (gams-ol-report-summary-region))
+          (gams-ol-report-sum))))
+
+(defconst gams-mode-test--report-summary
+  (concat "**** REPORT SUMMARY :        0     NONOPT\n"
+          "                             1 INFEASIBLE\n"
+          "                             2  UNBOUNDED\n")
+  "The beginning of a REPORT SUMMARY with three counts.")
+
+(ert-deftest gams-mode-test-ol-report-sum ()
+  "The REPORT SUMMARY ends at an empty line or a page break."
+  (should (equal (gams-mode-test--report-sum
+                  (concat gams-mode-test--report-summary
+                          "\n    7  table row\n"))
+                 '(4 "[0, 1, 2]")))
+  (should (equal (gams-mode-test--report-sum
+                  (concat gams-mode-test--report-summary
+                          "\fGAMS\n    7  table row\n"))
+                 '(4 "[0, 1, 2]"))))
+
+(ert-deftest gams-mode-test-ol-report-sum-line-beginning-with-r ()
+  "A line that begins with \"r\" does not end the REPORT SUMMARY."
+  (should (equal (gams-mode-test--report-sum
+                  (concat "**** REPORT SUMMARY :        0     NONOPT\n"
+                          "regional model\n"
+                          "                             1 INFEASIBLE\n"
+                          "\n"))
+                 '(4 "[0, 1]"))))
+
+(ert-deftest gams-mode-test-ol-report-sum-carriage-return ()
+  "A line with only a carriage return ends the REPORT SUMMARY.
+Such lines are left when the LST file is not decoded as DOS text."
+  (should (equal (gams-mode-test--report-sum
+                  (concat (replace-regexp-in-string
+                           "\n" "\r\n" gams-mode-test--report-summary)
+                          "\r\n    7  table row\r\n\r\n"))
+                 '(4 "[0, 1, 2]"))))
+
+(ert-deftest gams-mode-test-ol-report-sum-end-of-buffer ()
+  "The REPORT SUMMARY may end at the end of the buffer.
+Before the fix, these cases never returned."
+  (should (equal (gams-mode-test--report-sum gams-mode-test--report-summary)
+                 '(4 "[0, 1, 2]")))
+  (should (equal (gams-mode-test--report-sum
+                  (substring gams-mode-test--report-summary 0 -1))
+                 '(3 "[0, 1, 2]")))
+  (should (equal (gams-mode-test--report-sum "**** REPORT SUMMARY :")
+                 '(1 "[]"))))
+
 ;;; LST buffer that does not visit a file (TODO 17-2-7).
 
 (ert-deftest gams-mode-test-lst-get-gms-without-file ()

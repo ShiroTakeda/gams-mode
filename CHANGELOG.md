@@ -11,6 +11,14 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* GAMS-OUTLINE mode no longer hangs when a REPORT SUMMARY in the LST
+  file is not followed by an empty line or a page break, for example
+  in an LST file that ends after it. `gams-ol-report-summary-region`
+  did not stop at the end of the buffer. It also stopped at a line
+  that begins with `r`, because `\\r` in the regexp matched the
+  letter `r`; it now stops at a line with only a carriage return, as
+  intended. If no count is found, the item now shows `[]` instead of
+  signaling an error.
 * In the select-item mode of GAMS-OUTLINE mode, `d` and `f`
   (`gams-ol-toggle-all-on` and `gams-ol-toggle-all-off`) now change
   all item types. They processed only the first nine lines, so the
