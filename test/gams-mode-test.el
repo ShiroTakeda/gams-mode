@@ -853,14 +853,25 @@ Before the fix, these cases never returned."
     ;; The descriptions start at column 10.
     (should (string-match-p "^x        Toggle the display style\\.$" doc))
     (should (string-match-p "^C-l      Recenter\\.$" doc))
-    (should (string-match-p "^<return> Scroll up the OUTLINE buffer\\.$" doc))))
+    (should (string-match-p "^<return> Scroll up the OUTLINE buffer\\.$" doc))
+    (should (string-match-p "^DEL      Scroll down the OUTLINE buffer\\.$" doc))))
+
+;;; DEL in GAMS-LST and GAMS-OUTLINE modes (TODO 17-5-14).
+
+(ert-deftest gams-mode-test-del-scrolls-down ()
+  "DEL scrolls down in GAMS-LST and GAMS-OUTLINE modes, like <delete>.
+DEL was not bound, so it ran `delete-backward-char' and signaled an
+error in the read-only buffers."
+  (dolist (map (list gams-lst-mode-map gams-ol-mode-map))
+    (should (eq (lookup-key map (kbd "DEL")) 'scroll-down))
+    (should (eq (lookup-key map [delete]) 'scroll-down))))
 
 ;;; The description of GAMS-LST mode (TODO 17-5-12).
 
 (ert-deftest gams-mode-test-lst-mode-docstring ()
   "The keys of GAMS-LST mode are shown, and the descriptions are aligned.
-The keys were shown as M-x outside GAMS-LST buffers, and DEL, which is
-not bound to `scroll-down', was described as a key for it."
+The keys were shown as M-x outside GAMS-LST buffers.  DEL is shown for
+`scroll-down' since it was bound to it (TODO 17-5-14)."
   (let ((doc (with-temp-buffer
                (substitute-command-keys (documentation 'gams-lst-mode)))))
     (should-not (string-match-p "M-x" doc))
@@ -869,7 +880,7 @@ not bound to `scroll-down', was described as a key for it."
     (dolist (line '("q         Close the buffer."
                     "s/S       Jump to the next/previous SOLVE SUMMARY."
                     "SPC       Scroll up."
-                    "<delete>  Scroll down."
+                    "DEL       Scroll down."
                     "d/f       Scroll the current buffer LST-1 up/down one line."
                     "J/K       Scroll up/down two buffers LST-1 and LST-2 by a page."))
       (should (string-match-p (concat "^" (regexp-quote line) "$") doc)))

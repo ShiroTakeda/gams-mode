@@ -6126,6 +6126,7 @@ onto the `gams-invisible-areas-list' list."
 
   (define-key map " " 'scroll-up)
   (define-key map [delete] 'scroll-down)
+  (define-key map "\d" 'scroll-down)
   (define-key map "1" 'gams-lst-widen-window)
   (define-key map "2" 'gams-lst-split-window)
   (define-key map "m" 'gams-lst-move-frame)
@@ -6236,7 +6237,7 @@ The following commands are available in the GAMS-LST mode:
 \\[gams-lst-jump-to-input-file-2]         Jump to the place in the input file that matches the current line.
 
 \\[scroll-up]       Scroll up.
-\\[scroll-down]  Scroll down.
+\\[scroll-down]       Scroll down.
 \\[gams-lst-widen-window]         Widen the window.
 \\[gams-lst-split-window]         Split the window.
 \\[gams-lst-move-frame]         Move frame.
@@ -12927,6 +12928,7 @@ If BUFFER is nil, the value in the current buffer is returned."
 
   (define-key map [return] 'scroll-up)
   (define-key map [delete] 'scroll-down)
+  (define-key map "\d" 'scroll-down)
   (define-key map "a" 'delete-other-windows)
 
   (define-key map "d" 'gams-lst-scroll-1)
@@ -13043,7 +13045,7 @@ item on the current line are shown in two windows.
 C-l      Recenter.
 
 \\[scroll-up] Scroll up the OUTLINE buffer.
-\\[scroll-down] Scroll down the OUTLINE buffer.
+\\[scroll-down]      Scroll down the OUTLINE buffer.
 \\[beginning-of-buffer]        Go to the beginning of the buffer.
 \\[end-of-buffer]        Go to the end of the buffer.
 
