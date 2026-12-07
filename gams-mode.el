@@ -1,6 +1,7 @@
 ;;; gams-mode.el --- Major mode for General Algebraic Modeling System (GAMS) -*- lexical-binding: t -*-
 
 ;; Author: Shiro Takeda
+;; Assisted-by: Claude:claude-opus-5-5
 ;; Maintainer: Shiro Takeda
 ;; Copyright (C) 2001-2026 Shiro Takeda
 ;; First Created: Sun Aug 19, 2001 12:48 PM

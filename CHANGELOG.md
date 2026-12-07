@@ -11,6 +11,8 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Add an "Assisted-by" line to the header of `gams-mode.el` to show
+  that an AI assistant (Claude) was used in the development.
 * In GAMS-LXI mode, `i` (`gams-lxi-jump-to-gms-file`) now asks
   whether to open the GMS file again if the GMS buffer has been
   killed. It switched to the killed buffer and signaled an error, and
