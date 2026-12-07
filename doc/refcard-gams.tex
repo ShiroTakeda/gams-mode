@@ -1,7 +1,7 @@
 %#!pdflatex 
 % Reference Card for GAMS mode.
 
-% Time-stamp: <2024-07-08 00:16:38 st>
+% Time-stamp: <2026-12-07 13:36:28 st>
 
 % This file is based on gnusref.tex distriubted with T-Gnus.  Shiro Takeda
 % has modified it and created this file.
@@ -26,9 +26,9 @@
 % Two columns, footnote size.
 \twocolumn\footnotesize\pagestyle{empty}
 
-\def\version{6.16}
+\def\version{8.0}
 \def\date{2024-07-08}
-\def\year{2001--2024\ }
+\def\year{2001--2026\ }
 
 \def\author{Shiro Takeda \\{\tt https://shirotakeda.github.io/}}
 
@@ -171,16 +171,16 @@ the {\it default} key-bidndings and you can change them freely.
 \sec{GAMS--OUTLINE mode}
 
 \key{SPC}  Show the content of the item on the current line.
-\key{N}  Show the content of the next item.
-\key{P}  Show the content of the previous item.
-\key{t}  Select viewable items.
-\key{T}  Select registered viewable item combination.
+\key{T}  Select viewable items.
+\key{t}  Select registered viewable item combination.
 \key{c}  Toggle the follow mode.
 \key{x}  Toggle the display style.
+\key{r}  Recreate the buffer from the LST file.
 \key{} 
 \key{m}  Mark an item.
 \key{u}  Unmark an item.
 \key{y}  Jump to the marked line.
+\key{[/]}  Move the mark to the previous/next line.
 \key{} 
 \key{i}  Switch back to the LST buffer.
 \key{;}  Switch back to the gms file buffer.
@@ -189,10 +189,11 @@ the {\it default} key-bidndings and you can change them freely.
 \key{} 
 \key{l}  Widen the window with one line.
 \key{o}  Narrow the window with one line.
-\key{1}  Widen the window.
+\key{a}  Widen the window.
 \key{C-l}  Recenter.
 \key{C-v/ENT}  Scroll up the OUTLINE buffer.
-\key{M-v/DEL}  Scroll down the OUTLINE buffer.
+\key{M-v/Delete}  Scroll down the OUTLINE buffer.
+\key{,/.}  Go to the beginning/end of the buffer.
 \key{} 
 \key{n}          Next line.
 \key{p}          Previous line.
@@ -200,6 +201,7 @@ the {\it default} key-bidndings and you can change them freely.
 \key{e}          Move frame.
 \key{} 
 \key{d,f,g,h,j,k}          Scroll commands.
+\key{D,F,G,H,J,K}          Page scroll commands.
 
 %%%%%%
 

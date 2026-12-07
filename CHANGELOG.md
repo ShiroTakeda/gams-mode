@@ -11,6 +11,12 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Fix the section of GAMS-OUTLINE mode in the reference card
+  (`doc/refcard-gams.tex`). `a` (not `1`) widens the window, the
+  descriptions of `t` and `T` were swapped, `N` and `P`, which are not
+  bound, were removed, and `Delete` (not DEL) scrolls down. `r`, `[`,
+  `]`, `,`, `.`, and the page scroll commands (`D`, `F`, `G`, `H`, `J`,
+  and `K`) were added.
 * The description of GAMS-LST mode (`?` in an LST buffer, or `C-h f
   gams-lst-mode`) now aligns the descriptions with the keys. The keys
   are also shown when `C-h f gams-lst-mode` is used in other buffers;
