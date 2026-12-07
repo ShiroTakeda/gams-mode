@@ -784,6 +784,167 @@ Before the fix, these cases never returned."
   (should (equal (gams-mode-test--report-sum "**** REPORT SUMMARY :")
                  '(1 "[]"))))
 
+;;; Keys and help of GAMS-OUTLINE mode (TODO 17-5-4 and 17-5-9).
+
+(ert-deftest gams-mode-test-ol-mode-keys ()
+  "`l' widens the window, and nothing in the help is shown as M-x."
+  (should (eq (lookup-key gams-ol-mode-map "l") 'gams-ol-widen-one-line))
+  (let ((doc (substitute-command-keys (documentation 'gams-ol-mode))))
+    (should-not (string-match-p "M-x" doc))
+    ;; The descriptions start at column 10.
+    (should (string-match-p "^x        Toggle the display style\\.$" doc))
+    (should (string-match-p "^C-l      Recenter\\.$" doc))
+    (should (string-match-p "^<return> Scroll up the OUTLINE buffer\\.$" doc))))
+
+;;; Quitting the select-item mode of GAMS-OUTLINE (TODO 17-5-5).
+
+(ert-deftest gams-mode-test-ol-select-quit-discards-selection ()
+  "`q' in the select-item mode does not apply the selection."
+  (gams-mode-test--with-ol-files "ol-select-quit"
+    (let ((gams-ol-view-item (copy-tree gams-ol-view-item))
+          (orig (copy-tree gams-ol-view-item))
+          ol-buf ol-text select-buf)
+      (switch-to-buffer (find-file-noselect lst-file))
+      (gams-outline)
+      (setq ol-buf (current-buffer))
+      (setq ol-text (buffer-string))
+      (unwind-protect
+          (progn
+            (gams-ol-select-item)
+            (setq select-buf (current-buffer))
+            (gams-ol-toggle-all-off)
+            (should-not (equal gams-ol-item-selection orig))
+            (gams-ol-select-quit)
+            (should-not (buffer-live-p select-buf))
+            (should (eq (current-buffer) ol-buf))
+            (should (equal gams-ol-view-item orig))
+            (should (equal (buffer-string) ol-text)))
+        (when (buffer-live-p select-buf)
+          (kill-buffer select-buf))))))
+
+;;; Renumbering the registered item combinations (TODO 17-5-7).
+
+(defmacro gams-mode-test--with-item-delete (alist-var cur-var &rest body)
+  "Run BODY with stubs for deleting registered item combinations.
+ALIST-VAR and CUR-VAR are the variables of the registered combinations
+and the current combination; they are bound to the initial values.  In
+BODY, `delete-num' deletes the combination with the given number."
+  (declare (indent 2))
+  `(let ((,alist-var nil)
+         (,cur-var "default")
+         (gams-outline-item-alist nil)
+         (gams-identifier-item-alist nil))
+     (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t))
+               ((symbol-function 'gams-ol-item-view) #'ignore)
+               ((symbol-function 'gams-sil-item-view) #'ignore))
+       ,@body)))
+
+(defun gams-mode-test--item-delete (delete num)
+  "Call DELETE as if the combination NUM is on the current line."
+  (cl-letf (((symbol-function 'gams-ol-item-return-item-num) (lambda () num))
+            ((symbol-function 'gams-sil-item-return-item-num) (lambda () num)))
+    (funcall delete)))
+
+(defun gams-mode-test--items (&rest names)
+  "Return an alist of combinations named \"N\" with the contents NAMES.
+The last element of NAMES is named \"1\", and the list is in descending
+order of the numbers, as `gams-ol-item-add' makes it."
+  (let ((num (length names)))
+    (mapcar (lambda (name)
+              (prog1 (list (number-to-string num) name)
+                (setq num (1- num))))
+            names)))
+
+(ert-deftest gams-mode-test-ol-item-delete-renumbers ()
+  "Deleting a combination keeps the order of the others.
+The current combination keeps pointing to the same combination."
+  (gams-mode-test--with-item-delete
+      gams-user-outline-item-alist gams-current-item-num
+    (setq gams-user-outline-item-alist
+          (gams-mode-test--items "c4" "c3" "c2" "c1"))
+    (setq gams-current-item-num "4")
+    (gams-mode-test--item-delete #'gams-ol-item-delete "2")
+    (should (equal gams-user-outline-item-alist
+                   (gams-mode-test--items "c4" "c3" "c1")))
+    (should (equal gams-current-item-num "3"))
+    ;; Add a combination as `gams-ol-item-add' does, and delete again.
+    (push (list "4" "c5") gams-user-outline-item-alist)
+    (gams-mode-test--item-delete #'gams-ol-item-delete "1")
+    (should (equal gams-user-outline-item-alist
+                   (gams-mode-test--items "c5" "c4" "c3")))
+    (should (equal gams-current-item-num "2"))
+    ;; Deleting the current combination makes "default" current.
+    (gams-mode-test--item-delete #'gams-ol-item-delete "2")
+    (should (equal gams-current-item-num "default"))
+    (should (equal gams-user-outline-item-alist
+                   (gams-mode-test--items "c5" "c3")))))
+
+(ert-deftest gams-mode-test-ol-item-renumber-unordered-list ()
+  "A list in ascending order, made by the old renumbering, is sorted."
+  (gams-mode-test--with-item-delete
+      gams-user-outline-item-alist gams-current-item-num
+    (setq gams-user-outline-item-alist
+          '(("1" "c1") ("2" "c3") ("4" "c5") ("3" "c4")))
+    (gams-mode-test--item-delete #'gams-ol-item-delete "2")
+    (should (equal gams-user-outline-item-alist
+                   (gams-mode-test--items "c5" "c4" "c1")))))
+
+(ert-deftest gams-mode-test-sil-item-delete-renumbers ()
+  "Deleting a combination in GAMS-SIL mode keeps the order of the others."
+  (gams-mode-test--with-item-delete
+      gams-user-identifier-item-alist gams-sil-current-item-num
+    (setq gams-user-identifier-item-alist
+          (gams-mode-test--items "c4" "c3" "c2" "c1"))
+    (setq gams-sil-current-item-num "4")
+    (gams-mode-test--item-delete #'gams-sil-item-delete "2")
+    (should (equal gams-user-identifier-item-alist
+                   (gams-mode-test--items "c4" "c3" "c1")))
+    (should (equal gams-sil-current-item-num "3"))
+    (push (list "4" "c5") gams-user-identifier-item-alist)
+    (gams-mode-test--item-delete #'gams-sil-item-delete "1")
+    (should (equal gams-user-identifier-item-alist
+                   (gams-mode-test--items "c5" "c4" "c3")))
+    (should (equal gams-sil-current-item-num "2"))))
+
+(ert-deftest gams-mode-test-item-number-after-delete ()
+  "`gams-item-number-after-delete' follows the renumbering."
+  (should (equal (gams-item-number-after-delete "default" "2") "default"))
+  (should (equal (gams-item-number-after-delete "2" "2") "default"))
+  (should (equal (gams-item-number-after-delete "1" "2") "1"))
+  (should (equal (gams-item-number-after-delete "3" "2") "2"))
+  (should (equal (gams-item-number-after-delete "10" "2") "9")))
+
+;;; The modified flag of the GMS buffer (TODO 17-5-10).
+
+(ert-deftest gams-mode-test-jump-to-lst-keeps-gms-modified ()
+  "Visiting an updated LST file keeps the modified flag of the GMS buffer."
+  (let* ((gms (gams-mode-test--file "jump-modified.gms" "set i;\n"))
+         (lst (gams-mode-test--file "jump-modified.lst" "GAMS\n"))
+         (gms-buf (find-file-noselect gms))
+         (lst-buf (find-file-noselect lst)))
+    (unwind-protect
+        (save-window-excursion
+          (with-current-buffer gms-buf
+            (goto-char (point-max))
+            (insert "set j;\n"))
+          (should (buffer-modified-p gms-buf))
+          (gams-mode-test--file "jump-modified.lst" "GAMS new\n")
+          (set-file-times lst (time-add (current-time) 60))
+          (should-not (verify-visited-file-modtime lst-buf))
+          (switch-to-buffer gms-buf)
+          (cl-letf (((symbol-function 'gams-get-lst-filename)
+                     (lambda (&rest _) lst)))
+            (gams-jump-to-lst-sub))
+          (should (buffer-modified-p gms-buf))
+          (should-not (buffer-live-p lst-buf))
+          (with-current-buffer (find-buffer-visiting lst)
+            (should (equal (buffer-string) "GAMS new\n"))))
+      (dolist (file (list lst gms))
+        (let ((buf (find-buffer-visiting file)))
+          (when buf
+            (with-current-buffer buf (set-buffer-modified-p nil))
+            (kill-buffer buf)))))))
+
 ;;; LST buffer that does not visit a file (TODO 17-2-7).
 
 (ert-deftest gams-mode-test-lst-get-gms-without-file ()

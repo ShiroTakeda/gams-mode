@@ -11,6 +11,30 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* Visiting an LST file that has been updated from a GMS buffer (for
+  example with `C-c C-v`) no longer clears the modified flag of the
+  GMS buffer. `gams-jump-to-lst-sub` called `set-buffer-modified-p`
+  in the GMS buffer instead of the LST buffer, so Emacs might not ask
+  to save unsaved changes in the GMS file.
+* Deleting a registered viewable item combination (`d` in the list of
+  combinations of GAMS-OUTLINE and GAMS-SIL modes) now keeps the order
+  of the other combinations, and the current combination stays marked
+  with `*`. The combinations were renumbered in reverse order, so
+  after combinations were deleted and added, their numbers no longer
+  followed the order in which they were registered. The current
+  combination kept its old number after the renumbering.
+* In the select-item mode of GAMS-OUTLINE mode (`T`), `q` now quits
+  without applying the selection; use RET to apply it. `q` applied the
+  selection like RET.
+* The help of GAMS-OUTLINE mode (`?`) now shows `C-l` for recentering,
+  instead of `v`, which is not bound. The binding of `l` to `recenter`,
+  which was overridden by `gams-ol-widen-one-line`, was removed. The
+  description of GAMS-OUTLINE mode (`C-h m`) now aligns the
+  descriptions with the keys.
+* Fix spelling in messages of GAMS-OUTLINE and GAMS-SIL modes
+  ("toogle", "correspoding", and "binded"), and the command name in
+  the docstring of `gams-olk-6`.
+* Remove the unused function `gams-ol-item-make-number-list`.
 * GAMS-OUTLINE mode no longer hangs when a REPORT SUMMARY in the LST
   file is not followed by an empty line or a page break, for example
   in an LST file that ends after it. `gams-ol-report-summary-region`

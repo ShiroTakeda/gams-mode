@@ -685,7 +685,7 @@ Used for candidate of MPSGE dollar control inserting.")
   :group 'gams-keys)
 
 (defcustom gams-olk-6 "q"
-  "Key for `gams-ol-quit'."
+  "Key for `gams-ol-view-quit'."
   :type 'string
   :group 'gams-keys)
 
@@ -3857,8 +3857,10 @@ in the other window.  If ERR is non-nil, show the place of errors."
                     (pop-to-buffer (find-buffer-visiting file-lst))
                   (switch-to-buffer (find-buffer-visiting file-lst)))
                 (when err (gams-lst-view-error)))
-            ;; If modified.
-            (set-buffer-modified-p nil)
+            ;; If modified.  Do not clear the modified flag of the
+            ;; current (GMS) buffer.
+            (with-current-buffer (find-buffer-visiting file-lst)
+              (set-buffer-modified-p nil))
             (kill-buffer (find-buffer-visiting file-lst))
             (find-file file-lst)
             ;; `find-file' has usually turned on `gams-lst-mode' already.
@@ -10847,7 +10849,7 @@ buffer \"*Select item*\", and the current one is marked with \"*\"."
      (concat "\n\n"
              "To register the viewable item combinations,\n"
              "use `gams-sil-select-item'"
-             (format " binded to `s' by default.\n\n")))
+             (format " bound to `s' by default.\n\n")))
     (goto-char (point-min))
     (setq buffer-read-only t)))
 
@@ -10971,11 +10973,36 @@ If the combination has changed, the GAMS-SIL buffer is recreated."
         (sleep-for 0.5)
         (kill-buffer cur-buff)))))
 
+(defun gams-item-sort-by-number (alist)
+  "Return a copy of ALIST sorted in descending order of the numbers.
+The car of each element of ALIST is a number string such as \"1\".
+This is used to renumber the registered item combinations of GAMS-SIL
+and GAMS-OUTLINE modes."
+  (sort (copy-sequence alist)
+        (lambda (a b)
+          (> (string-to-number (car a)) (string-to-number (car b))))))
+
+(defun gams-item-number-after-delete (cur-num num)
+  "Return the name of the current combination after NUM is deleted.
+CUR-NUM is the name of the current combination, \"default\" or a number
+string such as \"1\", and NUM is the number string of the deleted
+combination.  If CUR-NUM is NUM, return \"default\".  If CUR-NUM is a
+larger number, return the number one smaller, because the combinations
+are renumbered.  Otherwise, return CUR-NUM."
+  (cond
+   ((equal cur-num num) "default")
+   ((and (stringp cur-num)
+         (string-match "\\`[0-9]+\\'" cur-num)
+         (> (string-to-number cur-num) (string-to-number num)))
+    (number-to-string (1- (string-to-number cur-num))))
+   (t cur-num)))
+
 (defun gams-sil-item-renumber ()
   "Renumber the elements of `gams-user-identifier-item-alist'.
-The order of the list is reversed, and the elements are named \"1\",
-\"2\", ... in the new order."
-  (let* ((alist gams-user-identifier-item-alist)
+The elements keep the order of their old numbers and are named \"1\",
+\"2\", ... in that order.  The list is sorted in descending order of
+the numbers, as a new element is added at the beginning."
+  (let* ((alist (gams-item-sort-by-number gams-user-identifier-item-alist))
          (num (gams-list-length alist))
          new-alist)
     (while alist
@@ -10984,7 +11011,7 @@ The order of the list is reversed, and the elements are named \"1\",
                   new-alist))
       (setq num (1- num))
       (setq alist (cdr alist)))
-    (setq gams-user-identifier-item-alist new-alist)))
+    (setq gams-user-identifier-item-alist (nreverse new-alist))))
 
 (defun gams-sil-item-delete ()
   "Delete the item combination on the current line.
@@ -11007,14 +11034,12 @@ deleted.  The remaining combinations are renumbered."
           (message (format "Remove \"%s\" from the registered alist." num))
           ;; renumbering.
           (gams-sil-item-renumber)
-          (when (equal num cur-num)
-              (setq  gams-sil-current-item-num "default"))
+          (setq gams-sil-current-item-num
+                (gams-item-number-after-delete cur-num num))
           (setq gams-identifier-item-alist
                 (append
                  (list (cons "default" (list gams-sil-view-item-default)))
                  gams-user-identifier-item-alist))
-          (when (equal num gams-sil-current-item-num)
-            (setq gams-sil-current-item-num "default"))
           (gams-sil-item-view)))))))
 
 (defun gams-sil-change-view-item (list)
@@ -12773,7 +12798,7 @@ It is buffer-local in the select-item buffer.")
   "The viewable items being selected in the select-item mode.
 It is a buffer-local copy of `gams-ol-view-item' in the select-item
 buffer, and it changes while item types are turned on and off.  The
-selection is applied to `gams-ol-view-item' when the mode is quit.")
+selection is applied to `gams-ol-view-item' by `gams-ol-select-select'.")
 (defvar gams-ol-lstbuf nil
   "The LST buffer associated with the GAMS-OUTLINE buffer.
 It is buffer-local in the GAMS-OUTLINE buffer.")
@@ -12900,7 +12925,6 @@ If BUFFER is nil, the value in the current buffer is returned."
   (define-key map gams-olk-1 'gams-ol-help)
   (define-key map gams-olk-6 'gams-ol-view-quit)
 
-  (define-key map "l" 'recenter)
   (define-key map [return] 'scroll-up)
   (define-key map [delete] 'scroll-down)
   (define-key map "a" 'delete-other-windows)
@@ -12993,38 +13017,38 @@ another window.  If follow mode is on, the item is shown whenever you
 move to another line.  If you mark an item, the marked item and the
 item on the current line are shown in two windows.
 
-\\<gams-ol-mode-map>\\[gams-ol-view-base]            Show the content of the item on the current line.
-\\[gams-ol-select-item]          Select viewable item types.
-\\[gams-ol-item]                 Select a registered viewable item combination.
-\\[gams-ol-next]                 Move to the next line.
-\\[gams-ol-previous]             Move to the previous line.
-\\[gams-ol-toggle-follow-mode]   Toggle follow mode.
-\\[gams-ol-toggle-display-style] Toggle the display style.
-\\[gams-ol-refresh]              Recreate the buffer from the LST file.
+\\<gams-ol-mode-map>\\[gams-ol-view-base]      Show the content of the item on the current line.
+\\[gams-ol-select-item]        Select viewable item types.
+\\[gams-ol-item]        Select a registered viewable item combination.
+\\[gams-ol-next]        Move to the next line.
+\\[gams-ol-previous]        Move to the previous line.
+\\[gams-ol-toggle-follow-mode]        Toggle follow mode.
+\\[gams-ol-toggle-display-style]        Toggle the display style.
+\\[gams-ol-refresh]        Recreate the buffer from the LST file.
 
-\\[gams-ol-mark]                 Mark the item on the current line.
-\\[gams-ol-unmark]               Unmark the marked item.
-\\[gams-ol-jump-mark]            Jump to the marked line.
-\\[gams-ol-mark-next-item]       Move the mark to the next line.
-\\[gams-ol-mark-prev-item]       Move the mark to the previous line.
+\\[gams-ol-mark]        Mark the item on the current line.
+\\[gams-ol-unmark]        Unmark the marked item.
+\\[gams-ol-jump-mark]        Jump to the marked line.
+\\[gams-ol-mark-next-item]        Move the mark to the next line.
+\\[gams-ol-mark-prev-item]        Move the mark to the previous line.
 
-\\[gams-ol-back-to-lst]          Switch back to the LST buffer.
-\\[gams-from-outline-to-gms]     Switch to the GMS buffer.
-\\[gams-ol-help]                 Show the help.
-\\[gams-ol-view-quit]            Quit and kill the GAMS-OUTLINE buffer.
+\\[gams-ol-back-to-lst]        Switch back to the LST buffer.
+\\[gams-from-outline-to-gms]        Switch to the GMS buffer.
+\\[gams-ol-help]        Show the help.
+\\[gams-ol-view-quit]        Quit and kill the GAMS-OUTLINE buffer.
 
-\\[gams-ol-widen-one-line]       Widen the window with one line.
-\\[gams-ol-narrow-one-line]      Narrow the window with one line.
-\\[delete-other-windows]         Widen the window.
-\\[recenter]                     Recenter.
+\\[gams-ol-widen-one-line]        Widen the window with one line.
+\\[gams-ol-narrow-one-line]        Narrow the window with one line.
+\\[delete-other-windows]        Widen the window.
+C-l      Recenter.
 
-\\[scroll-up] or ENT             Scroll up the OUTLINE buffer.
-\\[scroll-down] or DEL           Scroll down the OUTLINE buffer.
-\\[beginning-of-buffer]          Go to the beginning of the buffer.
-\\[end-of-buffer]                Go to the end of the buffer.
+\\[scroll-up] Scroll up the OUTLINE buffer.
+\\[scroll-down] Scroll down the OUTLINE buffer.
+\\[beginning-of-buffer]        Go to the beginning of the buffer.
+\\[end-of-buffer]        Go to the end of the buffer.
 
 \\[gams-lst-resize-frame]        Resize frame.
-\\[gams-lst-move-frame]          Move frame.
+\\[gams-lst-move-frame]        Move frame.
 
 \\[gams-choose-font-lock-level]  Choose font-lock level.
 
@@ -13143,7 +13167,7 @@ The point in the GAMS-OUTLINE buffer is stored in
     (gams-ol-unmark)
     (if (buffer-live-p (get-buffer gams-ol-lstbuf))
         (switch-to-buffer gams-ol-lstbuf)
-      (message "No correspoding LST buffer!")
+      (message "No corresponding LST buffer!")
       (sleep-for 0.5))
     (kill-buffer cur-buf)
     (delete-other-windows)
@@ -13177,7 +13201,7 @@ q       Quit.
 l       Widen the window with one line.
 o       Narrow the window with one line.
 a       Widen the window.
-v       Recenter.
+C-l     Recenter.
 
 ENT     Scroll up the OUTLINE buffer.
 DEL     Scroll down the OUTLINE buffer.
@@ -13459,7 +13483,7 @@ mouse event."
   "Show the main keys of GAMS-OUTLINE mode in the echo area."
   (interactive)
   (message
-   (format "[%s]=help,[%s]=show,[%s]toggle follow mode,[%s]toogle display style,[%s]ark,d,f,g,h,j,k=scroll,[%s]uit."
+   (format "[%s]=help,[%s]=show,[%s]toggle follow mode,[%s]toggle display style,[%s]ark,d,f,g,h,j,k=scroll,[%s]uit."
            gams-olk-1 gams-olk-5 "c" "x" gams-olk-7 gams-olk-6)))
 
 (defvar gams-ol-follow-mode t
@@ -14016,8 +14040,9 @@ inserted as \"[ NAME ]\"."
 A buffer that lists the item types of GAMS-OUTLINE mode is shown, and
 you can turn each type on (+) or off (-).  For example, if you do not
 want to see variables, turn off VAR.  The selection is applied to the
-GAMS-OUTLINE buffer when you quit the select-item buffer.  See
-`gams-ol-select-mode' for the keys."
+GAMS-OUTLINE buffer with `gams-ol-select-select' (RET); quitting with
+`gams-ol-select-quit' (q) does not apply it.  See `gams-ol-select-mode'
+for the keys."
   (interactive)
   (let ((cur-buf (current-buffer))
         (temp-buf gams-ol-item-buffer)
@@ -14062,7 +14087,7 @@ It is used in the GAMS-OUTLINE select-item mode.")
   "Key for turning off all items in the GAMS-OUTLINE select-item mode.")
 (defvar gams-os-quit "q"
   "Key for quitting the GAMS-OUTLINE select-item mode.
-Like `gams-os-select', it applies the selection.")
+The selection is not applied; use `gams-os-select' to apply it.")
 (defvar gams-os-add "a"
   "Key for registering the current viewable item combination.")
 (defvar gams-os-select "\r"
@@ -14607,7 +14632,7 @@ current combination is marked with \"*\"."
      (concat "\n\n"
              "To register the viewable item combinations,\n"
              "use `gams-ol-select-item'"
-             (format " binded to `%s' by default.\n\n" gams-olk-4)))
+             (format " bound to `%s' by default.\n\n" gams-olk-4)))
     (goto-char (point-min))
     (setq buffer-read-only t)))
 
@@ -14728,9 +14753,10 @@ The *Select item* buffer is killed."
 
 (defun gams-ol-item-renumber ()
   "Renumber the combinations in `gams-user-outline-item-alist' from 1.
-The numbers are given from the end of the list, and the order of the
-list is reversed."
-  (let* ((alist gams-user-outline-item-alist)
+The combinations keep the order of their old numbers, and the list is
+sorted in descending order of the numbers, as `gams-ol-item-add' makes
+it."
+  (let* ((alist (gams-item-sort-by-number gams-user-outline-item-alist))
          (num (gams-list-length alist))
          new-alist)
     (while alist
@@ -14739,7 +14765,7 @@ list is reversed."
                   new-alist))
       (setq num (1- num))
       (setq alist (cdr alist)))
-    (setq gams-user-outline-item-alist new-alist)))
+    (setq gams-user-outline-item-alist (nreverse new-alist))))
 
 (defun gams-ol-item-delete ()
   "Delete the registered viewable item combination on the current line.
@@ -14763,14 +14789,12 @@ becomes the current one."
           (message (format "Remove \"%s\" from the registered alist." num))
           ;; renumbering.
           (gams-ol-item-renumber)
-          (when (equal num cur-num)
-              (setq  gams-current-item-num "default"))
+          (setq gams-current-item-num
+                (gams-item-number-after-delete cur-num num))
           (setq gams-outline-item-alist
                 (append
                  (list (cons "default" (list gams-ol-view-item-default)))
                  gams-user-outline-item-alist))
-          (when (equal num gams-current-item-num)
-            (setq gams-current-item-num "default"))
           (gams-ol-item-view)))))))
 
 (defun gams-ol-item-return-item ()
@@ -14833,28 +14857,6 @@ prevents Emacs from exiting nor skips the remaining saves."
 
 (add-hook 'kill-emacs-hook 'gams-kill-emacs-hook)
 
-(defun gams-ol-item-make-number-list (num-list)
-  "Convert NUM-LIST to a string of numbers separated by spaces.
-NUM-LIST is a list of 1 and 0.  It is padded with 0 at the end to ten
-elements, and each element other than 1 becomes 0.  This function is
-not used."
-  (let* ((co 10)
-        (old-list (reverse num-list))
-        (diff (- 10 (length old-list)))
-        new-list)
-    (when (not (equal 0 diff))
-      (setq old-list (append (make-list diff 0) old-list)))
-    (while (<= 1 co)
-      (setq new-list (concat
-                      (if (equal 1 (car old-list))
-                          " 1"
-                        " 0")
-                      new-list))
-      (setq co (- co 1))
-      (setq old-list (cdr old-list)))
-    (setq new-list (substring new-list 1))
-    new-list))
-
 (defun gams-register-ol-item ()
   "Save `gams-user-outline-item-alist' to `gams-user-data-file'.
 It is saved only if it has changed since it was last saved."
@@ -14883,34 +14885,18 @@ The selection in the select-item buffer is added to
         (message "Added this viewable item combination to item list."))))
 
 (defun gams-ol-select-quit ()
-  "Quit the select-item mode.
-Like `gams-ol-select-select', this applies the selection to the
-GAMS-OUTLINE buffer."
+  "Quit the select-item mode without applying the selection.
+The select-item buffer is killed, and the GAMS-OUTLINE buffer is shown
+as it was.  Use `gams-ol-select-select' to apply the selection."
   (interactive)
   (let ((cur-buff (current-buffer))
-        (ov-buff gams-ol-olbuff)
-        (item gams-ol-item-selection)
-        temp-buf)
+        (ov-buff gams-ol-olbuff))
     (if (buffer-live-p ov-buff)
         ;; if outline buffer exits.
         (progn
           (switch-to-buffer ov-buff)
           (kill-buffer cur-buff)
           (delete-other-windows)
-          (if (equal item gams-ol-view-item)
-              ;; if no change has been made to gams-ol-view-item.
-              nil
-            ;; if any change has been made.
-            ;; switch to the lst buffer.
-            (switch-to-buffer gams-ol-lstbuf)
-            ;; store the lst buffer name.
-            (setq temp-buf (current-buffer))
-            (setq gams-ol-view-item item)
-            (gams-ol-show ov-buff (gams-ol-convert (gams-ol-get-alist)))
-            (switch-to-buffer ov-buff)
-            (setq gams-ol-mark-flag nil)
-            ;; give lst buffer name.
-            (gams-ol-mode temp-buf))
           (gams-ol-show-key))
       ;; if outline buffer does not exists.
       (message "No outline buffer exists!")
