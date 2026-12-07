@@ -11,6 +11,14 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* In the select-item mode of GAMS-OUTLINE mode (`T`), `n`
+  (`gams-ol-toggle-inf`) now toggles INF items, like the keys of the
+  other item types. The key can be changed with `gams-os-inf`. It is
+  also shown in the key help and the menu of the select-item mode.
+* In the select-item mode of GAMS-OUTLINE mode, the keys of the item
+  types (such as `c` for COM) no longer signal an error when the type
+  is not listed, for example when it has been removed from
+  `gams-ol-view-item`. A message is shown instead.
 * Visiting an LST file that has been updated from a GMS buffer (for
   example with `C-c C-v`) no longer clears the modified flag of the
   GMS buffer. `gams-jump-to-lst-sub` called `set-buffer-modified-p`

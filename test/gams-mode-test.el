@@ -30,6 +30,9 @@
 (defvar gams-template-file (expand-file-name "template.txt" gams-mode-test--dir))
 (with-temp-file gams-user-data-file)
 
+;; Load the modified version.  It provides `gams-mode', so the
+;; `require' below does not load gams-mode.el.
+(load "gams-mode-new" nil t)
 (require 'gams-mode)
 
 ;; Never save anything when the test run exits.
@@ -721,6 +724,63 @@ processed."
             (should-not (member "-" (gams-mode-test--ol-select-marks)))
             ;; The selection is not applied to `gams-ol-view-item'.
             (should (equal gams-ol-view-item view-item)))
+        (when (buffer-live-p select-buf)
+          (kill-buffer select-buf))))))
+
+;;; The key for INF in the select-item mode (TODO 17-5-11).
+
+(ert-deftest gams-mode-test-ol-toggle-inf ()
+  "`gams-os-inf' toggles INF items like the keys of the other types."
+  (gams-mode-test--with-ol-files "ol-toggle-inf"
+    (let (select-buf)
+      (switch-to-buffer (find-file-noselect lst-file))
+      (gams-outline)
+      (unwind-protect
+          (progn
+            (gams-ol-select-item)
+            (setq select-buf (current-buffer))
+            (should (eq (lookup-key gams-ol-select-mode-map gams-os-inf)
+                        'gams-ol-toggle-inf))
+            (should (string-match-p
+                     (regexp-quote (format "[%s] = inf." gams-os-inf))
+                     (buffer-string)))
+            (let ((before (cdr (assoc "INF" gams-ol-item-selection)))
+                  (marks (gams-mode-test--ol-select-marks)))
+              (execute-kbd-macro gams-os-inf)
+              (should (eq (cdr (assoc "INF" gams-ol-item-selection))
+                          (not before)))
+              ;; Only the mark of the INF line (the last line) changes.
+              (should (equal (butlast (gams-mode-test--ol-select-marks))
+                             (butlast marks)))
+              (should-not (equal (car (last (gams-mode-test--ol-select-marks)))
+                                 (car (last marks))))
+              (gams-ol-toggle-inf)
+              (should (eq (cdr (assoc "INF" gams-ol-item-selection))
+                          before))
+              (should (equal (gams-mode-test--ol-select-marks) marks))))
+        (when (buffer-live-p select-buf)
+          (kill-buffer select-buf))))))
+
+(ert-deftest gams-mode-test-ol-toggle-func-missing-type ()
+  "A key for a type that is not in the select-item buffer does nothing.
+`gams-ol-toggle-func' signaled an error in that case."
+  (gams-mode-test--with-ol-files "ol-toggle-missing"
+    (let (select-buf)
+      (switch-to-buffer (find-file-noselect lst-file))
+      (gams-outline)
+      (unwind-protect
+          (progn
+            (gams-ol-select-item)
+            (setq select-buf (current-buffer))
+            (let ((buffer-read-only nil))
+              (goto-char (point-min))
+              (re-search-forward "^  \\[[-+]\\] COM\n")
+              (replace-match ""))
+            (let ((selection (copy-tree gams-ol-item-selection))
+                  (text (buffer-string)))
+              (gams-ol-toggle-com)
+              (should (equal gams-ol-item-selection selection))
+              (should (equal (buffer-string) text))))
         (when (buffer-live-p select-buf)
           (kill-buffer select-buf))))))
 

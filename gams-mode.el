@@ -14110,6 +14110,8 @@ The selection is not applied; use `gams-os-select' to apply it.")
   "Key for toggling OTH items in the GAMS-OUTLINE select-item mode.")
 (defvar gams-os-com "c"
   "Key for toggling COM items in the GAMS-OUTLINE select-item mode.")
+(defvar gams-os-inf "n"
+  "Key for toggling INF items in the GAMS-OUTLINE select-item mode.")
 
 (defvar gams-ol-select-mode-map (make-keymap) "Keymap for `gams-ol-select-mode'.")
 (let ((map gams-ol-select-mode-map))
@@ -14132,7 +14134,8 @@ The selection is not applied; use `gams-os-select' to apply it.")
   (define-key map gams-os-sum 'gams-ol-toggle-sum)
   (define-key map gams-os-loo 'gams-ol-toggle-loo)
   (define-key map gams-os-oth 'gams-ol-toggle-oth)
-  (define-key map gams-os-com 'gams-ol-toggle-com))
+  (define-key map gams-os-com 'gams-ol-toggle-com)
+  (define-key map gams-os-inf 'gams-ol-toggle-inf))
 
 ;;; menu for outline-select mode.
 (easy-menu-define
@@ -14158,7 +14161,8 @@ The selection is not applied; use `gams-os-select' to apply it.")
     ["toggle sum" gams-ol-toggle-sum t]
     ["toggle loo" gams-ol-toggle-loo t]
     ["toggle oth" gams-ol-toggle-oth t]
-    ["toggle com" gams-ol-toggle-com t]))
+    ["toggle com" gams-ol-toggle-com t]
+    ["toggle inf" gams-ol-toggle-inf t]))
 
 (defun gams-ol-select-key ()
   "Insert the key help of the GAMS-OUTLINE select-item mode."
@@ -14181,7 +14185,8 @@ The selection is not applied; use `gams-os-select' to apply it.")
                     (format "[%s] = vri, " gams-os-vri)
                     (format "[%s] = loo, " gams-os-loo)
                     (format "[%s] = oth, " gams-os-oth)
-                    (format "[%s] = com." gams-os-com))))
+                    (format "[%s] = com, " gams-os-com)
+                    (format "[%s] = inf." gams-os-inf))))
 
 (defun gams-ol-select-mode (buffname)
   "Major mode for selecting the viewable item types of GAMS-OUTLINE mode.
@@ -14325,11 +14330,14 @@ change is recorded in `gams-ol-item-selection'."
 
 (defun gams-ol-toggle-func (item)
   "Toggle the item type ITEM in the select-item buffer.
-ITEM is a type name such as \"var\".  Point is left on the next line."
+ITEM is a type name such as \"var\".  Point is left on the next line.
+If the buffer has no line for ITEM, show a message and do nothing."
   (goto-char (point-min))
-  (goto-char (re-search-forward (concat "] " item) nil t))
-  (beginning-of-line)
-  (gams-ol-toggle))
+  (if (re-search-forward (concat "] " item "$") nil t)
+      (progn
+        (beginning-of-line)
+        (gams-ol-toggle))
+    (message "No %s line in this buffer." (upcase item))))
 
 (defun gams-ol-toggle-var ()
   "Toggle VAR items in the GAMS-OUTLINE select-item mode."
@@ -14375,6 +14383,11 @@ ITEM is a type name such as \"var\".  Point is left on the next line."
   "Toggle COM items in the GAMS-OUTLINE select-item mode."
   (interactive)
   (gams-ol-toggle-func "com"))
+
+(defun gams-ol-toggle-inf ()
+  "Toggle INF items in the GAMS-OUTLINE select-item mode."
+  (interactive)
+  (gams-ol-toggle-func "inf"))
 
 (defun gams-ol-select-select ()
   "Apply the selection and quit the select-item mode.
