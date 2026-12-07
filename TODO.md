@@ -207,7 +207,7 @@ Found in group 4 (SIL/SID):
 
 Found in group 5 (OUTLINE):
 
-- The condition in `gams-ol-refresh` is inverted. `verify-visited-file-modtime` returns t when the file has not been changed on disk, so the buffer is recreated when the LST file has not been updated, and "The LST file is not updated." is shown when it has been.
+- (Fixed) The condition in `gams-ol-refresh` is inverted. `verify-visited-file-modtime` returns t when the file has not been changed on disk, so the buffer is recreated when the LST file has not been updated, and "The LST file is not updated." is shown when it has been. The condition was reversed. In addition, nothing is done if the LST buffer has been killed or the LST file has been deleted, and `gams-lst-mode` is turned on if the LST buffer visited again is not in it. Killing the LST buffer also lost `gams-lst-ol-buffer-point`, so the new OUTLINE buffer was shown from the top; it is now opened at the point before the refresh. The ERT tests `gams-mode-test-ol-refresh-*` were added.
 - `gams-ol-toggle-all-on` and `gams-ol-toggle-all-off` process only nine lines, but there are ten item types (including `INF`), so the last type does not change.
 - In the regexp `"\n\|\f\|\r"` in `gams-ol-report-summary-region`, `\r` matches the letter `r`, not a carriage return, so a line that begins with `r` is taken as the end of the REPORT SUMMARY.
 - In `gams-ol-mode-map`, `l` is bound to both `recenter` and `gams-ol-widen-one-line`, so the binding to `recenter` is overridden. `gams-ol-help` says "v  Recenter.", but nothing is bound to `v`.
@@ -216,6 +216,7 @@ Found in group 5 (OUTLINE):
 - `gams-ol-item-make-number-list` is not used. `gams-ol-item-renumber` reverses the order of the list (as in SIL).
 - Spelling mistakes in messages: "toogle" (`gams-ol-show-key`), "correspoding" (`gams-ol-view-quit`), and "binded" (`gams-ol-item-view`).
 - In the docstring of `gams-ol-mode`, the number of spaces after each `\\[...]` also matches the length of the command name, so the descriptions are not aligned when the help is shown (for example, "x Toggle the display style."). It can be fixed in the same way as the help of GAMS-TEMPLATE mode. Check whether the docstrings of other modes are written in the same way.
+- When the LST file has been updated, `gams-jump-to-lst-sub` calls `(set-buffer-modified-p nil)` while the current buffer is still the GMS buffer. The modified flag of the GMS buffer, not of the LST buffer, is therefore cleared, and Emacs may not ask to save unsaved changes in the GMS file. This was found by reading the code while working on the `gams-ol-refresh` item and has not been checked by running it. Call it in the LST buffer, for example with `(with-current-buffer (find-buffer-visiting file-lst) (set-buffer-modified-p nil))`.
 
 Found in group 6 (MODLIB):
 

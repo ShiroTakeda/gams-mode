@@ -616,6 +616,75 @@ In BODY, `gms-file' and `lst-file' are the names of the files."
       (gams-lst-exit)
       (should (equal (default-value 'gams-ol-buffer-point) default)))))
 
+;;; Refreshing the GAMS-OUTLINE buffer (TODO 17-5-1).
+
+(ert-deftest gams-mode-test-ol-refresh-not-updated ()
+  "`gams-ol-refresh' keeps the buffers if the LST file has not changed."
+  (gams-mode-test--with-ol-files "ol-refresh-same"
+    (let (lst-buf ol-buf)
+      (switch-to-buffer (setq lst-buf (find-file-noselect lst-file)))
+      (gams-outline)
+      (setq ol-buf (current-buffer))
+      (forward-line 1)
+      (gams-ol-refresh)
+      (should (eq (current-buffer) ol-buf))
+      (should (buffer-live-p lst-buf))
+      (should (eq (find-buffer-visiting lst-file) lst-buf))
+      (should (equal (gams-mode-test--ol-line) "b")))))
+
+(ert-deftest gams-mode-test-ol-refresh-updated ()
+  "`gams-ol-refresh' recreates the buffers if the LST file has changed.
+The new GAMS-OUTLINE buffer shows the new item and is opened at the
+point where the old one was."
+  (gams-mode-test--with-ol-files "ol-refresh-new"
+    (let (lst-buf ol-buf)
+      (switch-to-buffer (setq lst-buf (find-file-noselect lst-file)))
+      (gams-outline)
+      (setq ol-buf (current-buffer))
+      (forward-line 2)
+      (should (equal (gams-mode-test--ol-line) "c"))
+      (gams-mode-test--file
+       "ol-refresh-new.lst"
+       (concat gams-mode-test--ol-lst "\n"
+               "----      4 PARAMETER d                    =        4.000  \n"))
+      (set-file-times lst-file (time-add (current-time) 60))
+      (gams-ol-refresh)
+      (should-not (buffer-live-p ol-buf))
+      (should-not (buffer-live-p lst-buf))
+      (should (derived-mode-p 'gams-ol-mode))
+      (should (equal (gams-mode-test--ol-line) "c"))
+      (should (save-excursion
+                (goto-char (point-min))
+                (re-search-forward "^  PAR  d" nil t)))
+      (with-current-buffer (find-buffer-visiting lst-file)
+        (should (eq major-mode 'gams-lst-mode))
+        (should (verify-visited-file-modtime (current-buffer)))))))
+
+(ert-deftest gams-mode-test-ol-refresh-deleted-file ()
+  "`gams-ol-refresh' does nothing if the LST file has been deleted."
+  (gams-mode-test--with-ol-files "ol-refresh-deleted"
+    (let (lst-buf ol-buf)
+      (switch-to-buffer (setq lst-buf (find-file-noselect lst-file)))
+      (gams-outline)
+      (setq ol-buf (current-buffer))
+      (delete-file lst-file)
+      (gams-ol-refresh)
+      (should (eq (current-buffer) ol-buf))
+      (should (buffer-live-p lst-buf)))))
+
+(ert-deftest gams-mode-test-ol-refresh-no-lst-buffer ()
+  "`gams-ol-refresh' does nothing if the LST buffer has been killed."
+  (gams-mode-test--with-ol-files "ol-refresh-killed"
+    (let (ol-buf dead-buf)
+      (switch-to-buffer (find-file-noselect lst-file))
+      (gams-outline)
+      (setq ol-buf (current-buffer))
+      (setq dead-buf (generate-new-buffer "ol-refresh-dead"))
+      (kill-buffer dead-buf)
+      (setq gams-ol-lstbuf dead-buf)
+      (gams-ol-refresh)
+      (should (eq (current-buffer) ol-buf)))))
+
 ;;; LST buffer that does not visit a file (TODO 17-2-7).
 
 (ert-deftest gams-mode-test-lst-get-gms-without-file ()

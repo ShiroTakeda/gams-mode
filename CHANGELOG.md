@@ -11,6 +11,13 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* `r` in GAMS-OUTLINE mode (`gams-ol-refresh`) now recreates the
+  GAMS-OUTLINE buffer when the LST file has been updated. The
+  condition was inverted: the buffer was recreated when the LST file
+  had not changed, and "The LST file is not updated." was shown when
+  it had. The new buffer is opened at the point where the old one
+  was, and nothing is done if the LST buffer has been killed or the
+  LST file has been deleted.
 * In MPSGE blocks, a line from which no variable is read, such as a
   declaration continued on the next line in a `$report:` block, no
   longer adds a nil element to the list of identifiers

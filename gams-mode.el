@@ -14458,31 +14458,45 @@ See `gams-ol-change-window-one-line'."
   (gams-ol-change-window-one-line t))
 
 (defun gams-ol-refresh ()
-  "Recreate the GAMS-OUTLINE buffer by visiting the LST file again.
-The GAMS-OUTLINE buffer and the LST buffer are killed, the LST file is
-visited again, and `gams-outline' is called.  This is done only if
-`verify-visited-file-modtime' returns non-nil for the LST buffer."
+  "Recreate the GAMS-OUTLINE buffer if the LST file has been updated.
+If the LST file on disk has changed since it was visited, the
+GAMS-OUTLINE buffer and the LST buffer are killed, the LST file is
+visited again, and `gams-outline' is called.  The new GAMS-OUTLINE
+buffer is opened at the point where the old one was.  If the LST file
+has not changed, just show a message."
   (interactive)
   (let ((lst-buf gams-ol-lstbuf)
         (cur-buf (current-buffer))
+        (ol-point (point))
         lst-fname)
-    (if (verify-visited-file-modtime lst-buf)
-        (progn
-          ;; Move to the LST buffer.
-          (set-buffer lst-buf)
-          ;; Kill the OL buffer.
-          (kill-buffer cur-buf)
-          ;; Get the LST file name.
-          (setq lst-fname (buffer-file-name (current-buffer)))
-          ;; Kill the LST buffer.
-          (set-buffer-modified-p nil)
-          (kill-buffer (current-buffer))
-          ;; Open the LST file.
-          (find-file lst-fname)
-          ;; Restart OL mode.
-          (gams-outline)
-          (message "GAMS-OUTLINE buffer is updated!"))
-      (message "The LST file is not updated."))))
+    (cond
+     ((not (buffer-live-p lst-buf))
+      (message "No corresponding LST buffer!"))
+     ((not (and (setq lst-fname (buffer-file-name lst-buf))
+                (file-exists-p lst-fname)))
+      (message "The LST file does not exist."))
+     ;; `verify-visited-file-modtime' returns non-nil if the file has
+     ;; not changed on disk.
+     ((verify-visited-file-modtime lst-buf)
+      (message "The LST file is not updated."))
+     (t
+      ;; Move to the LST buffer.
+      (set-buffer lst-buf)
+      ;; Kill the OL buffer.
+      (kill-buffer cur-buf)
+      ;; Kill the LST buffer.
+      (set-buffer-modified-p nil)
+      (kill-buffer lst-buf)
+      ;; Open the LST file.
+      (find-file lst-fname)
+      ;; `find-file' has usually turned on `gams-lst-mode' already.
+      (unless (eq major-mode 'gams-lst-mode)
+        (gams-lst-mode))
+      ;; Open the new OL buffer at the old point.
+      (setq gams-lst-ol-buffer-point ol-point)
+      ;; Restart OL mode.
+      (gams-outline)
+      (message "GAMS-OUTLINE buffer is updated!")))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Codes for chaging viewable items in GAMS-OUTLINE mode.
