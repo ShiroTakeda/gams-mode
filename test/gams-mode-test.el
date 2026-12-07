@@ -855,6 +855,37 @@ Before the fix, these cases never returned."
     (should (string-match-p "^C-l      Recenter\\.$" doc))
     (should (string-match-p "^<return> Scroll up the OUTLINE buffer\\.$" doc))))
 
+;;; The description of GAMS-LST mode (TODO 17-5-12).
+
+(ert-deftest gams-mode-test-lst-mode-docstring ()
+  "The keys of GAMS-LST mode are shown, and the descriptions are aligned.
+The keys were shown as M-x outside GAMS-LST buffers, and DEL, which is
+not bound to `scroll-down', was described as a key for it."
+  (let ((doc (with-temp-buffer
+               (substitute-command-keys (documentation 'gams-lst-mode)))))
+    (should-not (string-match-p "M-x" doc))
+    (should-not (string-match-p "or DEL" doc))
+    ;; The descriptions start at column 10.
+    (dolist (line '("q         Close the buffer."
+                    "s/S       Jump to the next/previous SOLVE SUMMARY."
+                    "SPC       Scroll up."
+                    "<delete>  Scroll down."
+                    "d/f       Scroll the current buffer LST-1 up/down one line."
+                    "J/K       Scroll up/down two buffers LST-1 and LST-2 by a page."))
+      (should (string-match-p (concat "^" (regexp-quote line) "$") doc)))
+    (with-temp-buffer
+      (insert doc)
+      (goto-char (point-min))
+      ;; Every line that begins with a key of `gams-lst-mode-map' has its
+      ;; description at column 10.
+      (while (re-search-forward "^\\([^ \n]+\\) +[A-Z]" nil t)
+        (let ((keys (match-string 1))
+              (end (match-end 0)))
+          (when (cl-every (lambda (k) (commandp (lookup-key gams-lst-mode-map (kbd k))))
+                          (split-string keys "/"))
+            (goto-char end)
+            (should (equal (cons keys (1- (current-column))) (cons keys 10)))))))))
+
 ;;; Quitting the select-item mode of GAMS-OUTLINE (TODO 17-5-5).
 
 (ert-deftest gams-mode-test-ol-select-quit-discards-selection ()

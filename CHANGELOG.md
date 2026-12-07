@@ -11,6 +11,12 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* The description of GAMS-LST mode (`?` in an LST buffer, or `C-h f
+  gams-lst-mode`) now aligns the descriptions with the keys. The keys
+  are also shown when `C-h f gams-lst-mode` is used in other buffers;
+  they were shown as `M-x ...`. The description of `scroll-down` no
+  longer says that DEL can also be used, because DEL is not bound in
+  GAMS-LST mode.
 * In the select-item mode of GAMS-OUTLINE mode (`T`), `n`
   (`gams-ol-toggle-inf`) now toggles INF items, like the keys of the
   other item types. The key can be changed with `gams-os-inf`. It is

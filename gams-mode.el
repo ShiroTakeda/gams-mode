@@ -6212,36 +6212,36 @@ been used, and then `gams-lst-kill-buffer' switches to the GMS file.")
 
 The following commands are available in the GAMS-LST mode:
 
-\\[gams-lst-view-error] Jump to the error and show its number and meaning.
-\\[gams-lst-jump-to-error-file] Jump back to the error place in the program file.
-\\[gams-lst-jump-to-input-file] Jump to the input (GMS) file.
-\\[gams-lst-kill-buffer]        Close the buffer.
-\\[gams-lst-exit]       Close the buffer without switching to the input file.
-\\[gams-lst-file-summary]       Display Include File Summary.
-\\[gams-lst-help]       Display this help.
+\\<gams-lst-mode-map>\\[gams-lst-view-error]         Jump to the error and show its number and meaning.
+\\[gams-lst-jump-to-error-file]         Jump back to the error place in the program file.
+\\[gams-lst-jump-to-input-file]         Jump to the input (GMS) file.
+\\[gams-lst-kill-buffer]         Close the buffer.
+\\[gams-lst-exit]         Close the buffer without switching to the input file.
+\\[gams-lst-file-summary]         Display Include File Summary.
+\\[gams-lst-help]         Display this help.
 
-\\[gams-outline]        Start the GAMS-OUTLINE mode.
+\\[gams-outline]         Start the GAMS-OUTLINE mode.
 
-\\[gams-lst-solve-summary]/\\[gams-lst-solve-summary-back]      Jump to the next/previous SOLVE SUMMARY.
-\\[gams-lst-report-summary]/\\[gams-lst-report-summary-back]    Jump to the next/previous REPORT SUMMARY.
-\\[gams-lst-next-var]/\\[gams-lst-previous-var] Jump to the next/previous VAR entry.
-\\[gams-lst-next-equ]/\\[gams-lst-previous-equ] Jump to the next/previous EQU entry.
-\\[gams-lst-next-par]/\\[gams-lst-previous-par] Jump to the next/previous PARAMETER entry.
-\\[gams-lst-next-set]/\\[gams-lst-previous-set] Jump to the next/previous SET entry.
-\\[gams-lst-next-elt]/\\[gams-lst-previous-elt] Jump to the next/previous Equation Listing entry.
-\\[gams-lst-next-clt]/\\[gams-lst-previous-clt] Jump to the next/previous Column Listing entry.
+\\[gams-lst-solve-summary]/\\[gams-lst-solve-summary-back]       Jump to the next/previous SOLVE SUMMARY.
+\\[gams-lst-report-summary]/\\[gams-lst-report-summary-back]       Jump to the next/previous REPORT SUMMARY.
+\\[gams-lst-next-var]/\\[gams-lst-previous-var]       Jump to the next/previous VAR entry.
+\\[gams-lst-next-equ]/\\[gams-lst-previous-equ]       Jump to the next/previous EQU entry.
+\\[gams-lst-next-par]/\\[gams-lst-previous-par]       Jump to the next/previous PARAMETER entry.
+\\[gams-lst-next-set]/\\[gams-lst-previous-set]       Jump to the next/previous SET entry.
+\\[gams-lst-next-elt]/\\[gams-lst-previous-elt]       Jump to the next/previous Equation Listing entry.
+\\[gams-lst-next-clt]/\\[gams-lst-previous-clt]       Jump to the next/previous Column Listing entry.
 
-\\[gams-lst-query-jump-to-line] Jump to a line you specify.
-\\[gams-lst-jump-to-line]       Jump to the line referred to by \"at line N\" on the current line.
-\\[gams-lst-jump-to-input-file-2]       Jump to the place in the input file that matches the current line.
+\\[gams-lst-query-jump-to-line]         Jump to a line you specify.
+\\[gams-lst-jump-to-line]         Jump to the line referred to by \"at line N\" on the current line.
+\\[gams-lst-jump-to-input-file-2]         Jump to the place in the input file that matches the current line.
 
-\\[scroll-up]   Scroll up.
-\\[scroll-down] or DEL  Scroll down.
-\\[gams-lst-widen-window]       Widen the window.
-\\[gams-lst-split-window]       Split the window.
-\\[gams-lst-move-frame] Move frame.
-\\[gams-lst-resize-frame]       Resize frame.
-\\[gams-lst-move-cursor]        Move a cursor to the other window.
+\\[scroll-up]       Scroll up.
+\\[scroll-down]  Scroll down.
+\\[gams-lst-widen-window]         Widen the window.
+\\[gams-lst-split-window]         Split the window.
+\\[gams-lst-move-frame]         Move frame.
+\\[gams-lst-resize-frame]         Resize frame.
+\\[gams-lst-move-cursor]         Move a cursor to the other window.
 
 [Commands for Scrolling.]
 
@@ -6260,9 +6260,9 @@ Suppose that there are two windows displayed like
    |                  |
     ------------------
 
-\\[gams-lst-scroll-1]/\\[gams-lst-scroll-down-1]                Scroll the current buffer LST-1 up/down one line.
-\\[gams-lst-scroll-2]/\\[gams-lst-scroll-down-2]                Scroll the next buffer LST-2 up/down one line.
-\\[gams-lst-scroll-double]/\\[gams-lst-scroll-down-double]              Scroll two buffers LST-1 and LST-2 up/down one line.
+\\[gams-lst-scroll-1]/\\[gams-lst-scroll-down-1]       Scroll the current buffer LST-1 up/down one line.
+\\[gams-lst-scroll-2]/\\[gams-lst-scroll-down-2]       Scroll the next buffer LST-2 up/down one line.
+\\[gams-lst-scroll-double]/\\[gams-lst-scroll-down-double]       Scroll two buffers LST-1 and LST-2 up/down one line.
 
 Keyboard.
   _____________________________________________________________
@@ -6281,9 +6281,9 @@ i.e. scroll up/down the current buffer.
 
 The following are page scroll commands.  Just changed to upper case letters.
 
-\\[gams-lst-scroll-page-1]/\\[gams-lst-scroll-page-down-1]      Scroll up/down the current buffer LST-1 by a page.
-\\[gams-lst-scroll-page-2]/\\[gams-lst-scroll-page-down-2]      Scroll up/down the next buffer LST-2 by a page.
-\\[gams-lst-scroll-page-double]/\\[gams-lst-scroll-page-down-double]    Scroll up/down two buffers LST-1 and LST-2 by a page."
+\\[gams-lst-scroll-page-1]/\\[gams-lst-scroll-page-down-1]       Scroll up/down the current buffer LST-1 by a page.
+\\[gams-lst-scroll-page-2]/\\[gams-lst-scroll-page-down-2]       Scroll up/down the next buffer LST-2 by a page.
+\\[gams-lst-scroll-page-double]/\\[gams-lst-scroll-page-down-double]       Scroll up/down two buffers LST-1 and LST-2 by a page."
   (interactive)
   (kill-all-local-variables)
   (setq major-mode 'gams-lst-mode)
