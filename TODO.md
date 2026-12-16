@@ -68,8 +68,14 @@ reviewed and left unchanged on purpose:
 
 Remaining:
 
-- Check the first CI run on GitHub: the YAML, the tests on Emacs 25.1 and
-  27.1, and the installation of package-lint have not been checked.
+- Fix the CI on GitHub (Emacs 27.1 and snapshot). The ERT step has failed
+  since f675296 (2026-12-06). CI runs the tests after byte-compiling, and
+  under that condition `gams-mode-test-lxi-file-not-created` (added in
+  e694007) fails also on Windows: it replaces `gams-get-lst-filename` with
+  cl-letf, which has no effect because the defsubst is inlined. The failures
+  before e694007 have another cause, which is not known;
+  `gams-mode-test-load-template-file-without-cl-extra`, added in f675296, is
+  suspected, but it passes on Windows. Check the CI log.
 - package-lint reports six reserved key bindings: C-c C-g (two places),
   C-c C-h, F7, F8, and F9 in gams-mode-map and the template edit map. They are
   documented bindings and were kept, so the lint step uses continue-on-error.
@@ -114,6 +120,24 @@ Found in group 3 (TEMPLATE):
 Found in group 7 (LXI):
 
 - 17-7-8: In this environment (Windows 11, GAMS 54), `lxi/gamslxi.exe` crashes for every LST file tried (the LST files in `sample_gams_code` and the LST file made by running `lxi/gams-lxi-sample.gms` with GAMS 54): a segmentation fault from Git Bash, and exit code 5 from `call-process` in Emacs. It leaves an empty LXI file. With an empty LXI file, `gams-lxi-create-item-list` does not find "line=[N]" and signals `(wrong-type-argument integer-or-marker-p nil)`. The code before the fixes behaves the same. It is not known whether `gamslxi.exe` does not support the LST files of newer GAMS or whether the problem is in this environment. In Lisp, a message could be shown and the processing stopped if the LXI file is empty or has no "line=[N]". This was found while working on the LXI file creation item.
+
+### TODO 19. Follow-ups of requiring Emacs 27.1
+
+Version 8.0 requires Emacs 27.1 or later (it was 25.1). Remaining:
+
+- README.md and doc/gams-mode.texi do not say which versions of Emacs are
+  supported. Add "Emacs 27.1 or later".
+- BUGS_PROBLEMS.md says that gams-mode.el has been tested only in Emacs 29 and
+  is likely not to work well in older versions. Update it.
+- (Optional) Remove code for Emacs versions that are no longer supported: the
+  branches for XEmacs and Emacs 22 or earlier in gams-compatible-face, and the
+  fboundp checks of find-image (two places), make-frame, and
+  comment-or-uncomment-region. Keep the fboundp check of
+  w32-shell-dos-semantics, which is for the difference between operating
+  systems. The defvar of thing-at-point-file-name-chars in
+  gams-open-included-file must also be kept (see its comment).
+- The change has been tested on Emacs 28.1 and 31.1, but not on 27.1. Check the
+  result of CI on 27.1 after the CI is fixed (TODO 13).
 
 <!--
 --------------------

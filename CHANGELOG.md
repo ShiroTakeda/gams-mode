@@ -11,6 +11,8 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* GAMS mode now requires Emacs 27.1 or later. Emacs 25 and 26 are no
+  longer supported.
 * GAMS-OUTLINE mode now shows all scalar items of a display statement.
   Items after a string (for example, `display "text", x.l;`) and items
   of a different type from the first one (for example, a variable after

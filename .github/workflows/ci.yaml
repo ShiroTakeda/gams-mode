@@ -10,9 +10,6 @@ jobs:
     strategy:
       matrix:
         include:
-          - emacs: 25.1
-            ts: false
-            lint: true
           - emacs: 27.1
             ts: false
             lint: true

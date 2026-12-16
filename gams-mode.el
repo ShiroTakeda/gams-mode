@@ -6,7 +6,7 @@
 ;; Copyright (C) 2001-2026 Shiro Takeda
 ;; First Created: Sun Aug 19, 2001 12:48 PM
 ;; Version: 8.0
-;; Package-Requires: ((emacs "25.1"))
+;; Package-Requires: ((emacs "27.1"))
 ;; Keywords: languages, tools, GAMS
 ;; URL: https://github.com/ShiroTakeda/gams-mode
 
@@ -61,11 +61,6 @@
 ;; Silence byte-compiler warnings for external variables
 (defvar company-backends)  ; From company-mode
 (defvar w32-quote-process-args)
-
-;; Forward declarations
-;; Emacs 25.1 compatibility: next-error-select-buffer was added in Emacs 27.1
-;; Remove this declaration when minimum Emacs version is 27.1+
-(declare-function next-error-select-buffer "compile" (buffer))
 
 (defsubst gams-oddp (x)
   "Return t if X is odd."
@@ -4170,10 +4165,7 @@ STATE is the event description supplied to the process sentinel."
                                     (remove 'cucumber
                                             compilation-error-regexp-alist))))
 	  ;; Ensures that next-error jumps to errors in this buffer and not to the last compile buffer
-	  ;; Emacs 25.1 compatibility: next-error-select-buffer was added in Emacs 27.1
-	  ;; Remove the fboundp check when minimum Emacs version is 27.1+
-	  (when (fboundp 'next-error-select-buffer)
-	    (next-error-select-buffer (current-buffer)))
+	  (next-error-select-buffer (current-buffer))
           (let* ((code (process-exit-status proc))
                  (failure (cond ((eq status 'signal)
                                  (format "terminated by signal %d" code))
@@ -11595,9 +11587,9 @@ $batinclude or $include.  If the file does not exist, the file name
 with the extension \".gms\" is tried.  The file is opened in another
 window."
   (interactive)
-  ;; Emacs 25.1 compatibility: Declare dynamic variable to avoid
-  ;; "unused lexical variable" warning with lexical-binding: t
-  ;; This defvar can be removed when minimum Emacs version is 27.1+
+  ;; Declare the variable as special, because thingatpt.el may not be
+  ;; loaded yet.  Without this, the binding below would be lexical and
+  ;; would have no effect on `thing-at-point'.
   (defvar thing-at-point-file-name-chars)
   (let* ((thing-at-point-file-name-chars "~/A-Za-z0-9---_.${}#%,:\\\\")
          (temp-fname (gams-get-included-filename))
