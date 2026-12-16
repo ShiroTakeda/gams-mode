@@ -8,6 +8,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     strategy:
+      # Run the job of each Emacs version to the end even if another fails.
+      fail-fast: false
       matrix:
         include:
           - emacs: 27.1

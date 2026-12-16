@@ -268,16 +268,22 @@ Emacs in batch mode that loads only gams-mode."
                                    gams-user-template-alist)
                           (error (list 'error (error-message-string err)))))))))
          (process-environment (cons (concat "HOME=" dir) process-environment))
-         result)
+         ;; `default-directory' may start with "~", which would be expanded
+         ;; with the new HOME to a directory that does not exist.
+         (default-directory dir)
+         status result)
     (make-directory dir t)
     (let ((coding-system-for-write 'utf-8-unix))
       (with-temp-file file
         (insert ";;; -*- coding: utf-8 -*-\n((\"loop\" . \"loop(i,\\n);\"))\n")))
     (with-temp-buffer
-      (call-process emacs nil (list t nil) nil "-Q" "-batch" "-L" lib-dir
-                    "--eval" (prin1-to-string form))
+      ;; Include stderr, so that the output shows why the new Emacs failed.
+      (setq status (call-process emacs nil t nil "-Q" "-batch" "-L" lib-dir
+                                 "--eval" (prin1-to-string form)))
       (goto-char (point-min))
-      (should (re-search-forward "^RESULT: " nil t))
+      (ert-info ((format "%s (exit status: %s)\n%s" emacs status (buffer-string))
+                 :prefix "Subprocess: ")
+        (should (re-search-forward "^RESULT: " nil t)))
       (setq result (read (current-buffer))))
     (when (eq result 'cl-extra-loaded)
       (ert-skip "cl-extra is loaded together with gams-mode"))
@@ -1525,19 +1531,23 @@ The region was not corrected when it started at line 0."
 (ert-deftest gams-mode-test-lxi-file-not-created ()
   "No GAMS-LXI buffer is created if the LXI file cannot be created.
 The function went on and signaled an error when it read the LXI file."
-  (let* ((lst (expand-file-name "nolxi.lst" gams-mode-test--dir))
-         msg)
-    (with-temp-file lst (insert "LST\n"))
-    (with-temp-buffer
-      (rename-buffer "nolxi.gms" t)
-      (let ((lxi-name (concat "*" (buffer-name) "-LXI*")))
-        (cl-letf (((symbol-function 'gams-get-lst-filename) (lambda () lst))
-                  ((symbol-function 'gams-lxi-create-lxi-file) #'ignore)
-                  ((symbol-function 'message)
-                   (lambda (fmt &rest args) (setq msg (apply #'format fmt args)))))
-          (gams-lxi-create-lxi-buffer))
-        (should-not (get-buffer lxi-name))
-        (should (string-match-p "is not created" msg))))))
+  ;; Use real files.  `gams-get-lst-filename' is a defsubst, so replacing
+  ;; it with `cl-letf' has no effect if gams-mode.el is byte-compiled.
+  (gams-mode-test--file "nolxi.lst" "LST\n")
+  (let ((gms-buf (find-file-noselect
+                  (gams-mode-test--file "nolxi.gms" "set i;\n")))
+        msg)
+    (unwind-protect
+        (with-current-buffer gms-buf
+          (let ((lxi-name (concat "*" (buffer-name) "-LXI*")))
+            (cl-letf (((symbol-function 'gams-lxi-create-lxi-file) #'ignore)
+                      ((symbol-function 'message)
+                       (lambda (fmt &rest args)
+                         (setq msg (apply #'format fmt args)))))
+              (gams-lxi-create-lxi-buffer))
+            (should-not (get-buffer lxi-name))
+            (should (string-match-p "nolxi\\.lxi is not created" msg))))
+      (kill-buffer gms-buf))))
 
 ;;; The help of GAMS-LXI mode (TODO 17-7-7).
 
