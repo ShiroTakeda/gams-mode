@@ -1553,6 +1553,132 @@ The function went on and signaled an error when it read the LXI file."
             (should (string-match-p "^D/F +Scroll" (buffer-string))))
         (kill-buffer "*LXI-HELP*")))))
 
+;;; Items below the first line of a display output in GAMS-OUTLINE mode.
+
+(defun gams-mode-test--ol-items (&rest lines)
+  "Return the OUTLINE items of an LST buffer that consists of LINES.
+Each item has the form (LINE TYPE NAME EXPL), where LINE is the line
+number of the item.  Check that the serial numbers are consecutive."
+  (with-temp-buffer
+    (insert (mapconcat #'identity lines "\n"))
+    (let ((alist (gams-ol-make-alist-lisp (current-buffer)))
+          (num 0))
+      (mapcar (lambda (item)
+                (setq num (1+ num))
+                (should (equal (car item) num))
+                (cons (line-number-at-pos (nth 1 item)) (nthcdr 2 item)))
+              alist))))
+
+(ert-deftest gams-mode-test-ol-display-string-first ()
+  "The items after a string in a display statement are found.
+The text is a part of the LST file of outline-sample.gms.  Only the
+strings were found."
+  (should
+   (equal
+    (gams-mode-test--ol-items
+     "----    275 Current transport cost:"
+     "            PARAMETER vt                   =        1.300  Value of transport cost"
+     ""
+     "----    289 Initail values"
+     "            VARIABLE wone.L                =        1.014  Nominal wage of region one"
+     "            VARIABLE wtwo.L                =        0.998  Nominal wage of region two"
+     "            VARIABLE omeone.L              =        0.928  Real wage of region one"
+     "            VARIABLE ometwo.L              =        0.992  Real wage of region two"
+     "\fGAMS 54.7.0  8b4e16d1 Nov 9, 2026           WEX-WEI x86 64bit/MS Windows"
+     "A sample program for GAMS-OUTLINE mode."
+     "Equation Listing    SOLVE fkv Using MCP From line 293"
+     "")
+    '((1 "OTH" "" "Current transport cost:")
+      (2 "PAR" "vt" "=        1.300  Value of transport cost")
+      (4 "OTH" "" "Initail values")
+      (5 "VRI" "wone.L" "=        1.014  Nominal wage of region one")
+      (6 "VRI" "wtwo.L" "=        0.998  Nominal wage of region two")
+      (7 "VRI" "omeone.L" "=        0.928  Real wage of region one")
+      (8 "VRI" "ometwo.L" "=        0.992  Real wage of region two")
+      (11 "INF" "Equation Listing" "SOLVE fkv Using MCP From line 293")))))
+
+(ert-deftest gams-mode-test-ol-display-mixed-types ()
+  "Items of different types in one display statement are found."
+  (should
+   (equal
+    (gams-mode-test--ol-items
+     "----     10 PARAMETER a  =  1.000  Par a"
+     "            VARIABLE x.L  =  2.000  Var x"
+     "            EQUATION e.M  =  3.000  Equ e"
+     "            PARAMETER b  =  4.000  Par b"
+     ""
+     "----     11 VARIABLE y.L  =  5.000  Var y"
+     "            PARAMETER c  =  6.000  Par c"
+     "")
+    '((1 "PAR" "a" "=  1.000  Par a")
+      (2 "VRI" "x.L" "=  2.000  Var x")
+      (3 "VRI" "e.M" "=  3.000  Equ e")
+      (4 "PAR" "b" "=  4.000  Par b")
+      (6 "VRI" "y.L" "=  5.000  Var y")
+      (7 "PAR" "c" "=  6.000  Par c")))))
+
+(ert-deftest gams-mode-test-ol-display-special-comment ()
+  "The items after a special comment in a display statement are found."
+  (let ((gams-special-comment-symbol "@"))
+    (should
+     (equal
+      (gams-mode-test--ol-items
+       "----     10 @ Comment"
+       "            PARAMETER a  =  1.000  Par a"
+       "")
+      '((1 "COM" "Comment" nil)
+        (2 "PAR" "a" "=  1.000  Par a"))))))
+
+(ert-deftest gams-mode-test-ol-display-strings-not-items ()
+  "The second and later strings in a display statement are not items.
+A string that begins with the name of a type in lower case is not
+mistaken for an item, and the items after the strings are found."
+  (should
+   (equal
+    (gams-mode-test--ol-items
+     "----     10 First string"
+     "            parameter values are as follows"
+     "            VARIABLE x.L  =  2.000  Var x"
+     "")
+    '((1 "OTH" "" "First string")
+      (3 "VRI" "x.L" "=  2.000  Var x")))))
+
+(ert-deftest gams-mode-test-ol-display-region ()
+  "Only the lines that belong to the display output are searched."
+  ;; After an empty line.
+  (should
+   (equal
+    (gams-mode-test--ol-items
+     "----     10 First string" ""
+     "            VARIABLE x.L  =  2.000  Var x" "")
+    '((1 "OTH" "" "First string"))))
+  ;; The next "----" without an empty line is not skipped.
+  (should
+   (equal
+    (gams-mode-test--ol-items
+     "----     10 First string"
+     "----     11 Second string"
+     "            VARIABLE x.L  =  2.000  Var x" "")
+    '((1 "OTH" "" "First string")
+      (2 "OTH" "" "Second string")
+      (3 "VRI" "x.L" "=  2.000  Var x"))))
+  ;; The output at the end of the buffer, without an empty line.
+  (should
+   (equal
+    (gams-mode-test--ol-items
+     "----     10 First string"
+     "            VARIABLE x.L  =  2.000  Var x")
+    '((1 "OTH" "" "First string")
+      (2 "VRI" "x.L" "=  2.000  Var x"))))
+  ;; The solution listing has no line number after "----".
+  (should
+   (equal
+    (mapcar #'cadr
+            (gams-mode-test--ol-items
+             "---- VAR x  Var x"
+             "            VARIABLE y.L  =  2.000  Var y" ""))
+    '("VAR"))))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here

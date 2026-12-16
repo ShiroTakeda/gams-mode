@@ -13733,6 +13733,34 @@ end of the buffer."
   "Regexp matching the beginning of the items in LST files.
 It is used by `gams-ol-make-alist-lisp'.")
 
+(defun gams-ol-display-sub-items ()
+  "Return the items below the first line of a display output in an LST file.
+Point must be on the line beginning with \"----\".  If a display
+statement has several elements, GAMS writes \"----\" only on the line of
+the first one.  The scalar elements after it are written on the
+following lines, up to an empty line, a page break or the next \"----\".
+
+Each element of the value has the form (POS TYPE NAME EXPL) and is in
+the order of the buffer.  See `gams-ol-make-alist-lisp' for their
+meanings.  Lines of strings are ignored.  Point moves to the end of the
+last item, or to the end of the current line if there is no item."
+  (let ((case-fold-search nil)          ; GAMS writes the types in upper case.
+        items limit)
+    (end-of-line)
+    (save-excursion
+      (re-search-forward "\n\n\\|\n----\\|\f" nil 'move)
+      (setq limit (point)))
+    (while (re-search-forward
+            "^[ ]+\\(SET\\|PARAMETER\\|VARIABLE\\|EQUATION\\)[ ]+\\([^ \n]+\\)[ ]+\\([^\n\f]*\\)"
+            limit t)
+      (setq items
+            (cons (cons (line-beginning-position)
+                        (gams-ol-store-point
+                         (member (match-string 1) '("VARIABLE" "EQUATION"))))
+                  items))
+      (end-of-line))
+    (nreverse items)))
+
 (defun gams-ol-make-alist-lisp (buffer)
   "Return the alist of all items found in the LST buffer BUFFER.
 Each element has the form (NUM POS TYPE NAME EXPL).  NUM is the serial
@@ -13743,7 +13771,7 @@ explanatory text or a summary of its content."
   (let ((co 0) ; co
         (malist nil) ; alist
         (case-fold-search t)
-        pobeg mpoint mlist matched lmatched)
+        pobeg mpoint mlist matched lmatched displayed)
     (with-current-buffer
         buffer
       (goto-char (point-min))
@@ -13761,6 +13789,8 @@ explanatory text or a summary of its content."
          ;; The case for VAR, EQU, SET, PAR, COM.
          ((equal matched "----")
           (setq pobeg (1+ (line-end-position)))
+          ;; Only the output of display has a line number after "----".
+          (setq displayed (looking-at "[ ]+[0-9]+[ ]"))
           (cond
            ;; set.
            ((looking-at "[ ]+[0-9]*[ ]*\\(set\\)[ ]+\\([^ \n]+\\)[ ]+\\([^\n]*\\)")
@@ -13780,22 +13810,7 @@ explanatory text or a summary of its content."
             (setq malist
                   (cons
                    (append (list co mpoint) mlist) malist))
-            (end-of-line)
-            ;; Subprocess
-            (let (po-sub)
-              (save-excursion
-                (re-search-forward "\\(\n\n\\|\f\\)" nil t)
-                (setq po-sub (point)))
-              (while
-                  (re-search-forward
-                   "^[ ]+\\(parameter\\)[ ]+\\([^ \n]+\\)[ ]+\\([^\n\f]*\\)"
-                   po-sub t)
-                (setq mpoint (line-beginning-position))
-                (setq co (1+ co))
-                (setq mlist (gams-ol-store-point))
-                (setq malist
-                      (cons (append (list co mpoint) mlist) malist))
-                (end-of-line))))
+            (end-of-line))
            ;; VARIABLE.
            ((looking-at
              "[ ]+[0-9]*[ ]*\\(variable\\|equation\\)[ ]+\\([^ \n]+\\)[ ]+\\([^\n\f]*\\)")
@@ -13804,21 +13819,7 @@ explanatory text or a summary of its content."
             (setq mlist (gams-ol-store-point t))
             (setq malist
                   (cons (append (list co mpoint) mlist) malist))
-            (end-of-line)
-            ;; subprocess
-            (let (po-sub)
-              (save-excursion
-                (re-search-forward "\\(\n\n\\|\f\\)" nil t)
-                (setq po-sub (point)))
-              (while
-                  (progn
-                    (re-search-forward "^[ ]+\\(variable\\|equation\\)[ ]+\\([^ \n]+\\)[ ]+\\([^\n\f]*\\)" po-sub t))
-                (setq mpoint (line-beginning-position))
-                (setq co (1+ co))
-                (setq mlist (gams-ol-store-point t))
-                (setq malist
-                      (cons (append (list co mpoint) mlist) malist))
-                (end-of-line))))
+            (end-of-line))
            ;; VAR.
            ((looking-at "[ ]+\\(VAR\\)[ ]+\\([^ \n]+\\)[ ]+\\([^\n]*\\)")
             (setq mpoint (line-beginning-position))
@@ -13857,7 +13858,12 @@ explanatory text or a summary of its content."
               (setq co (1+ co))
               (setq malist
                     (cons (list co mpoint "OTH" "" ma-oth) malist))
-              (end-of-line)))))
+              (end-of-line))))
+          ;; The other elements of the same display statement.
+          (when displayed
+            (dolist (item (gams-ol-display-sub-items))
+              (setq co (1+ co))
+              (setq malist (cons (cons co item) malist)))))
          ;; REPORT SUMMARY
          ((equal matched "**** REPORT SUMMARY :")
           (let (rep-co)

@@ -11,6 +11,10 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* GAMS-OUTLINE mode now shows all scalar items of a display statement.
+  Items after a string (for example, `display "text", x.l;`) and items
+  of a different type from the first one (for example, a variable after
+  a parameter) were not shown.
 * Add an "Assisted-by" line to the header of `gams-mode.el` to show
   that an AI assistant (Claude) was used in the development.
 * In GAMS-LXI mode, `i` (`gams-lxi-jump-to-gms-file`) now asks

@@ -12,6 +12,8 @@ A Japanese version of this file is in TODO_ja.md. Keep the two files in sync.
 
 ## TODO A command that converts equations to LaTeX format.
 
+- A feature that converts models written in GAMS to LaTeX equations.
+
 ## Items from the code review of gams-mode.el (2026-12-02)
 
 Line numbers refer to gams-mode.el at the time of the review. The fixed
@@ -107,11 +109,11 @@ TODO_done.md.
 
 Found in group 3 (TEMPLATE):
 
-- `doc/refcard-gams.tex` is out of date as a whole (version 6.16, dated 2024-07-08). Only the GAMS--TEMPLATE mode section was fixed. Check whether the other sections match the current keys, and decide what to do with the version and the date.
+- 17-3-13: `doc/refcard-gams.tex` is out of date as a whole (version 6.16, dated 2024-07-08). Only the sections of GAMS--TEMPLATE mode (17-3-10) and GAMS-OUTLINE mode (17-5-13) were fixed. Check whether the other sections match the current keys, and decide what to do with the version and the date.
 
 Found in group 7 (LXI):
 
-- In this environment (Windows 11, GAMS 54), `lxi/gamslxi.exe` crashes for every LST file tried (the LST files in `sample_gams_code` and the LST file made by running `lxi/gams-lxi-sample.gms` with GAMS 54): a segmentation fault from Git Bash, and exit code 5 from `call-process` in Emacs. It leaves an empty LXI file. With an empty LXI file, `gams-lxi-create-item-list` does not find "line=[N]" and signals `(wrong-type-argument integer-or-marker-p nil)`. The code before the fixes behaves the same. It is not known whether `gamslxi.exe` does not support the LST files of newer GAMS or whether the problem is in this environment. In Lisp, a message could be shown and the processing stopped if the LXI file is empty or has no "line=[N]". This was found while working on the LXI file creation item.
+- 17-7-8: In this environment (Windows 11, GAMS 54), `lxi/gamslxi.exe` crashes for every LST file tried (the LST files in `sample_gams_code` and the LST file made by running `lxi/gams-lxi-sample.gms` with GAMS 54): a segmentation fault from Git Bash, and exit code 5 from `call-process` in Emacs. It leaves an empty LXI file. With an empty LXI file, `gams-lxi-create-item-list` does not find "line=[N]" and signals `(wrong-type-argument integer-or-marker-p nil)`. The code before the fixes behaves the same. It is not known whether `gamslxi.exe` does not support the LST files of newer GAMS or whether the problem is in this environment. In Lisp, a message could be shown and the processing stopped if the LXI file is empty or has no "line=[N]". This was found while working on the LXI file creation item.
 
 <!--
 --------------------
