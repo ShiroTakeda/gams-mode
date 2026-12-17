@@ -109,9 +109,10 @@ Stable.  Add the archive to @code{package-archives} in
 
 Then run @kbd{M-x package-refresh-contents RET} followed by
 @kbd{M-x package-install RET gams-mode RET}.  The MELPA build installs
-the Lisp sources that power the major modes.  Optional sample files and
-documentation remain in the repository and may be downloaded
-separately.
+the Lisp sources that power the major modes.  It does not include the
+sample files, such as @file{gams-template.txt} and
+@file{gams-setting-sample.el}.  Download them from the GitHub repository,
+@url{https://github.com/ShiroTakeda/gams-mode}.
 
 When the GAMS executable is not available on the @env{PATH}, set
 @code{gams-process-command-name} to its absolute location, e.g.
@@ -456,8 +457,9 @@ sources.
 Templates allow frequently used code fragments to be inserted quickly.
 GAMS Template mode offers commands to create, rename, delete, and
 reorder template entries.  The default template file is
-@file{~/.emacs.d/gams-template.txt}.  A sample file ships with the
-package.
+@file{~/.emacs.d/gams-template.txt}.  A sample file,
+@file{gams-template.txt}, is available in the GitHub repository
+(@pxref{Installing GAMS Mode}).
 
 @findex gams-temp-change-template-file
 To use another template file, type @kbd{f} in GAMS Template mode or
@@ -811,8 +813,9 @@ manuals inside Emacs.
 
 @section Sample resources
 
-The distribution includes sample files that illustrate the mode's
-features:
+The GitHub repository, @url{https://github.com/ShiroTakeda/gams-mode},
+includes sample files that illustrate the mode's features.  They are not
+included in the MELPA package.
 
 @itemize
 @item @file{sample_gams_code/} contains models referenced by the

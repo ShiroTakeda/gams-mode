@@ -184,7 +184,7 @@ To use MELPA, add the following code to your `init.el` file:
 
 If you want to use a stable version, use GAMS mode from melpa-stable. If you want to use a developing version, use GAMS mode from melpa.
 
-Note that it installs only the `gams-mode.el` file and does not install sample files or explanatory files. To use GAMS mode, you should first read the [GAMS mode website](https://github.com/ShiroTakeda/gams-mode/).
+Note that the MELPA package does not include the sample files, such as `gams-template.txt`, `gams-setting-sample.el`, and the files in `sample_gams_code`. Download them from the [GitHub repository](https://github.com/ShiroTakeda/gams-mode/). To use GAMS mode, you should first read the [GAMS mode website](https://github.com/ShiroTakeda/gams-mode/).
 
 If the GAMS system folder is not included in the PATH environment variable, you need to set the GAMS system folder to PATH or set the full path to `gams.exe` in the variable `gams-process-command-name`. For example, if your `gams.exe` is located at `C:/GAMS/42/`, add the following line to `init.el`:
 
@@ -194,9 +194,9 @@ If the GAMS system folder is not included in the PATH environment variable, you 
 
 These settings are generally sufficient. With them, when you open a file with the extension "gms" ("lst"), GAMS mode (GAMS-LST mode) will start automatically.
 
-A sample settings file (`gams-setting-sample.el`) is distributed with this package. Please read it as well.
+A sample settings file ([`gams-setting-sample.el`](gams-setting-sample.el)) is available in the GitHub repository. Please read it as well.
 
-If you want to use GAMS-TEMPLATE mode, copy the sample template file `gams-template.txt` to `~/.emacs.d/`. This sample file contains many useful templates for writing GMS files.
+If you want to use GAMS-TEMPLATE mode, download the sample template file [`gams-template.txt`](gams-template.txt) from the GitHub repository and copy it to `~/.emacs.d/`. This sample file contains many useful templates for writing GMS files.
 
 There are several Lisp variables that determine the important behaviors of GAMS and GAMS mode. Please read the customization section below.
 

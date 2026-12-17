@@ -87,22 +87,6 @@ Remaining:
   recipe, the manual installation steps, and load-path settings of users.
   Reconsider it after the tests cover more code.
 
-### TODO 15. Follow-ups from item 11.
-
-- The message for an unreadable user data file shows "#<killed buffer>", as in
-  "End of file during parsing: #<killed buffer>", which does not tell the user
-  where the error is.
-
-### TODO 16. Sample files are not in the MELPA package.
-
-The MELPA recipe does not include the sample template file gams-template.txt
-or gams-setting-sample.el, but doc/gams-mode.texi says of the template file
-"A sample file ships with the package." Users who install from MELPA cannot
-find these files. Either add them to the recipe in melpa/melpa (this needs a
-pull request to MELPA) or change the manual and README.md to say that the
-files are in the GitHub repository. (The info manual is missing from MELPA
-Stable 7.1 only because that tag predates doc/gams-mode.texi in the recipe.)
-
 ### TODO 17: DOCSTRING
 
 Problems found while revising the docstrings. They are not docstring
@@ -163,6 +147,14 @@ What to change:
 Checked: GAMS 50, 53, and 54 on Windows create the LXI file with `IDE=1`, also in
 another directory given with `o=`. The LST file is the same except for times and
 paths. Not checked: GAMS 49 or earlier, Linux, and macOS.
+
+### TODO 21. The message for an unreadable template file does not show the line
+
+If a parenthesis or a string is not closed in the template file,
+gams-temp-load-template-file shows "Invalid template file FILE: End of file
+during parsing:  *temp*", which does not tell the user where the error is. The
+same problem was fixed for the user data file (TODO 15). Report the line number
+in the same way as gams--read-user-data. Found on 2026-12-17.
 
 <!--
 --------------------

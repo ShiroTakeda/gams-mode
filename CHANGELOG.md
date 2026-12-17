@@ -11,6 +11,10 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* README.md and the manual now say that the sample files, such as
+  `gams-template.txt` and `gams-setting-sample.el`, are not in the
+  MELPA package and can be downloaded from the GitHub repository. The
+  manual said that a sample template file ships with the package.
 * README.md, the manual, and BUGS_PROBLEMS.md now say that GAMS mode
   requires Emacs 27.1 or later. README.md and the manual also say that
   `setopt`, which is used in the examples, needs Emacs 29.1, and that

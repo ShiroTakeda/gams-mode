@@ -92,6 +92,17 @@ the snapshot build with package-lint-main-file set to gams-mode.el.
 - Checked, no change needed: the MELPA package includes gams-commands.txt and
   gams-commands-dollar.txt. The MELPA recipe lists both files in :files, and
   the packages on MELPA (20260121.924) and MELPA Stable (7.1) contain them.
+- (Fixed in b247364, 2026-12-04) The message for an unreadable user data file
+  showed "#<killed buffer>", as in "End of file during parsing: #<killed
+  buffer>". It now shows the line number. The ERT test
+  `gams-mode-test-read-user-data-error-messages` checks it.
+
+### TODO 16. Sample files are not in the MELPA package (done).
+
+- (Fixed in README.md and doc/gams-mode.texi, 2026-12-17) The documents
+  now say that the sample files, such as gams-template.txt and
+  gams-setting-sample.el, are not in the MELPA package and can be downloaded from
+  the GitHub repository. The MELPA recipe was not changed.
 
 ### TODO 17: DOCSTRING (fixed items)
 
