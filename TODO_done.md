@@ -211,6 +211,17 @@ Found in group 7 (LXI):
   w32-shell-dos-semantics and the defvar of thing-at-point-file-name-chars were
   kept on purpose.
 
+### TODO 21. The message for an unreadable template file does not show the line (fixed)
+
+- (Fixed in gams-mode.el, 2026-12-17) If a parenthesis or a string was not
+  closed in the template file, `gams-temp-load-template-file` showed "End of file
+  during parsing:  *temp*". It now shows the line of the innermost unclosed
+  parenthesis or string, which the new function `gams--template-unclosed-line`
+  finds. The line where the expression begins, which is shown for the user data
+  file, is not useful here, because the whole file is one list. The line of an
+  invalid read syntax is also shown. The ERT test
+  `gams-mode-test-load-template-file-error-lines` was added.
+
 <!--
 --------------------
 Local Variables:

@@ -148,14 +148,6 @@ Checked: GAMS 50, 53, and 54 on Windows create the LXI file with `IDE=1`, also i
 another directory given with `o=`. The LST file is the same except for times and
 paths. Not checked: GAMS 49 or earlier, Linux, and macOS.
 
-### TODO 21. The message for an unreadable template file does not show the line
-
-If a parenthesis or a string is not closed in the template file,
-gams-temp-load-template-file shows "Invalid template file FILE: End of file
-during parsing:  *temp*", which does not tell the user where the error is. The
-same problem was fixed for the user data file (TODO 15). Report the line number
-in the same way as gams--read-user-data. Found on 2026-12-17.
-
 <!--
 --------------------
 Local Variables:

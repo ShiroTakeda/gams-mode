@@ -243,6 +243,36 @@ so undo is enabled in it."
                      (gams-mode-test--file "temp-bad.txt" text))))
     (should-not gams-template-file-already-loaded)))
 
+(ert-deftest gams-mode-test-load-template-file-error-lines ()
+  "Read errors of the template file report the line (TODO 21).
+The message was \"End of file during parsing:  *temp*\"."
+  (gams-mode-test--with-template-state
+    (dolist (case '(;; The list is not closed.
+                    ("((\"a\" . \"b\")\n (\"c\" . \"d\")\n"
+                     . "the parenthesis or string at line 1 is not closed")
+                    ;; The last entry is not closed.
+                    (";; comment (\n((\"a\" . \"b\")\n (\"c\" . \"d\"\n"
+                     . "the parenthesis or string at line 3 is not closed")
+                    ;; The last string is not closed.
+                    ("((\"a\" . \"b\")\n (\"c\" .\n  \"d(\n))\n"
+                     . "the parenthesis or string at line 3 is not closed")
+                    (";; no list\n" . "no template list is found")
+                    ("" . "no template list is found")))
+      (let ((file (gams-mode-test--file "temp-line.txt" (car case))))
+        (should (equal (error-message-string
+                        (should-error (gams-temp-load-template-file file)))
+                       (format "Invalid template file %s: %s"
+                               file (cdr case))))))
+    ;; Emacs 28 or earlier reports "#" instead of "#<".
+    (should (string-match-p
+             ": invalid read syntax \"#<?\" at line 2\\'"
+             (error-message-string
+              (should-error (gams-temp-load-template-file
+                             (gams-mode-test--file
+                              "temp-line.txt"
+                              "((\"a\" . \"b\")\n (\"c\" . #<x>))\n"))))))
+    (should-not gams-template-file-already-loaded)))
+
 (ert-deftest gams-mode-test-load-template-file-without-cl-extra ()
   "A template file can be loaded before cl-extra is loaded.
 cl-extra is already loaded in this Emacs, so the test runs a new

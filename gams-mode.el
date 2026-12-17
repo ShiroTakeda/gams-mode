@@ -7675,6 +7675,15 @@ GAMS-TEMPLATE-EDIT buffer.")
   "Return a digest of the decoded template text in the current buffer."
   (secure-hash 'sha256 (encode-coding-string (buffer-string) 'utf-8-unix)))
 
+(defun gams--template-unclosed-line ()
+  "Return the line of the innermost unclosed string or parenthesis.
+The whole current buffer is checked with the current syntax table.
+Return nil if nothing is left open at the end of the buffer."
+  (let* ((state (parse-partial-sexp (point-min) (point-max)))
+         (pos (or (and (nth 3 state) (nth 8 state))
+                  (nth 1 state))))
+    (and pos (line-number-at-pos pos))))
+
 (defun gams-temp-load-template-file (file)
   "Read the template list from FILE and make it the current list.
 FILE must contain one list whose elements are (NAME . CONTENT), where
@@ -7692,6 +7701,22 @@ loaded."
                   ;; cannot be loaded while `read-circle' is nil.
                   (let ((read-circle nil))
                     (read (current-buffer)))
+                ;; The data of these read errors do not tell the line.
+                ;; The file is one list, so the line where the list
+                ;; begins is not useful either.
+                (end-of-file
+                 (let ((line (gams--template-unclosed-line)))
+                   (if line
+                       (error "Invalid template file %s: the parenthesis or string at line %d is not closed"
+                              file line)
+                     (error "Invalid template file %s: no template list is found"
+                            file))))
+                (invalid-read-syntax
+                 (error "Invalid template file %s: invalid read syntax %S at line %d"
+                        file (nth 1 err)
+                        (if (natnump (nth 2 err))
+                            (nth 2 err)
+                          (line-number-at-pos))))
                 (error (error "Invalid template file %s: %s"
                               file (error-message-string err))))))
         (forward-comment (point-max))

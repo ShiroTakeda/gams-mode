@@ -11,6 +11,9 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* If the template file has a syntax error, such as an unclosed
+  parenthesis, the error message now shows the line number. It showed
+  only "End of file during parsing:  *temp*".
 * README.md and the manual now say that the sample files, such as
   `gams-template.txt` and `gams-setting-sample.el`, are not in the
   MELPA package and can be downloaded from the GitHub repository. The
