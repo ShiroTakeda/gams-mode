@@ -22,6 +22,9 @@ Version 8.1
   inserts a dollar sign again.
 * Keys that users bind to `newline-and-indent` in `gams-mode-map` are no
   longer replaced with `gams-newline-and-indent`.
+* Update BUGS_PROBLEMS.md. The example for the TAB key caused an error
+  in `init.el`, and now uses `gams-mode-hook`. File names with spaces and
+  parentheses can be used, but those with commas cause problems.
 
 
 Version 8.0
