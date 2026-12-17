@@ -1061,8 +1061,7 @@ It is used in `gams-insert-dollar-control' and created from
 if `gams-use-mpsge' is non-nil, `gams-statement-mpsge'.")
 
 ;;; From EPO.
-(defconst gams-frame-feature-p
-  (and (fboundp 'make-frame) window-system))
+(defconst gams-frame-feature-p window-system)
 
 ;; This regular expression
 (defsubst gams-regexp-opt (strings &optional paren)
@@ -1338,38 +1337,11 @@ It is used for font-lock of level 2.")
 
 (defun gams-compatible-face (inherits specs)
   "Taken from `org-compatible-face'.
-If INHERITS is an existing face and if the Emacs version supports it,
-just inherit the face.  If INHERITS is set and the Emacs version does
-not support it, copy the face specification from the inheritance face.
-If INHERITS is not given and SPECS is, use SPECS to define the face."
-  (when (and inherits (facep inherits) (not specs))
-    (setq specs (or specs
-                    (get inherits 'saved-face)
-                    (get inherits 'face-defface-spec))))
-  (cond
-   ((and inherits (facep inherits)
-         (not (featurep 'xemacs))
-         (>= emacs-major-version 22)
-         ;; do not inherit outline faces before Emacs 23
-         (or (>= emacs-major-version 23)
-             (not (string-match "\\`outline-[0-9]+"
-                                (symbol-name inherits)))))
-    (list (list t :inherit inherits)))
-   ((or (featurep 'xemacs) (< emacs-major-version 22))
-    ;; These do not understand the `min-colors' attribute.
-    (let (r e a)
-      (while (setq e (pop specs))
-        (cond
-         ((memq (car e) '(t default)) (push e r))
-         ((setq a (member '(min-colors 8) (car e)))
-          (nconc r (list (cons (cons '(type tty) (delq (car a) (car e)))
-                               (cdr e)))))
-         ((setq a (assq 'min-colors (car e)))
-          (setq e (cons (delq a (car e)) (cdr e)))
-          (or (assoc (car e) r) (push e r)))
-         (t (or (assoc (car e) r) (push e r)))))
-      (nreverse r)))
-   (t specs)))
+If INHERITS is an existing face, just inherit the face.  Otherwise use
+SPECS to define the face."
+  (if (and inherits (facep inherits))
+      (list (list t :inherit inherits))
+    specs))
 
 ;;; Faces for GAMS mode.
 
@@ -3290,8 +3262,7 @@ The following commands are available in GAMS mode:
   (setq font-lock-mark-block-function 'gams-font-lock-mark-block-function)
   ;; Local variables to store window configurations.
   (make-local-variable 'gams-temp-window)
-  (when (and gams-display-small-logo
-             (fboundp 'find-image))
+  (when gams-display-small-logo
     (gams-add-mode-line))
   ;; `gams-mode-hook' is run by `define-derived-mode' after the body.
   (setq buffer-invisibility-spec '((gams . t) (outline . t)))
@@ -3408,8 +3379,7 @@ Cycle through overview, contents and showing all, like
   (mapcar #'(lambda (x) (car x)) alist))
 
 ;; `gams-comment-or-uncomment-region' is aliased as `comment-or-uncomment-region'.
-(if (fboundp 'comment-or-uncomment-region)
-    (fset 'gams-comment-or-uncomment-region 'comment-or-uncomment-region))
+(fset 'gams-comment-or-uncomment-region 'comment-or-uncomment-region)
 
 (defun gams-statement-update ()
   "Update `gams-statement-alist' and `gams-dollar-control-alist'."
@@ -16340,16 +16310,57 @@ show the item on the new line.")
 (defun gams-lxi-create-lxi-file (lst)
   "Run `gams-lxi-command-name' to create the LXI file from the LST file LST.
 The LXI file has the same name as LST, with the extension
-`gams-lxi-extension'.  The output of the program is discarded."
+`gams-lxi-extension'.  The output of the program is discarded.  If the
+program fails or is interrupted with \\[keyboard-quit], the incomplete
+LXI file is deleted."
   (let* ((lxi-name (concat (file-name-sans-extension lst) "." gams-lxi-extension))
          (out-buf (get-buffer-create " *temp-lxi*")))
-    (call-process gams-lxi-command-name nil out-buf nil lst lxi-name)
-    (kill-buffer out-buf)))
+    (unwind-protect
+        (condition-case nil
+            ;; The exit status is a string if the program is killed by a
+            ;; signal.
+            (unless (equal 0 (call-process gams-lxi-command-name nil out-buf nil
+                                           lst lxi-name))
+              (ignore-errors (delete-file lxi-name)))
+          (quit
+           (ignore-errors (delete-file lxi-name))
+           (signal 'quit nil)))
+      (kill-buffer out-buf))))
+
+(defun gams-lxi-file-usable-p (lxi)
+  "Return non-nil if the LXI file LXI exists and is not empty.
+The program `gams-lxi-command-name' leaves an empty file if it crashes."
+  (let ((size (nth 7 (file-attributes lxi))))
+    (and size (> size 0))))
+
+(defun gams-lxi-count-lst-lines (lst)
+  "Return the number of lines of the LST file LST.
+The file is read in parts because it can be very large."
+  (let ((size (nth 7 (file-attributes lst)))
+        (chunk 4194304)
+        (pos 0)
+        (count 0)
+        last-char)
+    (with-temp-buffer
+      (set-buffer-multibyte nil)
+      (while (< pos size)
+        (erase-buffer)
+        (insert-file-contents-literally lst nil pos (min size (+ pos chunk)))
+        (goto-char (point-min))
+        (while (search-forward "\n" nil t)
+          (setq count (1+ count)))
+        (setq last-char (char-before (point-max))
+              pos (+ pos chunk))))
+    ;; The last line may not end with a newline.
+    (if (memq last-char '(nil ?\n))
+        count
+      (1+ count))))
 
 (defun gams-lxi-create-item-list ()
   "Create the list of items from the LXI file in the current buffer.
 Return a list of the form (TOTAL-LINES ITEMS).  TOTAL-LINES is the
-number of lines of the LST file, read from \"line=[N]\" at the end.
+number of lines of the LST file, read from \"line=[N]\" at the end, or
+nil if there is no such line.  gamslxi does not write it since 2018.
 ITEMS is a list of (TYPE LINE NAME), all strings: TYPE is a letter
 such as \"I\" (display) or \"G\" (variable in the solution), LINE is the
 line number in the LST file and NAME is the name of the item."
@@ -16366,10 +16377,10 @@ line number in the LST file and NAME is the name of the item."
         (forward-line 1))
       ;; Get the number of lines.
       (goto-char (point-max))
-      (re-search-backward "line=[[]\\([0-9]+\\)[]]" nil t)
-      (setq tlnum (string-to-number
-                   (gams-buffer-substring (match-beginning 1)
-                                          (match-end 1)))))
+      (when (re-search-backward "line=[[]\\([0-9]+\\)[]]" nil t)
+        (setq tlnum (string-to-number
+                     (gams-buffer-substring (match-beginning 1)
+                                            (match-end 1))))))
     (list tlnum (reverse alist))))
 
 (defun gams-lxi-get-view-buffer ()
@@ -16449,7 +16460,7 @@ the lxi directory of the GAMS mode distribution."
          (lxi-buf (concat "*" (buffer-name) "-LXI*")))
     (if (not lst)
         (message "LST file does not exist.")
-      (if (and (file-exists-p (gams-lxi-get-lxi-file-name lst))
+      (if (and (gams-lxi-file-usable-p (gams-lxi-get-lxi-file-name lst))
                (not (gams-lxi-lst-modified-p lst))
                (buffer-live-p gams-lxi-buffer))
           (switch-to-buffer lxi-buf)
@@ -16459,24 +16470,24 @@ the lxi directory of the GAMS mode distribution."
   "Create the GAMS-LXI buffer for the current GMS buffer.
 The buffer is named *BUFFER-LXI*.  The LXI file is created or updated
 if needed, its items are inserted, and all trees are folded.  If the
-LXI file cannot be created, a message is shown and the GAMS-LXI buffer
-is not created."
+LXI file cannot be created or is empty, a message is shown and the
+GAMS-LXI buffer is not created."
   (let* ((lst (gams-get-lst-filename))
          (gms-buf (current-buffer))
          (lxi (gams-lxi-get-lxi-file-name lst))
          (lxi-buf (concat "*" (buffer-name) "-LXI*"))
          alist alist-a alist-b fl-flag)
     ;; Create or update the LXI file before the GAMS-LXI buffer is
-    ;; created.
-    (if (not (file-exists-p lxi))
+    ;; created.  An empty LXI file is also created again.
+    (if (not (gams-lxi-file-usable-p lxi))
         (progn
           (message "Creating the LXI file.")
           (gams-lxi-create-lxi-file lst))
       (when (gams-lxi-lst-modified-p lst)
         (message "Updating the LXI file.")
         (gams-lxi-create-lxi-file lst)))
-    (if (not (file-exists-p lxi))
-        (message "The LXI file %s is not created.  Check `gams-lxi-command-name'."
+    (if (not (gams-lxi-file-usable-p lxi))
+        (message "The LXI file %s is not created or empty.  Check `gams-lxi-command-name'."
                  lxi)
       (switch-to-buffer (get-buffer-create lxi-buf))
       ;;
@@ -16489,7 +16500,7 @@ is not created."
       ;;
       (message "Starting LXI mode.")
       (setq alist (gams-lxi-create-lxi-alist lxi))
-      (setq alist-a (car alist))
+      (setq alist-a (or (car alist) (gams-lxi-count-lst-lines lst)))
       (setq alist-b (car (cdr alist)))
       ;;
       (erase-buffer)
@@ -18782,22 +18793,20 @@ t means that the image is not cached yet.")
   (let ((icon gams-icon-file-name)
         (str (copy-sequence "A"))
 	temp)
-    (if (fboundp 'find-image)
-        (progn
-          (setq temp
-                (find-image
-                 `((:type xpm :file ,icon :ascent center))))
-          (if (not temp)
-              nil
-            (add-text-properties
-             0 1
-             (list 'display
-                   (if (eq t gams-mode-line-image-cache)
-                       (setq gams-mode-line-image-cache temp)
-                     gams-mode-line-image-cache)
-                   'help-echo "GAMS mode")
-             str)
-            (list str '(" ")))))))
+    (setq temp
+          (find-image
+           `((:type xpm :file ,icon :ascent center))))
+    (if (not temp)
+        nil
+      (add-text-properties
+       0 1
+       (list 'display
+             (if (eq t gams-mode-line-image-cache)
+                 (setq gams-mode-line-image-cache temp)
+               gams-mode-line-image-cache)
+             'help-echo "GAMS mode")
+       str)
+      (list str '(" ")))))
 
 (defun gams-add-mode-line ()
   "Add GAMS mode icon to mode line."

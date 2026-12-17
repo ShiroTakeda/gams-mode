@@ -165,6 +165,10 @@ In Emacs terminology, non-nil means anything other than nil, including values su
 
 ### Installation of GAMS mode
 
+GAMS mode requires Emacs 27.1 or later.
+
+The examples below use `setopt`, which is available in Emacs 29.1 or later. In older versions of Emacs, use `setq` instead.
+
 #### Install from MELPA repository
 
 You can install GAMS mode (`gams-mode.el`) from the MELPA repository. Type `M-x list-packages` and select gams-mode.

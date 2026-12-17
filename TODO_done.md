@@ -70,6 +70,23 @@ gams-kill-emacs-hook, so they never touch the files of the user. They passed
 on Emacs 28.1, 30.2, and 31.1 on Windows. package-lint is enabled in CI for
 the snapshot build with package-lint-main-file set to gams-mode.el.
 
+- (Fixed) The ERT step of the CI on GitHub had failed since f675296
+  (2026-12-06) because of two tests. Both were problems of the tests, not of
+  gams-mode.el. Fixed in 5b7a70c (2026-12-16); all steps of the CI now pass on
+  Emacs 27.1 and snapshot.
+  - `gams-mode-test-load-template-file-without-cl-extra` (added in f675296)
+    started a new Emacs with HOME set to a temporary directory. In CI
+    `default-directory` is "~/work/gams-mode/gams-mode/", which was expanded
+    with the new HOME to a directory that does not exist. The test now binds
+    `default-directory` to the temporary directory. It also shows the output of
+    the new Emacs if no result is returned.
+  - `gams-mode-test-lxi-file-not-created` (added in e694007) replaced
+    `gams-get-lst-filename` with cl-letf, which has no effect after
+    byte-compiling because the function is a defsubst. The test now uses real
+    GMS and LST files.
+  - `fail-fast: false` was added to ci.yaml, so that the job of each Emacs
+    version runs to the end even if another fails.
+
 ### TODO 15. Follow-ups from item 11 (done items).
 
 - Checked, no change needed: the MELPA package includes gams-commands.txt and
@@ -161,10 +178,27 @@ Found in group 7 (LXI):
 - (Fixed in gams-mode-new.el) Spelling mistakes in messages: "Foled all items." and "Unfoled all items." (`gams-lxi-fold-all-items` and `gams-lxi-unfold-all-items`). The message "LXI (GLX) file is not created.  See ..." in `gams-lxi-create-lxi-buffer` ends in the middle of a sentence. The messages were fixed to "Folded all items." and "Unfolded all items.". SIL (`gams-sil-fold-all-items` and `gams-sil-unfold-all-items`) had the same spelling mistakes, which were fixed too. In addition, `gams-lxi-create-lxi-buffer` went on after the message when the LXI file was not created, signaled an error when reading the LXI file, and left an empty GAMS-LXI buffer. The LXI file is now created or updated before the GAMS-LXI buffer is created, and if it is not created, "The LXI file FILE is not created.  Check `gams-lxi-command-name'." is shown and nothing else is done. The ERT tests `gams-mode-test-lxi-sil-fold-messages` and `gams-mode-test-lxi-file-not-created` were added.
 - (Fixed in gams-mode-new.el) `gams-lxi-help` does not mention the scroll keys (d, f, g, h, j, k, and so on) or `r` (`gams-lxi-update`). Lines for `r` (update the buffer if the LST file has been updated), `d/f` and `D/F` (scrolling the GAMS-LXI-VIEW buffer), and the other scroll keys were added. The ERT test `gams-mode-test-lxi-help-keys` was added.
 
+- (Fixed in gams-mode-new.el) 17-7-8: With an empty LXI file, which gamslxi.exe leaves when it crashes, `gams-lxi-create-item-list` signaled `(wrong-type-argument integer-or-marker-p nil)`. The empty file was newer than the LST file, so it was never created again. `gams-lxi-create-lxi-file` now deletes the LXI file if the program fails or is interrupted with C-g, and an empty LXI file (checked with the new function `gams-lxi-file-usable-p`) is created again. If it is still missing or empty, "The LXI file FILE is not created or empty.  Check `gams-lxi-command-name'." is shown and the processing stops. The original idea of stopping also when "line=[N]" is missing was not used, because gamslxi has not written it since 1868326 (2018-02-05), and all LXI files would be rejected. Without it the total number of lines was 0, percentages such as "inf%" were shown, and the whole LST file was loaded even if it had more lines than `gams-lxi-maximum-line`. The lines of the LST file are now counted with the new function `gams-lxi-count-lst-lines`. The ERT tests `gams-mode-test-lxi-empty-file`, `gams-mode-test-lxi-file-without-total-line`, `gams-mode-test-lxi-item-list-total-line`, `gams-mode-test-lxi-count-lst-lines`, and `gams-mode-test-lxi-create-file-failure` were added. The problem in gamslxi itself is item 17-7-9 in TODO.md.
+
 ### TODO 18. Items of a display statement in GAMS-OUTLINE mode (fixed)
 
 - (Fixed) GAMS-OUTLINE mode did not show the items after a string in a display statement, such as `display "Initail values", wone.l, wtwo.l;` in `sample_gams_code/outline-sample.gms`. GAMS writes "----" only on the line of the first element, and `gams-ol-make-alist-lisp` searched the lines below it only if the first element was a parameter, a variable, or an equation, and only for items of the same type. Items of a different type from the first one, such as a variable after a parameter, were therefore not shown either. The new function `gams-ol-display-sub-items` returns the SET, PARAMETER, VARIABLE, and EQUATION lines up to an empty line, a page break, or the next "----", and `gams-ol-make-alist-lisp` calls it for every display output. The type names are matched only in upper case, so that a string that begins with, for example, "parameter" is not mistaken for an item. The number of items for `outline-sample.lst` increased from 1645 to 1975; no items were lost. The ERT tests `gams-mode-test-ol-display-string-first`, `gams-mode-test-ol-display-mixed-types`, `gams-mode-test-ol-display-special-comment`, `gams-mode-test-ol-display-strings-not-items`, and `gams-mode-test-ol-display-region` were added. This was not checked on Emacs 25.1 or interactively in the OUTLINE buffer.
 
+### TODO 19. Follow-ups of requiring Emacs 27.1 (done items)
+
+- (Done) Emacs 27.1 was tested. On 2026-12-16 the byte-compile and the 94 ERT
+  tests passed on 27.1 in CI (5b7a70c), and also on Emacs 27.1, 28.1, and 31.1 on
+  Windows.
+- (Fixed in README.md, doc/gams-mode.texi, and BUGS_PROBLEMS.md,
+  2026-12-17) The documents now say that GAMS mode requires Emacs 27.1 or later.
+  README.md and the manual also say that `setopt`, which is used in the
+  examples, needs Emacs 29.1, and that `setq` can be used in older versions.
+- (Fixed in gams-mode.el, 2026-12-17) Removed code for Emacs versions that
+  are no longer supported: the branches for XEmacs and Emacs 22 or earlier in
+  gams-compatible-face, and the fboundp checks of find-image (two places),
+  make-frame, and comment-or-uncomment-region. The fboundp check of
+  w32-shell-dos-semantics and the defvar of thing-at-point-file-name-chars were
+  kept on purpose.
 
 <!--
 --------------------

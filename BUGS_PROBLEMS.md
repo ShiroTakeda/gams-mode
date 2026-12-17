@@ -8,7 +8,7 @@ Known bugs and problems of GAMS mode.
 
 ## Older Versions of Emacs 
 
-I have only tested `gams-mode.el` in Emacs 29. Therefore, `gams-mode.el` is likely to not work well in older versions of Emacs.
+GAMS mode requires Emacs 27.1 or later. It does not support Emacs 26 or earlier.
 
 
 ## Viewing documents

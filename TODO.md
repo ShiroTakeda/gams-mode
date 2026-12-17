@@ -68,14 +68,6 @@ reviewed and left unchanged on purpose:
 
 Remaining:
 
-- Fix the CI on GitHub (Emacs 27.1 and snapshot). The ERT step has failed
-  since f675296 (2026-12-06). CI runs the tests after byte-compiling, and
-  under that condition `gams-mode-test-lxi-file-not-created` (added in
-  e694007) fails also on Windows: it replaces `gams-get-lst-filename` with
-  cl-letf, which has no effect because the defsubst is inlined. The failures
-  before e694007 have another cause, which is not known;
-  `gams-mode-test-load-template-file-without-cl-extra`, added in f675296, is
-  suspected, but it passes on Windows. Check the CI log.
 - package-lint reports six reserved key bindings: C-c C-g (two places),
   C-c C-h, F7, F8, and F9 in gams-mode-map and the template edit map. They are
   documented bindings and were kept, so the lint step uses continue-on-error.
@@ -86,6 +78,10 @@ Remaining:
   lexically unless shell.el is loaded, so the binding has no effect on
   w32-shell-dos-semantics. Byte-compiling the test file warns "Unused lexical
   variable `explicit-shell-file-name'". Declare it with defvar in the test.
+- gams-mode-test-jump-to-lst-keeps-gms-modified replaces gams-get-lst-filename
+  with cl-letf, which has no effect after byte-compiling because the function
+  is a defsubst. The test passes anyway, because it uses real GMS and LST
+  files. Remove the replacement.
 - Splitting gams-mode.el (over 17,000 lines) by feature (LST, outline, SIL,
   LXI, templates) is postponed. It affects require relations, the MELPA
   recipe, the manual installation steps, and load-path settings of users.
@@ -119,25 +115,54 @@ Found in group 3 (TEMPLATE):
 
 Found in group 7 (LXI):
 
-- 17-7-8: In this environment (Windows 11, GAMS 54), `lxi/gamslxi.exe` crashes for every LST file tried (the LST files in `sample_gams_code` and the LST file made by running `lxi/gams-lxi-sample.gms` with GAMS 54): a segmentation fault from Git Bash, and exit code 5 from `call-process` in Emacs. It leaves an empty LXI file. With an empty LXI file, `gams-lxi-create-item-list` does not find "line=[N]" and signals `(wrong-type-argument integer-or-marker-p nil)`. The code before the fixes behaves the same. It is not known whether `gamslxi.exe` does not support the LST files of newer GAMS or whether the problem is in this environment. In Lisp, a message could be shown and the processing stopped if the LXI file is empty or has no "line=[N]". This was found while working on the LXI file creation item.
+- 17-7-9 (postponed; not needed after TODO 20, except for `gamslxi-import.exe`): `lxi/gamslxi.c` does not support LST files without form feeds, which GAMS 54.4 writes: it never ends if no form feed follows "Equation Listing", "Column Listing", or "Model Statistics". This is fixed in `gamslxi.c` and `gamslxi.exe` (2026-12-17): it stops at the end of the file, and the page header line ("GAMS 54.4.0 ... Page N") also ends a section. It does not use regular expressions, so it needs neither `emacs-regex.h` nor a DLL. The gamslxi.exe of 55c93e5 (2025-10-21) uses `regcomp` and `regexec` of cygwin1.dll, whose data types probably differ from those in `emacs-regex.h`; this probably caused the crashes (not checked). It was compiled with Visual Studio 2026 (`cl /O2 /MT`) and tested with 5 LST files. Remaining:
+  - Update the compilation instructions in `lxi/README.md`, and remove `emacs-regex.h` if it is no longer needed.
+  - Compile `gamslxi-import.exe` without cygwin1.dll too, if the version of 55c93e5 is used. `gamslxi-import.c` counts a line of 255 or more characters as two or more lines, unlike the new `gamslxi.c`. This matters only for LST files with more lines than `gams-lxi-maximum-line`.
 
-### TODO 19. Follow-ups of requiring Emacs 27.1
+### TODO 20. Let GAMS create the LXI file, and stop using gamslxi.exe
 
-Version 8.0 requires Emacs 27.1 or later (it was 25.1). Remaining:
+Decided on 2026-12-17. GAMS itself creates the LXI file next to the LST file if
+it is run with `IDE=1` (GAMS Studio does this), so `gamslxi.c` and `gamslxi.exe`
+are not needed. Other work on GAMS-LXI mode is postponed until this change is
+made, including the remaining items of 17-7-9.
 
-- README.md and doc/gams-mode.texi do not say which versions of Emacs are
-  supported. Add "Emacs 27.1 or later".
-- BUGS_PROBLEMS.md says that gams-mode.el has been tested only in Emacs 29 and
-  is likely not to work well in older versions. Update it.
-- (Optional) Remove code for Emacs versions that are no longer supported: the
-  branches for XEmacs and Emacs 22 or earlier in gams-compatible-face, and the
-  fboundp checks of find-image (two places), make-frame, and
-  comment-or-uncomment-region. Keep the fboundp check of
-  w32-shell-dos-semantics, which is for the difference between operating
-  systems. The defvar of thing-at-point-file-name-chars in
-  gams-open-included-file must also be kept (see its comment).
-- The change has been tested on Emacs 28.1 and 31.1, but not on 27.1. Check the
-  result of CI on 27.1 after the CI is fixed (TODO 13).
+What to change:
+
+- Add `IDE=1` to the command line in gams-start-processor, unless the options
+  already have `ide=`. Changing only the default value of
+  gams-process-command-option has no effect for users who have set it. Add an
+  option to turn this off. The command line in the `#!` line of a GMS file is
+  used as it is, so `IDE=1` is not added there.
+- Fix gams-process-error-regexp. With `IDE=1`, GAMS adds text such as
+  `[FIL:"c:\path\foo.gms",2,0]`, `[ERR:...]`, and `[LST:7]` to the end of lines in
+  the log. The regexp requires "Error" or "Errors" at the end of the line, so
+  jumping to errors from the process buffer would stop working. Consider hiding
+  the added text.
+- Correct the line numbers of display items (type I). The numbers written by GAMS
+  are 1 to 3 lines before the item. The item is on the first non-empty line after
+  that line, except for the header lines of a page (seen with `ps=50`). The line
+  numbers of the other types are correct.
+- If there is no LXI file or it is older than the LST file, show a message that
+  asks the user to run GAMS again, instead of running gamslxi.
+- The LXI file made by GAMS also has the strings of display statements (for
+  example, `I 474 "Current tr..."`) and "Range Statistics". Check how they are
+  shown in the GAMS-LXI buffer. A string is cut at 10 bytes, so a Japanese
+  string can be cut in the middle of a character.
+- The LXI file does not have the total number of lines. Use
+  gams-lxi-count-lst-lines.
+- Make gams-lxi-command-name obsolete, and remove `gamslxi.c`,
+  `gamslxi.exe`, and `emacs-regex.h`. Update `lxi/README.md`,
+  `gams-setting-sample.el`, the docstrings, the manual, and CHANGELOG.md.
+- Decide what to do with `gamslxi-import.exe`. `IDE=1` does not replace it: it
+  reads a part of an LST file with more lines than gams-lxi-maximum-line.
+  Rewriting it in Emacs Lisp would remove the last external program.
+- The changes for 17-7-8 (empty LXI files) were merged into gams-mode.el on
+  2026-12-17. Remove the part that runs gamslxi (gams-lxi-create-lxi-file) and
+  its tests, and correct CHANGELOG.md.
+
+Checked: GAMS 50, 53, and 54 on Windows create the LXI file with `IDE=1`, also in
+another directory given with `o=`. The LST file is the same except for times and
+paths. Not checked: GAMS 49 or earlier, Linux, and macOS.
 
 <!--
 --------------------

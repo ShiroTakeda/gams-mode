@@ -88,6 +88,11 @@ and adapt the behaviour through customization interfaces.
 @node Installing GAMS Mode
 @chapter Installing GAMS Mode
 @cindex Installation
+@cindex Emacs versions
+
+GAMS mode requires Emacs 27.1 or later.  The examples in this manual use
+@code{setopt}, which is available in Emacs 29.1 or later.  In older
+versions of Emacs, use @code{setq} instead.
 
 @section Installing from MELPA
 

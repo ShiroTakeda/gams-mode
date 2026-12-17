@@ -35,145 +35,261 @@
 
   Compilation etc.:
 
-  The binary file (gamslxi.exe) is compiled with embarcadero C++Builder command
-  line tool on MS Windows 10
+  This program uses only the standard C library, so any C compiler can be
+  used.  Link the library statically, so that gamslxi.exe does not need
+  other DLL files.
+
+  Visual Studio (in "x64 Native Tools Command Prompt"):
+
+  % cl /O2 /MT /Fe:gamslxi.exe gamslxi.c
+
+  MinGW-w64:
+
+  % gcc -O2 -static -o gamslxi.exe gamslxi.c
+
+  Embarcadero C++Builder command line tool:
 
   % bcc32 -w -O2 gamslxi.c
-  
 
-  Embarcadero C++Builder command line tool (bcc32.exe) is included in
-  "C++Compiler" downloadable from
-
-  https://www.embarcadero.com/free-tools
-
-  I have tested this program only on Windows 10.  I don't know if the binary
-  works on other Windows platforms.
+  Do not use gcc of Cygwin, because the binary needs cygwin1.dll.
 
   Usage:
   gamslxi.exe [lst file] [output file]
 
-  You need to give two file name.
-  
+  If the output file is omitted, the result is written to the standard
+  output.
+
 */
 
 #include <stdio.h>
 #include <stdlib.h>		/* for exit */
 #include <string.h>		/* for strncmp */
-#include <sys/types.h>
-#include "./emacs-regex.h"	/* for regular expression handling */
-/* #include <direct.h>		/\* for getcwd *\/ */
 
 
 #define PAGEW 256
 
 char gamsver[]="1.0";	/* Version number */
 
+/* The output file */
+static FILE *fout;
+
+/* Line number of the line read last. */
+static int linum = 0;
+
+/* The item found last.  It is written when the next item is found. */
+static char type_l[6] = "Z";
+static int linum_l = 0;
+static char ma_l[PAGEW] = "";
+
+/* Type of the item before the item found last. */
+static char type_ll[6] = "Z";
+
 /* Prototype */
 void usage (void);
+
+/* Read a line into LINE, whose size is PAGEW.  Return 0 at the end of the
+   file.  The rest of a line longer than PAGEW is skipped, so that LINUM is
+   always the line number in the file. */
+static int read_line(char *line, FILE *fin){
+  int c;
+
+  if (NULL == fgets(line, PAGEW, fin)) {
+    return 0;
+  }
+  linum++;
+  if (NULL == strchr(line, '\n')) {
+    while ((c = getc(fin)) != EOF && c != '\n') {
+      ;
+    }
+  }
+  return 1;
+}
+
+/* Return non-zero if C ends a line. */
+static int is_eol(char c){
+  return (c == '\0' || c == '\n' || c == '\r' || c == '\f');
+}
+
+/* Skip one or more spaces.  Return NULL if there is no space. */
+static const char *skip_spaces(const char *p){
+  if (*p != ' ') {
+    return NULL;
+  }
+  while (*p == ' ') {
+    p++;
+  }
+  return p;
+}
+
+/* Skip one or more digits.  Return NULL if there is no digit. */
+static const char *skip_digits(const char *p){
+  if (*p < '0' || *p > '9') {
+    return NULL;
+  }
+  while (*p >= '0' && *p <= '9') {
+    p++;
+  }
+  return p;
+}
+
+/* Skip the string STR.  Return NULL if P does not start with STR. */
+static const char *skip_string(const char *p, const char *str){
+  size_t len = strlen(str);
+
+  return (0 == strncmp(p, str, len)) ? p + len : NULL;
+}
+
+/* Copy the name at P to NAME.  The name ends at a space or the end of the
+   line, and also at a period if PERIOD is non-zero.  Return 0 if the name is
+   empty. */
+static int get_name(const char *p, int period, char *name){
+  int len = 0;
+
+  while (!is_eol(p[len]) && p[len] != ' ' && !(period && p[len] == '.')) {
+    len++;
+  }
+  memcpy(name, p, len);
+  name[len] = '\0';
+  return (len > 0);
+}
+
+/* Return non-zero if LINE starts with HEADING. */
+static int is_heading(const char *line, const char *heading){
+  return (NULL != skip_string(line, heading));
+}
+
+/* Match a heading followed by spaces and other text, such as
+   "Equation Listing    SOLVE fkv Using MCP From line 260", and copy the
+   whole line to NAME. */
+static int match_heading_line(const char *line, const char *heading, char *name){
+  const char *p = skip_string(line, heading);
+  int len = 0;
+
+  if (p == NULL || (p = skip_spaces(p)) == NULL || is_eol(*p)) {
+    return 0;
+  }
+  while (!is_eol(line[len])) {
+    len++;
+  }
+  memcpy(name, line, len);
+  name[len] = '\0';
+  return 1;
+}
+
+/* Match "---- NAME". */
+static int match_bar(const char *line, char *name){
+  const char *p = skip_string(line, "----");
+
+  return (p != NULL && (p = skip_spaces(p)) != NULL && get_name(p, 0, name));
+}
+
+/* Match "---- VAR NAME" or "---- EQU NAME".  KEY is "VAR" or "EQU". */
+static int match_solution(const char *line, const char *key, char *name){
+  const char *p = skip_string(line, "----");
+
+  return (p != NULL && (p = skip_spaces(p)) != NULL
+	  && (p = skip_string(p, key)) != NULL
+	  && (p = skip_spaces(p)) != NULL && get_name(p, 0, name));
+}
+
+/* Return the position after "---- N", where N is a number, or NULL. */
+static const char *skip_bar_num(const char *line){
+  const char *p = skip_string(line, "----");
+
+  if (p == NULL || (p = skip_spaces(p)) == NULL) {
+    return NULL;
+  }
+  return skip_digits(p);
+}
+
+/* Match "PARAMETER NAME", "SET NAME", "VARIABLE NAME", "EQUATION NAME", or
+   "MODEL NAME" at P. */
+static int match_display_item(const char *p, char *name){
+  /* The suffix (".L" etc.) is removed from the name if PERIOD is non-zero. */
+  static const struct { const char *key; int period; } keys[] = {
+    { "PARAMETER", 0 }, { "SET", 0 }, { "VARIABLE", 1 }, { "EQUATION", 1 },
+    { "MODEL", 1 }
+  };
+  const char *q;
+  int i;
+
+  for (i = 0; i < (int)(sizeof(keys) / sizeof(keys[0])); i++) {
+    q = skip_string(p, keys[i].key);
+    if (q != NULL && (q = skip_spaces(q)) != NULL) {
+      return get_name(q, keys[i].period, name);
+    }
+  }
+  return 0;
+}
+
+/* Return non-zero if LINE starts a new page.  Old versions of GAMS write a
+   form feed.  New versions write only the header line, such as
+   "GAMS 54.4.0 ... 12/16/26 20:12:06 Page 2". */
+static int is_new_page(const char *line){
+  const char *p, *q;
+
+  if (line[0] == '\f') {
+    return 1;
+  }
+  if (NULL == skip_string(line, "GAMS ")) {
+    return 0;
+  }
+  /* The line must end with "Page N". */
+  for (p = strstr(line, " Page "); p != NULL; p = strstr(p + 1, " Page ")) {
+    q = skip_digits(p + 6);
+    if (q != NULL) {
+      while (*q == ' ') {
+	q++;
+      }
+      if (is_eol(*q)) {
+	return 1;
+      }
+    }
+  }
+  return 0;
+}
+
+/* Write the item found last. */
+static void write_item(void){
+  fprintf(fout,"%s %i %s\n", type_l, linum_l, ma_l);
+}
+
+/* Store the new item NAME of type TYPE on the current line. */
+static void set_item(const char *type, const char *name){
+  strcpy(type_ll, type_l);
+  linum_l = linum;
+  strcpy(type_l, type);
+  strcpy(ma_l, name);
+}
+
+/* Write the item found last and store the new item.  If the item found last
+   is a heading between two items of type TYPE, the heading is not written, so
+   that the items that continue on the next page are in the same group. */
+static void add_item(const char *type, const char *name){
+  if ((strcmp(type, type_ll) != 0) || (strcmp("B", type_l) != 0)) {
+    write_item();
+  }
+  set_item(type, name);
+}
+
+/* Write the item found last and store the new heading NAME. */
+static void add_heading(const char *name){
+  write_item();
+  set_item("B", name);
+}
 
 /* Main function */
 int main(int argc, char *argv[]){
 
   /* Variable declaration . */
   char line[PAGEW];
+  char name[PAGEW];
   FILE *fin;
-  FILE *fout;
+  const char *p;
 
-  char ma_l[PAGEW];
-  int linum_l = 0;
-  int len;
-  char type_l[6];
-  char type_ll[6];
-
-  char i_type[6];
-  
-  char *regex_str_bar;
-  char *regex_str_bar_num;
-  char *regex_str_lf;
-
-  char *regex_str_b_col;
-  char *regex_str_b_mod;
-  char *regex_str_b_sol;
-  char *regex_str_b_equ;
-  char *regex_str_b_com;
-  char *regex_str_b_inc;
-  char *regex_str_b_exe;
-  char *regex_str_par;
-  char *regex_str_var;
-  char *regex_str_i_par;
-  char *regex_str_i_par_s;
-  char *regex_str_i_set;
-  char *regex_str_i_set_s;
-  char *regex_str_i_vri;
-  char *regex_str_i_vri_s;
-  char *regex_str_i_equ;
-  char *regex_str_i_equ_s;
-  char *regex_str_i_mod;
-  char *regex_str_i_mod_s;
-  char *regex_str_g_var;
-  char *regex_str_f_equ;
-  char *regex_str_emp;
-
-  regex_t preg_bar;
-  regex_t preg_bar_num;
-  regex_t preg_lf;
-  regex_t preg_b_col;
-  regex_t preg_b_mod;
-  regex_t preg_b_sol;
-  regex_t preg_b_equ;
-  regex_t preg_b_com;
-  regex_t preg_b_inc;
-  regex_t preg_b_exe;
-  regex_t preg_par;
-  regex_t preg_var;
-  regex_t preg_i_par;
-  regex_t preg_i_par_s;
-  regex_t preg_i_set;
-  regex_t preg_i_set_s;
-  regex_t preg_i_vri;
-  regex_t preg_i_vri_s;
-  regex_t preg_i_equ;
-  regex_t preg_i_equ_s;
-  regex_t preg_i_mod;
-  regex_t preg_i_mod_s;
-  regex_t preg_f_equ;
-  regex_t preg_g_var;
-  regex_t preg_emp;
-
-  regmatch_t pmatch[10];
-
-  int linum, flag;
-
-  linum = 0; 			/* Line number */
-  flag = 1;
-
-  /*   Regular expressions. */
-  regex_str_bar = "^----[ ]+([^ ]+)";
-  regex_str_bar_num = "^----[ ]+[0-9]+";
-  regex_str_lf = "^\f";
-
-  regex_str_b_col = "^(Column Listing[ ]+[^\n\r]+)";
-  regex_str_b_mod = "^(Model Statistics[ ]+[^\n\r]+)";
-  regex_str_b_sol = "^(Solution Report[ ]+[^\n\r]+)";
-  regex_str_b_equ = "^(Equation Listing[ ]+[^\n\r]+)";
-  regex_str_b_com = "^(C o m p i l a t i o n)";
-  regex_str_b_inc = "^(Include File Summary)";
-  regex_str_b_exe = "^(E x e c u t i o n)";
-  regex_str_par = "^----[ ]+[0-9]+ PARAMETER[ ]+([^ \n\r]+)[ ]+([^\n\r]*)";
-  regex_str_var = "^----[ ]+VAR[ ]+([^ \n\r]+)[ ]*([^\n\r]*)";
-  regex_str_i_par = "^----[ ]+[0-9]+ PARAMETER[ ]+([^ ]+)";
-  regex_str_i_par_s = "^[ ]+PARAMETER[ ]+([^ ]+)";
-  regex_str_i_set = "^----[ ]+[0-9]+ SET[ ]+([^ ]+)";
-  regex_str_i_set_s = "^[ ]+SET[ ]+([^ ]+)";
-  regex_str_i_vri = "^----[ ]+[0-9]+ VARIABLE[ ]+([^ .]+)";
-  regex_str_i_vri_s = "^[ ]+VARIABLE[ ]+([^ .]+)";
-  regex_str_i_equ = "^----[ ]+[0-9]+ EQUATION[ ]+([^ .]+)";
-  regex_str_i_equ_s = "^[ ]+EQUATION[ ]+([^ .]+)";
-  regex_str_i_mod = "^----[ ]+[0-9]+ MODEL[ ]+([^ .]+)";
-  regex_str_i_mod_s = "^[ ]+MODEL[ ]+([^ .]+)";
-  regex_str_g_var = "^----[ ]+VAR[ ]+([^ ]+)";
-  regex_str_f_equ = "^----[ ]+EQU[ ]+([^ ]+)";
-  regex_str_emp = "^[\n\r\f]";
+  /* The heading found last.  It is empty if an item has been found after the
+     heading. */
+  char i_type[6] = "";
 
   /* Determin from where to read */
   if (argc!=3 && argc!=2){
@@ -192,262 +308,84 @@ int main(int argc, char *argv[]){
     fout=stdout;
   }
 
-  /* Compile regular expression */
-  regcomp(&preg_bar, regex_str_bar, REG_EXTENDED);
-  regcomp(&preg_bar_num, regex_str_bar_num, REG_EXTENDED);
-  regcomp(&preg_lf, regex_str_lf, REG_EXTENDED);
-  regcomp(&preg_b_equ, regex_str_b_equ, REG_EXTENDED);
-  regcomp(&preg_b_com, regex_str_b_com, REG_EXTENDED);
-  regcomp(&preg_b_inc, regex_str_b_inc, REG_EXTENDED);
-  regcomp(&preg_b_exe, regex_str_b_exe, REG_EXTENDED);
-  regcomp(&preg_b_col, regex_str_b_col, REG_EXTENDED);
-  regcomp(&preg_b_mod, regex_str_b_mod, REG_EXTENDED);
-  regcomp(&preg_b_sol, regex_str_b_sol, REG_EXTENDED);
-  regcomp(&preg_par, regex_str_par, REG_EXTENDED);
-  regcomp(&preg_var, regex_str_var, REG_EXTENDED);
-  regcomp(&preg_i_par, regex_str_i_par, REG_EXTENDED);
-  regcomp(&preg_i_par_s, regex_str_i_par_s, REG_EXTENDED);
-  regcomp(&preg_i_set, regex_str_i_set, REG_EXTENDED);
-  regcomp(&preg_i_set_s, regex_str_i_set_s, REG_EXTENDED);
-  regcomp(&preg_i_vri, regex_str_i_vri, REG_EXTENDED);
-  regcomp(&preg_i_vri_s, regex_str_i_vri_s, REG_EXTENDED);
-  regcomp(&preg_i_equ, regex_str_i_equ, REG_EXTENDED);
-  regcomp(&preg_i_equ_s, regex_str_i_equ_s, REG_EXTENDED);
-  regcomp(&preg_i_mod, regex_str_i_mod, REG_EXTENDED);
-  regcomp(&preg_i_mod_s, regex_str_i_mod_s, REG_EXTENDED);
-  regcomp(&preg_g_var, regex_str_g_var, REG_EXTENDED);
-  regcomp(&preg_f_equ, regex_str_f_equ, REG_EXTENDED);
-  regcomp(&preg_emp, regex_str_emp, REG_EXTENDED);
+  while (read_line(line, fin)) {
 
-  strcpy(type_l,"Z");
-  strcpy(type_ll,"Z");
-  ma_l[0] = '\0';
-  
-  while(NULL != fgets(line, PAGEW, fin)){
-    linum++;
-    if ((0 == regexec(&preg_b_sol, line, 9, pmatch, REG_NOTEOL))
-	&& (strcmp(i_type,"b_sol") != 0)) {
-
-      fprintf(fout,"%s %i %s\n", type_l, linum_l, ma_l);
-      strcpy(type_ll,type_l);
-
-      linum_l = linum;
-      strcpy(type_l,"B");
-      len = pmatch[1].rm_eo-pmatch[1].rm_so;
-      memcpy(ma_l, (&line[pmatch[1].rm_so]), len);
-      ma_l[len] = '\0';
-
+    if ((strcmp(i_type,"b_sol") != 0)
+	&& match_heading_line(line, "Solution Report", name)) {
+      add_heading(name);
       strcpy(i_type, "b_sol");
 
     } else if ((strcmp(i_type,"b_com") != 0)
-	       && (0 == regexec(&preg_b_com, line, 9, pmatch, REG_NOTEOL))) {
+	       && is_heading(line, "C o m p i l a t i o n")) {
       if (linum_l != 0) {
-        fprintf(fout,"%s %i %s\n", type_l, linum_l, ma_l);
+	write_item();
       }
-      strcpy(type_ll,type_l);
-      linum_l = linum;
-      strcpy(type_l,"B");
-      len = pmatch[1].rm_eo-pmatch[1].rm_so;
-      memcpy(ma_l, (&line[pmatch[1].rm_so]), len);
-      ma_l[len] = '\0';
-
+      set_item("B", "C o m p i l a t i o n");
       strcpy(i_type, "b_com");
 
     } else if ((strcmp(i_type,"b_exe") != 0)
-	       && (0 == regexec(&preg_b_exe, line, 9, pmatch, REG_NOTEOL))) {
-      fprintf(fout,"%s %i %s\n", type_l, linum_l, ma_l);
-      strcpy(type_ll,type_l);
-      linum_l = linum;
-      strcpy(type_l,"B");
-      len = pmatch[1].rm_eo-pmatch[1].rm_so;
-      memcpy(ma_l, (&line[pmatch[1].rm_so]), len);
-      ma_l[len] = '\0';
-
+	       && is_heading(line, "E x e c u t i o n")) {
+      add_heading("E x e c u t i o n");
       strcpy(i_type, "b_exe");
 
     } else if ((strcmp(i_type,"b_inc") != 0)
-	       && (0 == regexec(&preg_b_inc, line, 9, pmatch, REG_NOTEOL))) {
-      fprintf(fout,"%s %i %s\n", type_l, linum_l, ma_l);
-      strcpy(type_ll,type_l);
-      linum_l = linum;
-      strcpy(type_l,"B");
-      len = pmatch[1].rm_eo-pmatch[1].rm_so;
-      memcpy(ma_l, (&line[pmatch[1].rm_so]), len);
-      ma_l[len] = '\0';
+	       && is_heading(line, "Include File Summary")) {
+      add_heading("Include File Summary");
       strcpy(i_type, "b_inc");
 
-    } else if (0 == regexec(&preg_bar_num, line, 9, pmatch, REG_NOTEOL)){
-
-      if ((0 == regexec(&preg_i_par, line, 9, pmatch, REG_NOTEOL))
-	  || (0 == regexec(&preg_i_set, line, 9, pmatch, REG_NOTEOL))
-	  || (0 == regexec(&preg_i_vri, line, 9, pmatch, REG_NOTEOL))
-	  || (0 == regexec(&preg_i_equ, line, 9, pmatch, REG_NOTEOL))
-	  || (0 == regexec(&preg_i_mod, line, 9, pmatch, REG_NOTEOL))) {
-
-	if ((strcmp("I",type_ll) != 0)
-	    || (strcmp("B",type_l) != 0)) {
-	  fprintf(fout,"%s %i %s\n", type_l, linum_l, ma_l);
-	}
-
-	strcpy(type_ll,type_l);
-	linum_l = linum;
-	strcpy(type_l,"I");
-	len = pmatch[1].rm_eo-pmatch[1].rm_so;
-	memcpy(ma_l, (&line[pmatch[1].rm_so]), len);
-	ma_l[len] = '\0';
+    } else if ((p = skip_bar_num(line)) != NULL) {
+      /* Output of a display statement.  It ends at an empty line or at the
+	 end of the page. */
+      if (*p == ' ' && match_display_item(p + 1, name)) {
+	add_item("I", name);
 	strcpy(i_type, "");
       }
-      while(flag == 1) {
-	fgets(line, PAGEW, fin);
-	linum++;
-	if ((0 == regexec(&preg_i_par_s, line, 9, pmatch, REG_NOTEOL))
-	    || (0 == regexec(&preg_i_set_s, line, 9, pmatch, REG_NOTEOL))
-	    || (0 == regexec(&preg_i_vri_s, line, 9, pmatch, REG_NOTEOL))
-	    || (0 == regexec(&preg_i_equ_s, line, 9, pmatch, REG_NOTEOL))
-	    || (0 == regexec(&preg_i_mod_s, line, 9, pmatch, REG_NOTEOL))) {
-
-	  if ((strcmp("I",type_ll) != 0)
-	      || (strcmp("B",type_l) != 0)) {
-	    fprintf(fout,"%s %i %s\n", type_l, linum_l, ma_l);
-	  }
-
-	  strcpy(type_ll,type_l);
-	  linum_l = linum;
-	  strcpy(type_l,"I");
-	  len = pmatch[1].rm_eo-pmatch[1].rm_so;
-	  memcpy(ma_l, (&line[pmatch[1].rm_so]), len);
-	  ma_l[len] = '\0';
+      while (read_line(line, fin)) {
+	if (is_eol(line[0]) || is_new_page(line)) {
+	  break;
+	}
+	if ((p = skip_spaces(line)) != NULL && match_display_item(p, name)) {
+	  add_item("I", name);
 	  strcpy(i_type, "");
-	} else if(0 == regexec(&preg_emp, line, 0, pmatch, 0)) {
-	  flag = 0;
-	} else {
-	  ;
 	}
       }
-      flag = 1;
 
-    } else if (0 == regexec(&preg_g_var, line, 9, pmatch, REG_NOTEOL)) {
-
-      if ((strcmp("G",type_ll) != 0)
-	  || (strcmp("B",type_l) != 0)) {
-	fprintf(fout,"%s %i %s\n", type_l, linum_l, ma_l);
-      }
-
-      strcpy(type_ll,type_l);
-      linum_l = linum;
-      strcpy(type_l,"G");
-      len = pmatch[1].rm_eo-pmatch[1].rm_so;
-      memcpy(ma_l, (&line[pmatch[1].rm_so]), len);
-      ma_l[len] = '\0';
+    } else if (match_solution(line, "VAR", name)) {
+      add_item("G", name);
       strcpy(i_type, "");
 
-    } else if (0 == regexec(&preg_f_equ, line, 9, pmatch, REG_NOTEOL)) {
-      
-      if ((strcmp("F",type_ll) != 0)
-	  || (strcmp("B",type_l) != 0)) {
-	fprintf(fout,"%s %i %s\n", type_l, linum_l, ma_l);
-      }
-
-      strcpy(type_ll,type_l);
-      linum_l = linum;
-      strcpy(type_l,"F");
-      len = pmatch[1].rm_eo-pmatch[1].rm_so;
-      memcpy(ma_l, (&line[pmatch[1].rm_so]), len);
-      ma_l[len] = '\0';
+    } else if (match_solution(line, "EQU", name)) {
+      add_item("F", name);
       strcpy(i_type, "");
 
-    } else if ((0 == regexec(&preg_b_equ, line, 9, pmatch, REG_NOTEOL))
-	       && ((strcmp(i_type,"b_equ") != 0))) {
-      fprintf(fout,"%s %i %s\n", type_l, linum_l, ma_l);
-      strcpy(type_ll,type_l);
-      linum_l = linum;
-      strcpy(type_l,"B");
-      len = pmatch[1].rm_eo-pmatch[1].rm_so;
-      memcpy(ma_l, (&line[pmatch[1].rm_so]), len);
-      ma_l[len] = '\0';
+    } else if ((strcmp(i_type,"b_equ") != 0)
+	       && match_heading_line(line, "Equation Listing", name)) {
+      add_heading(name);
       strcpy(i_type, "b_equ");
-      while(flag == 1) {
-	fgets(line, PAGEW, fin);
-	linum++;
-	if (0 == regexec(&preg_bar, line, 9, pmatch, REG_NOTEOL)) {
-
-	  if ((strcmp("D",type_ll) != 0)
-	      || (strcmp("B",type_l) != 0)) {
-	    fprintf(fout,"%s %i %s\n", type_l, linum_l, ma_l);
-	  }
-
-	  strcpy(type_ll,type_l);
-	  linum_l = linum;
-	  strcpy(type_l,"D");
-	  len = pmatch[1].rm_eo-pmatch[1].rm_so;
-	  memcpy(ma_l, (&line[pmatch[1].rm_so]), len);
-	  ma_l[len] = '\0';
+      while (read_line(line, fin) && !is_new_page(line)) {
+	if (match_bar(line, name)) {
+	  add_item("D", name);
 	  strcpy(i_type, "");
-	  
-	} else if (0 == regexec(&preg_lf, line, 9, pmatch, REG_NOTEOL)) {
-	  flag = 0;
-	} else { ; }
+	}
       }
-      flag = 1;
-    } else if ((0 == regexec(&preg_b_col, line, 9, pmatch, REG_NOTEOL))
-	       && ((strcmp(i_type,"b_col") != 0))) {
-      fprintf(fout,"%s %i %s\n", type_l, linum_l, ma_l);
-      strcpy(type_ll,type_l);
-      linum_l = linum;
-      strcpy(type_l,"B");
-      len = pmatch[1].rm_eo-pmatch[1].rm_so;
-      memcpy(ma_l, (&line[pmatch[1].rm_so]), len);
-      ma_l[len] = '\0';
-      strcpy(i_type, "b_col");
-      while(flag == 1) {
-	fgets(line, PAGEW, fin);
-	linum++;
-	if (0 == regexec(&preg_bar, line, 9, pmatch, REG_NOTEOL)) {
-	  fprintf(fout,"%s %i %s\n", type_l, linum_l, ma_l);
-	  strcpy(type_ll,type_l);
-	  linum_l = linum;
-	  strcpy(type_l,"E");
-	  len = pmatch[1].rm_eo-pmatch[1].rm_so;
-	  memcpy(ma_l, (&line[pmatch[1].rm_so]), len);
-	  ma_l[len] = '\0';
+
+    } else if (((strcmp(i_type,"b_col") != 0)
+		&& match_heading_line(line, "Column Listing", name))
+	       || ((strcmp(i_type,"b_mod") != 0)
+		   && match_heading_line(line, "Model Statistics", name))) {
+      add_heading(name);
+      strcpy(i_type, (line[0] == 'C') ? "b_col" : "b_mod");
+      while (read_line(line, fin) && !is_new_page(line)) {
+	if (match_bar(line, name)) {
+	  write_item();
+	  set_item("E", name);
 	  strcpy(i_type, "");
-	} else if (0 == regexec(&preg_lf, line, 9, pmatch, REG_NOTEOL)) {
-	  flag = 0;
-	} else { ; }
+	}
       }
-      flag = 1;
-    } else if ((0 == regexec(&preg_b_mod, line, 9, pmatch, REG_NOTEOL))
-	       && ((strcmp(i_type,"b_mod") != 0))) {
-      fprintf(fout,"%s %i %s\n", type_l, linum_l, ma_l);
-      strcpy(type_ll,type_l);
-      linum_l = linum;
-      strcpy(type_l,"B");
-      len = pmatch[1].rm_eo-pmatch[1].rm_so;
-      memcpy(ma_l, (&line[pmatch[1].rm_so]), len);
-      ma_l[len] = '\0';
-      strcpy(i_type, "b_mod");
-      while(flag == 1) {
-	fgets(line, PAGEW, fin);
-	linum++;
-	if (0 == regexec(&preg_bar, line, 9, pmatch, REG_NOTEOL)) {
-	  fprintf(fout,"%s %i %s\n", type_l, linum_l, ma_l);
-	  strcpy(type_ll,type_l);
-	  linum_l = linum;
-	  strcpy(type_l,"E");
-	  len = pmatch[1].rm_eo-pmatch[1].rm_so;
-	  memcpy(ma_l, (&line[pmatch[1].rm_so]), len);
-	  ma_l[len] = '\0';
- 	  strcpy(i_type, "");
-	} else if (0 == regexec(&preg_lf, line, 9, pmatch, REG_NOTEOL)) {
-	  flag = 0;
-	} else { ; }
-      }
-      flag = 1;
     }
   }
-  fprintf(fout,"%s %i %s\n", type_l, linum_l, ma_l);
-  strcpy(type_ll,type_l);
-  
+  write_item();
+
   fclose(fin);
   fclose(fout);
   return (0);
@@ -459,4 +397,3 @@ void usage(void){
 	  "Usage: gamslxi LST-file [output-file]\n", gamsver);
   exit(0);
 }
-
