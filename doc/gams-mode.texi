@@ -685,6 +685,30 @@ listing file.  It is entered with @kbd{o} from LST mode.  Press
 grouping symbols such as sets, parameters, variables, and equations.
 Use it to navigate large models quickly.
 
+@section GAMS-LXI mode
+@cindex GAMS-LXI mode
+@cindex LXI file
+@cindex IDE option
+
+@findex gams-lxi
+@kbd{C-c C-x} (@code{gams-lxi}) in a GMS buffer shows the items of the
+listing file, such as displayed parameters and the variables and
+equations in the solution, as trees.  Type @key{RET} on an item to show
+it in the listing file, and @kbd{?} for the other keys.
+
+The items are read from the LXI file, which GAMS creates next to the
+listing file if it is run with the option @code{IDE=1}.  Add the option
+to @code{gams-process-command-option}:
+
+@lisp
+(setopt gams-process-command-option "logOption=3 pageWidth=100 IDE=1")
+@end lisp
+
+@noindent
+or register an option combination that includes it with
+@kbd{M-x gams-option}.  If there is no LXI file, or it is older than the
+listing file, a message asks you to run GAMS with this option.
+
 @node Configuration and Customization
 @chapter Configuration and Customization
 @cindex Customization

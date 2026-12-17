@@ -11,6 +11,19 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* GAMS-LXI mode now uses the LXI file that GAMS itself creates. Run GAMS
+  with the option `IDE=1`, which you can add to
+  `gams-process-command-option` or with `gams-option`. If the LXI file
+  does not exist or is older than the LST file, `gams-lxi` shows a
+  message. LXI files created by `gamslxi.exe` should be created again.
+* GAMS-LXI mode no longer uses `gamslxi.exe` and `gamslxi-import.exe`.
+  The whole LST file is loaded, whatever its size. The variables
+  `gams-lxi-command-name`, `gams-lxi-import-command-name`, and
+  `gams-lxi-maximum-line` are obsolete and have no effect.
+* GAMS-LXI mode now loads the LST file again after it has been updated.
+  The old content could be shown.
+* Jumping to errors from the GAMS process buffer now also works if GAMS
+  is run with the option `IDE=1`.
 * If the template file has a syntax error, such as an unclosed
   parenthesis, the error message now shows the line number. It showed
   only "End of file during parsing:  *temp*".
@@ -26,17 +39,6 @@ Version 8.0
   supported: the branches in `gams-compatible-face` and the `fboundp`
   checks of `find-image`, `make-frame`, and
   `comment-or-uncomment-region`.
-* GAMS-LXI mode now shows a message and stops if the LXI file is empty,
-  for example because `gams-lxi-command-name` crashed. It signaled an
-  error, and the empty file was never created again. An incomplete LXI
-  file is deleted if the program fails or is interrupted with `C-g`.
-* GAMS-LXI mode now counts the lines of the LST file if the LXI file
-  does not have the total number of lines, which gamslxi has not
-  written since 2018. Percentages such as "inf%" were shown, and
-  `gams-lxi-maximum-line` had no effect.
-* `gamslxi.exe` now supports LST files without form feeds, which new
-  versions of GAMS write. It never ended for such files. It no longer
-  uses regular expressions and needs no DLL file.
 * GAMS mode now requires Emacs 27.1 or later. Emacs 25 and 26 are no
   longer supported.
 * GAMS-OUTLINE mode now shows all scalar items of a display statement.

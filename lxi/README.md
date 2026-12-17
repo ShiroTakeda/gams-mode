@@ -6,20 +6,10 @@ Time-stamp:  <2017-11-11 12:04:28 st>
 
 # Explanation
 
-This folder includes programs and sample files for GAMS-LXI mode.
+This folder includes a sample file for GAMS-LXI mode.
 
-
-## Compilation
-
-The binary files (gamslxi.exe and gamslxi-import.exe) are compiled with
-embarcadero C++Builder command line tool on MS Windows 10 like
-
-% bcc32 -w -O2 gamslxi.c
-
-Embarcadero C++Builder command line tool (bcc32.exe) is included in
-"C++Compiler" downloadable from
-
-https://www.embarcadero.com/free-tools
+GAMS-LXI mode uses the LXI file, which GAMS creates if it is run with the
+option IDE=1. For the details, see `gams-lxi-sample.gms`.
 
 
 <!--

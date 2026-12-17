@@ -109,13 +109,10 @@ so undo is enabled in it."
                    (shell-quote-argument "my file.gms")))))
 
 (ert-deftest gams-mode-test-command-dos-shell-p ()
-  ;; On Windows, `w32-shell-dos-semantics' also looks at these.
-  (let ((explicit-shell-file-name nil)
-        (process-environment (cons "ESHELL" process-environment)))
-    (let ((shell-file-name "C:/Windows/System32/cmd.exe"))
-      (should (gams-command-dos-shell-p)))
-    (let ((shell-file-name "/bin/bash"))
-      (should-not (gams-command-dos-shell-p)))))
+  (let ((shell-file-name "C:/Windows/System32/cmd.exe"))
+    (should (gams-command-dos-shell-p)))
+  (let ((shell-file-name "/bin/bash"))
+    (should-not (gams-command-dos-shell-p))))
 
 ;;;; User data file.
 
@@ -1069,9 +1066,7 @@ The current combination keeps pointing to the same combination."
           (set-file-times lst (time-add (current-time) 60))
           (should-not (verify-visited-file-modtime lst-buf))
           (switch-to-buffer gms-buf)
-          (cl-letf (((symbol-function 'gams-get-lst-filename)
-                     (lambda (&rest _) lst)))
-            (gams-jump-to-lst-sub))
+          (gams-jump-to-lst-sub)
           (should (buffer-modified-p gms-buf))
           (should-not (buffer-live-p lst-buf))
           (with-current-buffer (find-buffer-visiting lst)
@@ -1446,7 +1441,7 @@ In BODY, `gms-file' is the GMS file, `gms-buf' is its buffer and
          (save-window-excursion
            (with-current-buffer lxi-buf
              (gams-lxi-mode)
-             (gams-lxi-mode-start gms-buf "lxi-test.lst" "lxi-test.glx" 10))
+             (gams-lxi-mode-start gms-buf "lxi-test.lst" "lxi-test.lxi"))
            (switch-to-buffer lxi-buf)
            ,@body)
        (dolist (b (list lxi-buf gms-buf (get-file-buffer gms-file)))
@@ -1508,34 +1503,6 @@ signaled an error."
           (should-not (buffer-live-p view-buf)))
       (when (buffer-live-p view-buf) (kill-buffer view-buf)))))
 
-;;; The region of the LST file shown in GAMS-LXI mode (TODO 17-7-3).
-
-(ert-deftest gams-mode-test-lxi-calculate-region ()
-  "The region starts at line 1 if it would start before it.
-The region was not corrected when it started at line 0."
-  (let ((gams-lxi-maximum-line 10)
-        (gams-lxi-lst-file-total-line 100))
-    (should (equal (gams-lxi-calculate-region 50 nil) '(45 55 6)))
-    (should (equal (gams-lxi-calculate-region 5 nil) '(1 11 5)))
-    (should (equal (gams-lxi-calculate-region 3 nil) '(1 11 3)))
-    (should (equal (gams-lxi-calculate-region 98 nil) '(90 100 9)))
-    ;; Outside the last region.
-    (should (equal (gams-lxi-calculate-region 5 '(60 70)) '(1 11 5)))
-    ;; Inside the last region.
-    (should (equal (gams-lxi-calculate-region 65 '(60 70)) '(60 70 6)))))
-
-;;; Importing a part of the LST file (TODO 17-7-4).
-
-(ert-deftest gams-mode-test-lxi-show-item-process-spaces ()
-  "The LST file name is passed as one argument even if it has spaces."
-  (let (args)
-    (cl-letf (((symbol-function 'call-process)
-               (lambda (&rest a) (setq args a) 0)))
-      (with-temp-buffer
-        (gams-lxi-show-item-process "C:/my dir/a b.lst" (current-buffer) 1 10)))
-    (should (equal (nth 0 args) gams-lxi-import-command-name))
-    (should (equal (nthcdr 4 args) '("1" "10" "C:/my dir/a b.lst")))))
-
 ;;; Unused commands and messages of GAMS-LXI mode (TODO 17-7-5 and 17-7-6).
 
 (ert-deftest gams-mode-test-lxi-unused-scroll-commands-removed ()
@@ -1558,130 +1525,173 @@ The region was not corrected when it started at line 0."
                    '("Folded all items." "Unfolded all items."
                      "Folded all items." "Unfolded all items.")))))
 
-(ert-deftest gams-mode-test-lxi-file-not-created ()
-  "No GAMS-LXI buffer is created if the LXI file cannot be created.
-The function went on and signaled an error when it read the LXI file."
-  ;; Use real files.  `gams-get-lst-filename' is a defsubst, so replacing
-  ;; it with `cl-letf' has no effect if gams-mode.el is byte-compiled.
-  (gams-mode-test--file "nolxi.lst" "LST\n")
-  (let ((gms-buf (find-file-noselect
-                  (gams-mode-test--file "nolxi.gms" "set i;\n")))
-        msg)
-    (unwind-protect
-        (with-current-buffer gms-buf
-          (let ((lxi-name (concat "*" (buffer-name) "-LXI*")))
-            (cl-letf (((symbol-function 'gams-lxi-create-lxi-file) #'ignore)
-                      ((symbol-function 'message)
-                       (lambda (fmt &rest args)
-                         (setq msg (apply #'format fmt args)))))
-              (gams-lxi-create-lxi-buffer))
-            (should-not (get-buffer lxi-name))
-            (should (string-match-p "nolxi\\.lxi is not created" msg))))
-      (kill-buffer gms-buf))))
-
-;;; Empty LXI files and LXI files without "line=[N]" (TODO 17-7-8).
+;;; The LXI file created by GAMS (TODO 20).
 
 (defmacro gams-mode-test--with-lxi-files (lst-text lxi-text &rest body)
   "Run BODY in a GMS buffer whose LST and LXI files have the given texts.
 LST-TEXT and LXI-TEXT are the contents.  If LXI-TEXT is nil, there is
-no LXI file.  `lxi' is the LXI file and `lxi-name' is the name of the
-GAMS-LXI buffer."
+no LXI file.  In BODY, `lst' and `lxi' are the files, `lxi-name' is the
+name of the GAMS-LXI buffer, and `msg' is the last message."
   (declare (indent 2) (debug t))
   `(let* ((lst (gams-mode-test--file "lxifile.lst" ,lst-text))
           (lxi (gams-lxi-get-lxi-file-name lst))
           (lxi-text ,lxi-text)
           (gms-buf (find-file-noselect
                     (gams-mode-test--file "lxifile.gms" "set i;\n")))
-          (lxi-name (concat "*" (buffer-name gms-buf) "-LXI*")))
+          (lxi-name (concat "*" (buffer-name gms-buf) "-LXI*"))
+          (view-name (concat "*" (buffer-name gms-buf) "-LXI-VIEW*"))
+          (width (frame-width))
+          msg)
      (when (file-exists-p lxi) (delete-file lxi))
      (when lxi-text (gams-mode-test--file "lxifile.lxi" lxi-text))
      (unwind-protect
          (save-window-excursion
-           (with-current-buffer gms-buf ,@body))
-       (when (get-buffer lxi-name) (kill-buffer lxi-name))
+           ;; The frame of Emacs 27 in batch mode is too narrow to split.
+           (set-frame-width nil 100)
+           (cl-letf (((symbol-function 'message)
+                      (lambda (fmt &rest args)
+                        (setq msg (and fmt (apply #'format fmt args))))))
+             (switch-to-buffer gms-buf)
+             ,@body))
+       (set-frame-width nil width)
+       (dolist (name (list lxi-name view-name))
+         (when (get-buffer name) (kill-buffer name)))
        (kill-buffer gms-buf)
        (when (file-exists-p lxi) (delete-file lxi)))))
 
-(ert-deftest gams-mode-test-lxi-empty-file ()
-  "An empty LXI file is created again, and is not read if still empty.
-The function signaled an error, and the empty file was never replaced
-because it was newer than the LST file."
-  (gams-mode-test--with-lxi-files "LST\n" ""
-    (let ((called 0) msg)
-      (cl-letf (((symbol-function 'gams-lxi-create-lxi-file)
-                 (lambda (_lst) (setq called (1+ called))))
-                ((symbol-function 'message)
-                 (lambda (fmt &rest args)
-                   (setq msg (apply #'format fmt args)))))
-        (gams-lxi))
-      (should (equal called 1))
+(ert-deftest gams-mode-test-lxi-no-file ()
+  "A message is shown if the LXI file does not exist or is empty."
+  (dolist (text '(nil ""))
+    (gams-mode-test--with-lxi-files "LST\n" text
+      (gams-lxi)
       (should-not (get-buffer lxi-name))
-      (should (string-match-p "lxifile\\.lxi is not created or empty" msg)))))
+      (should (eq (current-buffer) gms-buf))
+      (should (equal msg "The LXI file does not exist.  Run GAMS with the option IDE=1 to create it.")))))
 
-(ert-deftest gams-mode-test-lxi-file-without-total-line ()
-  "The lines of the LST file are counted if \"line=[N]\" is missing.
-The total was 0, so the message of `gams-lxi-show-item' showed wrong
-percentages such as \"inf%\"."
-  (gams-mode-test--with-lxi-files "1\n2\n---- 3 PARAMETER a\n4\n5"
-      "B 1 C o m p i l a t i o n\nI 3 a\n"
+(ert-deftest gams-mode-test-lxi-old-file ()
+  "A message is shown if the LXI file is older than the LST file."
+  (gams-mode-test--with-lxi-files "LST\n" "B 1 x\n"
+    (set-file-times lxi (time-subtract (current-time) 60))
     (gams-lxi)
-    (with-current-buffer lxi-name
-      (should (equal gams-lxi-lst-file-total-line 5))
+    (should-not (get-buffer lxi-name))
+    (should (string-match-p "older than the LST file\\.  Run GAMS with the option IDE=1"
+                            msg))
+    ;; GAMS gives both files the same time.
+    (set-file-times lxi (nth 5 (file-attributes lst)))
+    (gams-lxi)
+    (should (eq (current-buffer) (get-buffer lxi-name)))))
+
+(defconst gams-mode-test--lxi-lst
+  (concat "GAMS 54.7.0  Page 1\n"                                   ; 1
+          "A title\nE x e c u t i o n\n\n\n"                       ; 2-5
+          "----      1 SET i  \n\na\n\n\n"                         ; 6-10
+          "----      2 first text\n"                                ; 11
+          "            VARIABLE x.L    =   1.000  \n"               ; 12
+          "            VARIABLE x.M    =   2.000  \n"               ; 13
+          "GAMS 54.7.0  Page 2\n"                                   ; 14
+          "A title\nE x e c u t i o n\n\n\n"                       ; 15-18
+          "----      3 PARAMETER p  \n\n"                           ; 19-20
+          "a 1.000\n\n\nGeneral\n")                                ; 21-24
+  "An LST file in the format of GAMS 54.")
+
+(defconst gams-mode-test--lxi-lxi
+  (concat "B 1 C o m p i l a t i o n\r\nB 3 E x e c u t i o n\r\n"
+          "I 3 i\r\nI 10 \"first text...\"\r\nI 11 x\r\nI 12 x\r\n"
+          "I 13 p\r\n")
+  "The LXI file that GAMS creates for `gams-mode-test--lxi-lst'.")
+
+(ert-deftest gams-mode-test-lxi-goto-item ()
+  "The line numbers of display items are corrected.
+GAMS writes the number of a line before the item."
+  (with-temp-buffer
+    (insert gams-mode-test--lxi-lst)
+    (dolist (case '((3 "I" 6) (10 "I" 11) (11 "I" 12) (12 "I" 13)
+                    ;; The header of a page is skipped.
+                    (13 "I" 19)
+                    ;; Other types are exact.
+                    (3 "B" 3) (14 "B" 14) (20 "G" 20)
+                    ;; No error at the end of the file.
+                    (24 "I" 25) (100 "I" 25)))
+      (gams-lxi-goto-item (nth 0 case) (nth 1 case))
+      (should (equal (list case (line-number-at-pos))
+                     (list case (nth 2 case)))))))
+
+(ert-deftest gams-mode-test-lxi-show-item ()
+  "The whole LST file is loaded and the item is shown."
+  (gams-mode-test--with-lxi-files gams-mode-test--lxi-lst gams-mode-test--lxi-lxi
+    (gams-lxi)
+    (should (eq (current-buffer) (get-buffer lxi-name)))
+    (should (string-match-p "^     \"first text\\.\\.\\.\"$" (buffer-string)))
+    (dolist (case '(("^     p$" 19 "PARAMETER p") ("^     x$" 12 "VARIABLE x.L")
+                    ("^     i$" 6 "SET i")))
       (goto-char (point-min))
-      (search-forward "  a")
-      (switch-to-buffer (current-buffer))
-      (let ((view (gams-lxi-get-view-buffer))
-            (width (frame-width))
-            msg)
-        (unwind-protect
-            (progn
-              ;; The frame of Emacs 27 in batch mode is too narrow to split.
-              (set-frame-width nil 100)
-              (cl-letf (((symbol-function 'message)
-                         (lambda (fmt &rest args)
-                           (setq msg (apply #'format fmt args)))))
-                (gams-lxi-show-item))
-              (should (string-match-p "\\`On line 3 (60%) (0%-100% displayed)"
-                                      msg))
-              (with-current-buffer view
-                (should (string-match-p "PARAMETER a" (buffer-string)))))
-          (set-frame-width nil width)
-          (when (get-buffer view) (kill-buffer view)))))))
+      (re-search-forward (nth 0 case))
+      (gams-lxi-show-item)
+      (should (equal (buffer-name) lxi-name))
+      (should (string-prefix-p (format "On line %d (%d%%): " (nth 1 case)
+                                       (/ (* 100 (nth 1 case)) 24))
+                               msg))
+      (with-current-buffer view-name
+        (should (equal (buffer-size) (length gams-mode-test--lxi-lst)))
+        (should (equal (line-number-at-pos (window-point
+                                            (get-buffer-window view-name)))
+                       (nth 1 case)))
+        (should (looking-at-p (concat ".*" (nth 2 case))))))))
 
-(ert-deftest gams-mode-test-lxi-item-list-total-line ()
-  "\"line=[N]\" written by old versions of gamslxi is still used."
-  (with-temp-buffer
-    (insert "B 1 x\nI 3 a\nline=[123]\n")
-    (should (equal (gams-lxi-create-item-list) '(123 (("I" "3" "a"))))))
-  (with-temp-buffer
-    (insert "B 1 x\nI 3 a\n")
-    (should (equal (gams-lxi-create-item-list) '(nil (("I" "3" "a")))))))
+(ert-deftest gams-mode-test-lxi-update-loads-lst-again ()
+  "The LST file is loaded again after the LXI file has been updated."
+  (gams-mode-test--with-lxi-files gams-mode-test--lxi-lst gams-mode-test--lxi-lxi
+    (gams-lxi)
+    (goto-char (point-min))
+    (re-search-forward "^     p$")
+    (gams-lxi-show-item)
+    ;; Nothing is done if the files are the same.
+    (let ((view (get-buffer view-name)))
+      (gams-lxi-update)
+      (should (equal (buffer-name) lxi-name))
+      (should (buffer-live-p view)))
+    ;; Only the LST file is updated.
+    (gams-mode-test--file "lxifile.lst" "----  1 SET new  \n")
+    (set-file-times lst (time-add (current-time) 60))
+    (gams-lxi-update)
+    (should (equal (buffer-name) lxi-name))
+    (should (string-match-p "older than the LST file" msg))
+    ;; Both files are updated.
+    (gams-mode-test--file "lxifile.lxi" "B 1 x\nI 0 new\n")
+    (set-file-times lxi (nth 5 (file-attributes lst)))
+    (gams-lxi-update)
+    (should (equal (buffer-name) lxi-name))
+    (should-not (get-buffer view-name))
+    (goto-char (point-min))
+    (re-search-forward "^     new$")
+    (gams-lxi-show-item)
+    (with-current-buffer view-name
+      (should (equal (buffer-string) "----  1 SET new  \n")))))
 
-(ert-deftest gams-mode-test-lxi-count-lst-lines ()
-  "Count lines with and without a newline at the end."
-  (dolist (case '(("" . 0) ("a" . 1) ("a\n" . 1) ("a\r\nb\r\n" . 2)
-                  ("a\n\nb" . 3)))
-    (should (equal (gams-lxi-count-lst-lines
-                    (gams-mode-test--file "count.lst" (car case)))
-                   (cdr case)))))
+(ert-deftest gams-mode-test-lxi-cut-characters ()
+  "Strings that GAMS cuts in the middle of a character are read."
+  (dolist (case '((utf-8-unix . "\346\227\245\346\234\254\350\252\236\343")
+                  (japanese-shift-jis-unix
+                   . "\223\372\226\173\214\352\202")))
+    (let ((file (expand-file-name "cut.lxi" gams-mode-test--dir))
+          (coding-system-for-write 'no-conversion))
+      (with-temp-file file
+        (set-buffer-multibyte nil)
+        (insert "B 1 x\r\nI 2 \"" (cdr case) "...\"\r\nI 3 p\r\n"))
+      (should (equal (gams-lxi-create-lxi-alist file (car case))
+                     '(("I" "2" "\"\u65e5\u672c\u8a9e...\"") ("I" "3" "p")))))))
 
-(ert-deftest gams-mode-test-lxi-create-file-failure ()
-  "The LXI file is deleted if the program fails or is interrupted."
-  (gams-mode-test--with-lxi-files "LST\n" nil
-    (dolist (case '((0 . t) (5 . nil) ("Segmentation fault" . nil) (quit . nil)))
-      (cl-letf (((symbol-function 'call-process)
-                 (lambda (&rest _)
-                   (gams-mode-test--file "lxifile.lxi" "B 1 x\n")
-                   (if (eq (car case) 'quit)
-                       (signal 'quit nil)
-                     (car case)))))
-        (if (eq (car case) 'quit)
-            (should (eq 'quit (condition-case nil
-                                  (gams-lxi-create-lxi-file lst)
-                                (quit 'quit))))
-          (gams-lxi-create-lxi-file lst)))
-      (should (eq (file-exists-p lxi) (cdr case)))
-      (should-not (get-buffer " *temp-lxi*")))))
+(ert-deftest gams-mode-test-process-error-regexp ()
+  "Errors are found in the log with and without the option IDE=1."
+  (dolist (case '(("--- err.gms(2) 3 Mb 1 Error" "err.gms" "2")
+                  ("--- a b.gms(3) 3 Mb 2 Errors" "a b.gms" "3")
+                  ("--- err.gms(2) 3 Mb 1 Error[FIL:\"C:\\my (x86)\\err.gms\",2,0]"
+                   "err.gms" "2")
+                  ("--- err.gms(3) 3 Mb[FIL:\"C:\\x\\err.gms\",3,0]" nil nil)))
+    (should (equal (and (string-match (car gams-process-error-regexp) (car case))
+                        (list (match-string 1 (car case))
+                              (match-string 2 (car case))))
+                   (and (nth 1 case) (cdr case))))))
 
 ;;; The help of GAMS-LXI mode (TODO 17-7-7).
 

@@ -253,8 +253,9 @@
 
 ;;;; Setting for GAMS-LXI mode.
 ;;
-;; (setq gams-lxi-command-name "~/.emacs.d/lisp/gams-mode/gamslxi.exe")
-;; (setq gams-lxi-import-command-name "~/.emacs.d/lisp/gams-mode/gamslxi-import.exe")
+;; GAMS-LXI mode needs the LXI file, which GAMS creates if it is run with the
+;; option IDE=1.
+;; (setq gams-process-command-option "logOption=3 pageWidth=100 IDE=1")
 
 ;;;; Hook settings.  For example,
 ;;

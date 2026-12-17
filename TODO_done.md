@@ -86,6 +86,17 @@ the snapshot build with package-lint-main-file set to gams-mode.el.
     GMS and LST files.
   - `fail-fast: false` was added to ci.yaml, so that the job of each Emacs
     version runs to the end even if another fails.
+- (Fixed in test/gams-mode-test.el, 2026-12-17)
+  `gams-mode-test-command-dos-shell-p` bound `explicit-shell-file-name` and the
+  environment variable ESHELL, and byte-compiling the test file warned "Unused
+  lexical variable `explicit-shell-file-name'". The bindings were removed
+  instead of adding a defvar: in Emacs 27.1, 28.1, and 31.1,
+  `w32-shell-dos-semantics` does not use `explicit-shell-file-name`, and it uses
+  ESHELL only if `shell-file-name` is nil.
+- (Fixed in test/gams-mode-test.el, 2026-12-17)
+  `gams-mode-test-jump-to-lst-keeps-gms-modified` replaced
+  `gams-get-lst-filename`, a defsubst, with cl-letf, which had no effect after
+  byte-compiling. The replacement was removed. No other test replaces a defsubst.
 
 ### TODO 15. Follow-ups from item 11 (done items).
 
@@ -221,6 +232,28 @@ Found in group 7 (LXI):
   file, is not useful here, because the whole file is one list. The line of an
   invalid read syntax is also shown. The ERT test
   `gams-mode-test-load-template-file-error-lines` was added.
+
+### TODO 20. Let GAMS create the LXI file, and stop using gamslxi.exe (done items)
+
+- (Fixed in gams-mode.el, 2026-12-17) `gams-lxi` reads the LXI file that GAMS
+  creates with the option `IDE=1`. The user adds the option to
+  `gams-process-command-option` or with `gams-option`; GAMS mode does not add it.
+  If the LXI file does not exist or is older than the LST file, a message asks
+  the user to run GAMS with `IDE=1`.
+  - The line numbers of display items, which GAMS writes 1 to 3 lines too small,
+    are corrected by `gams-lxi-goto-item`.
+  - The whole LST file is loaded, whatever its size. With 1.26 million lines (26
+    MB), showing the first item took 0.4 seconds or less, and other items about
+    0.1 seconds.
+  - Strings that GAMS cuts in the middle of a Japanese character are read.
+  - The LST file is loaded again after the LXI file has been updated. An old
+    GAMS-LXI-VIEW buffer was used before.
+  - `gams-process-error-regexp` also matches the log with `IDE=1`.
+  - `gams-lxi-command-name`, `gams-lxi-import-command-name`, and
+    `gams-lxi-maximum-line` are obsolete and have no effect.
+  - Checked with GAMS 50, 53, and 54 on Windows.
+- 17-7-9 (problems of `gamslxi.c` and `gamslxi-import.c`) is no longer needed,
+  because the programs are not used.
 
 <!--
 --------------------

@@ -146,6 +146,9 @@ To be able to jump to errors from the process buffer, it is necessary to
 use logLine=1 (ll=1) or logLine=2 (the default).  With logLine=0, this
 feature is not available.
 
+To use GAMS-LXI mode (`gams-lxi'), add IDE=1, which makes GAMS create
+the LXI file.  You can also add it with `gams-option'.
+
 For the details of GAMS command line options, see the following page:
 https://www.gams.com/latest/docs/UG_GamsCall.html#UG_GamsCall_ListOfCommandLineParameters"
   :type 'string
@@ -562,41 +565,20 @@ on the top, you must write MAR first in this alist."
 ;;;     Variables for GAMS-LXI mode.
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(defvar gams-lxi-maximum-line 1000000
-  "The maximum number of lines for GAMS-LXI mode.
-This determines the maximum number of lines of the LST file that
-GAMS-LXI mode loads.  If the number of lines of the LST file exceeds
-this value, GAMS-LXI mode only loads the part around the item with
-`gams-lxi-import-command-name'.")
+(defvar gams-lxi-maximum-line nil
+  "This variable is not used any more.
+GAMS-LXI mode loads the whole LST file.")
+(make-obsolete-variable 'gams-lxi-maximum-line nil "8.0")
 
-(defcustom gams-lxi-command-name "gamslxi.exe"
-  "File name of external program for creating the LXI file.
+(defvar gams-lxi-command-name nil
+  "This variable is not used any more.
+GAMS creates the LXI file if it is run with the option IDE=1.")
+(make-obsolete-variable 'gams-lxi-command-name nil "8.0")
 
-If you want to use GAMS-LXI mode, you need to set the proper
-value to this variable.  If gamslxi.exe is placed in a
-directory in PATH, you do not need to change the default value.
-Otherwise, you need to set the full path to gamslxi.exe, for
-example,
-
-    (setq gams-lxi-command-name \"~/lisp/gams/gamslxi.exe\")"
-:type 'file
-:group 'gams)
-
-(defcustom gams-lxi-import-command-name "gamslxi-import.exe"
-  "File name of external program for importing the LST file from GAMS-LXI mode.
-
-If you want to use GAMS-LXI mode, you need to set the proper
-value to this variable.  If gamslxi-import.exe is placed in a
-directory in PATH, you do not need to change the default value.
-Otherwise, you need to set the full path to gamslxi-import.exe, for
-example,
-
-    (setq gams-lxi-import-command-name \"~/lisp/gams/gamslxi-import.exe\")
-
-It is used only if the LST file has more lines than
-`gams-lxi-maximum-line'."
-:type 'file
-:group 'gams)
+(defvar gams-lxi-import-command-name nil
+  "This variable is not used any more.
+GAMS-LXI mode loads the whole LST file.")
+(make-obsolete-variable 'gams-lxi-import-command-name nil "8.0")
 
 (defcustom gams-lxi-extension "lxi"
   "The default extension used for the LXI file."
@@ -4154,8 +4136,10 @@ STATE is the event description supplied to the process sentinel."
 
 ;; Error detection in process buffer using compile mode
 (defvar gams-process-error-regexp
-  '("^--- \\(.*\\)(\\([0-9]+\\)) .*Error\\(s?\\)$" 1 2)
-  "Regexp to detect errors in GAMS process using compile mode.")
+  '("^--- \\(.*\\)(\\([0-9]+\\)) .*Error\\(s?\\)\\(?:\\[FIL:.*\\]\\)?$" 1 2)
+  "Regexp to detect errors in GAMS process using compile mode.
+With the option IDE=1, GAMS adds text such as [FIL:\"foo.gms\",2,0] to
+the end of the line.")
 (add-to-list 'compilation-error-regexp-alist-alist
              (cons 'gams gams-process-error-regexp))
 
@@ -16286,6 +16270,9 @@ They highlight the headings of the trees, such as \"[+]SolVAR\".")
 (defvar gams-lxi-lxi-file nil
   "The LXI file associated with the GAMS-LXI buffer.
 It is buffer-local in the GAMS-LXI buffer.")
+(defvar gams-lxi-lxi-file-time nil
+  "The modification time of the LXI file when it was read.
+It is buffer-local in the GAMS-LXI buffer.")
 (defvar gams-lxi-lst-file nil
   "The LST file associated with the GAMS-LXI buffer.
 It is buffer-local in the GAMS-LXI buffer.")
@@ -16299,18 +16286,14 @@ buffer has been killed.")
 It is buffer-local in the GAMS-LXI buffer.")
 (defvar gams-lxi-lst-file-total-line nil
   "The total number of lines of the LST file.
-It is read from the LXI file, and is buffer-local in the GAMS-LXI
-buffer.")
-(defvar gams-lxi-last-regions nil
-  "The region of the LST file displayed last.
-The value has the form (BEG END), where BEG and END are line
-numbers.  It is buffer-local in the GAMS-LXI buffer.")
+It is set when the LST file is loaded into the GAMS-LXI-VIEW buffer,
+and is buffer-local in the GAMS-LXI buffer.")
 (setq-default gams-lxi-lxi-file nil)
+(setq-default gams-lxi-lxi-file-time nil)
 (setq-default gams-lxi-lst-file nil)
 (setq-default gams-lxi-gms-file nil)
 (setq-default gams-lxi-gms-buffer nil)
 (setq-default gams-lxi-lst-file-total-line nil)
-(setq-default gams-lxi-last-regions nil)
 
 (defvar gams-lxi-fold-all-items-p t
   "Non-nil means that all items are folded in the GAMS-LXI buffer.
@@ -16332,64 +16315,27 @@ show the item on the new line.")
 (defconst gams-lxi-key-sub
       "[?]=help,[ /ENT]=show,[x]=fold/unfold,[q]uit.")
 
-(defun gams-lxi-create-lxi-file (lst)
-  "Run `gams-lxi-command-name' to create the LXI file from the LST file LST.
-The LXI file has the same name as LST, with the extension
-`gams-lxi-extension'.  The output of the program is discarded.  If the
-program fails or is interrupted with \\[keyboard-quit], the incomplete
-LXI file is deleted."
-  (let* ((lxi-name (concat (file-name-sans-extension lst) "." gams-lxi-extension))
-         (out-buf (get-buffer-create " *temp-lxi*")))
-    (unwind-protect
-        (condition-case nil
-            ;; The exit status is a string if the program is killed by a
-            ;; signal.
-            (unless (equal 0 (call-process gams-lxi-command-name nil out-buf nil
-                                           lst lxi-name))
-              (ignore-errors (delete-file lxi-name)))
-          (quit
-           (ignore-errors (delete-file lxi-name))
-           (signal 'quit nil)))
-      (kill-buffer out-buf))))
-
 (defun gams-lxi-file-usable-p (lxi)
-  "Return non-nil if the LXI file LXI exists and is not empty.
-The program `gams-lxi-command-name' leaves an empty file if it crashes."
+  "Return non-nil if the LXI file LXI exists and is not empty."
   (let ((size (nth 7 (file-attributes lxi))))
     (and size (> size 0))))
 
-(defun gams-lxi-count-lst-lines (lst)
-  "Return the number of lines of the LST file LST.
-The file is read in parts because it can be very large."
-  (let ((size (nth 7 (file-attributes lst)))
-        (chunk 4194304)
-        (pos 0)
-        (count 0)
-        last-char)
-    (with-temp-buffer
-      (set-buffer-multibyte nil)
-      (while (< pos size)
-        (erase-buffer)
-        (insert-file-contents-literally lst nil pos (min size (+ pos chunk)))
-        (goto-char (point-min))
-        (while (search-forward "\n" nil t)
-          (setq count (1+ count)))
-        (setq last-char (char-before (point-max))
-              pos (+ pos chunk))))
-    ;; The last line may not end with a newline.
-    (if (memq last-char '(nil ?\n))
-        count
-      (1+ count))))
+(defun gams-lxi-file-problem (lst)
+  "Return a message if the LXI file of the LST file LST cannot be used.
+Return nil if the LXI file exists and is not older than LST."
+  (cond
+   ((not (gams-lxi-file-usable-p (gams-lxi-get-lxi-file-name lst)))
+    "The LXI file does not exist.  Run GAMS with the option IDE=1 to create it.")
+   ((gams-lxi-lst-modified-p lst)
+    "The LXI file is older than the LST file.  Run GAMS with the option IDE=1 to update it.")))
 
 (defun gams-lxi-create-item-list ()
   "Create the list of items from the LXI file in the current buffer.
-Return a list of the form (TOTAL-LINES ITEMS).  TOTAL-LINES is the
-number of lines of the LST file, read from \"line=[N]\" at the end, or
-nil if there is no such line.  gamslxi does not write it since 2018.
-ITEMS is a list of (TYPE LINE NAME), all strings: TYPE is a letter
-such as \"I\" (display) or \"G\" (variable in the solution), LINE is the
-line number in the LST file and NAME is the name of the item."
-  (let (type line iden ele alist tlnum)
+Return a list of (TYPE LINE NAME), all strings: TYPE is a letter such
+as \"I\" (display) or \"G\" (variable in the solution), LINE is the line
+number in the LST file and NAME is the name of the item.  For the type
+\"I\", LINE is not exact.  See `gams-lxi-goto-item'."
+  (let (type line iden alist)
     (save-excursion
       (goto-char (point-min))
       (forward-line 1)
@@ -16397,16 +16343,9 @@ line number in the LST file and NAME is the name of the item."
         (setq type (gams-buffer-substring (match-beginning 1) (match-end 1))
               line (gams-buffer-substring (match-beginning 2) (match-end 2))
               iden (gams-buffer-substring (match-beginning 3) (match-end 3)))
-        (setq ele (list type line iden))
-        (setq alist (cons ele alist))
-        (forward-line 1))
-      ;; Get the number of lines.
-      (goto-char (point-max))
-      (when (re-search-backward "line=[[]\\([0-9]+\\)[]]" nil t)
-        (setq tlnum (string-to-number
-                     (gams-buffer-substring (match-beginning 1)
-                                            (match-end 1))))))
-    (list tlnum (reverse alist))))
+        (setq alist (cons (list type line iden) alist))
+        (forward-line 1)))
+    (reverse alist)))
 
 (defun gams-lxi-get-view-buffer ()
   "Return the name of the GAMS-LXI-VIEW buffer for the current buffer.
@@ -16474,64 +16413,68 @@ The modification times are compared in seconds."
   "Show the items of the LST file of the current GMS file in GAMS-LXI mode.
 GAMS-LXI mode lists the displayed parameters, the variables and
 equations in the solution, and the equation and column listings in the
-LST file as trees.  The LXI file is created or updated from the LST
-file with `gams-lxi-command-name' when needed.  If the GAMS-LXI buffer
-is up to date, just switch to it.
+LST file as trees.  If the GAMS-LXI buffer is up to date, just switch
+to it.
+
+The items are read from the LXI file, which GAMS creates if it is run
+with the option IDE=1.  Add the option to `gams-process-command-option'
+or with `gams-option'.  If there is no LXI file or it is older than the
+LST file, only a message is shown.
 
 For the details of GAMS-LXI mode, see the file gams-lxi-sample.gms in
 the lxi directory of the GAMS mode distribution."
   (interactive)
   (let* ((lst (gams-get-lst-filename))
-         (lxi-buf (concat "*" (buffer-name) "-LXI*")))
-    (if (not lst)
-        (message "LST file does not exist.")
-      (if (and (gams-lxi-file-usable-p (gams-lxi-get-lxi-file-name lst))
-               (not (gams-lxi-lst-modified-p lst))
-               (buffer-live-p gams-lxi-buffer))
-          (switch-to-buffer lxi-buf)
-        (gams-lxi-create-lxi-buffer)))))
+         (lxi-buf gams-lxi-buffer)
+         (problem (and lst (gams-lxi-file-problem lst))))
+    (cond
+     ((not lst)
+      (message "LST file does not exist."))
+     (problem
+      (message "%s" problem))
+     ((and (buffer-live-p lxi-buf)
+           (equal (buffer-local-value 'gams-lxi-lxi-file lxi-buf)
+                  (gams-lxi-get-lxi-file-name lst))
+           (equal (buffer-local-value 'gams-lxi-lxi-file-time lxi-buf)
+                  (nth 5 (file-attributes (gams-lxi-get-lxi-file-name lst)))))
+      (switch-to-buffer lxi-buf))
+     (t
+      (gams-lxi-create-lxi-buffer)))))
 
 (defun gams-lxi-create-lxi-buffer ()
   "Create the GAMS-LXI buffer for the current GMS buffer.
-The buffer is named *BUFFER-LXI*.  The LXI file is created or updated
-if needed, its items are inserted, and all trees are folded.  If the
-LXI file cannot be created or is empty, a message is shown and the
-GAMS-LXI buffer is not created."
+The buffer is named *BUFFER-LXI*.  The items in the LXI file are
+inserted, and all trees are folded.  If the LXI file does not exist or
+is older than the LST file, a message is shown and the GAMS-LXI buffer
+is not created."
   (let* ((lst (gams-get-lst-filename))
          (gms-buf (current-buffer))
          (lxi (gams-lxi-get-lxi-file-name lst))
          (lxi-buf (concat "*" (buffer-name) "-LXI*"))
-         alist alist-a alist-b fl-flag)
-    ;; Create or update the LXI file before the GAMS-LXI buffer is
-    ;; created.  An empty LXI file is also created again.
-    (if (not (gams-lxi-file-usable-p lxi))
-        (progn
-          (message "Creating the LXI file.")
-          (gams-lxi-create-lxi-file lst))
-      (when (gams-lxi-lst-modified-p lst)
-        (message "Updating the LXI file.")
-        (gams-lxi-create-lxi-file lst)))
-    (if (not (gams-lxi-file-usable-p lxi))
-        (message "The LXI file %s is not created or empty.  Check `gams-lxi-command-name'."
-                 lxi)
+         (coding buffer-file-coding-system)
+         (problem (gams-lxi-file-problem lst))
+         alist fl-flag v-buf)
+    (if problem
+        (message "%s" problem)
       (switch-to-buffer (get-buffer-create lxi-buf))
       ;;
       (when (not (equal mode-name "GAMS-LXI"))
         (gams-lxi-mode))
+      ;; The LST file has been updated, so it must be loaded again.
+      (when (setq v-buf (get-buffer (gams-lxi-get-view-buffer)))
+        (kill-buffer v-buf))
       (setq buffer-read-only nil)
       (setq fl-flag font-lock-mode)
       ;; Deactivate font-lock to make the process faster.
       (font-lock-mode -1)
       ;;
       (message "Starting LXI mode.")
-      (setq alist (gams-lxi-create-lxi-alist lxi))
-      (setq alist-a (or (car alist) (gams-lxi-count-lst-lines lst)))
-      (setq alist-b (car (cdr alist)))
+      (setq alist (gams-lxi-create-lxi-alist lxi coding))
       ;;
       (erase-buffer)
       ;;
-      (gams-lxi-display-alist alist-b)
-      (gams-lxi-mode-start gms-buf lst lxi alist-a)
+      (gams-lxi-display-alist alist)
+      (gams-lxi-mode-start gms-buf lst lxi)
       ;;
       (set-buffer gms-buf)
       (setq gams-lxi-buffer (get-buffer lxi-buf))
@@ -16549,29 +16492,42 @@ GAMS-LXI buffer is not created."
         (switch-to-buffer lxi-buf)
       (message "The GAMS-LXI buffer does not exist."))))
 
-(defun gams-lxi-mode-start (gms lst lxi lnum)
+(defun gams-lxi-mode-start (gms lst lxi)
   "Initialize the GAMS-LXI buffer.
-GMS is the GMS buffer, LST is the LST file, LXI is the LXI file and
-LNUM is the total number of lines of the LST file.  They are stored in
-the buffer-local variables, and all trees are folded."
+GMS is the GMS buffer, LST is the LST file and LXI is the LXI file.
+They are stored in the buffer-local variables, and all trees are
+folded."
   (setq gams-lxi-lxi-file lxi)
+  (setq gams-lxi-lxi-file-time (nth 5 (file-attributes lxi)))
   (setq gams-lxi-lst-file lst)
   (setq gams-lxi-gms-buffer gms)
   (setq gams-lxi-gms-file (buffer-file-name gms))
-  (setq gams-lxi-lst-file-total-line lnum)
+  (setq gams-lxi-lst-file-total-line nil)
   (gams-lxi-fold-all-items-first)
   (goto-char (point-min))
   (message "Done."))
 
-(defun gams-lxi-create-lxi-alist (lxi)
+(defun gams-lxi-create-lxi-alist (lxi &optional coding)
   "Return the list of items read from the LXI file LXI.
-See `gams-lxi-create-item-list' for the format."
+CODING is the coding system of the GMS file, which is also used for
+the LXI file.  See `gams-lxi-create-item-list' for the format."
   (let ((temp-buf (get-buffer-create " *temp-lxi*"))
         (cur-buf (current-buffer))
         alist)
     (set-buffer temp-buf)
     (erase-buffer)
-    (insert-file-contents lxi)
+    ;; GAMS cuts the strings of display statements at 10 bytes, which can
+    ;; be in the middle of a character.  The coding system cannot be
+    ;; detected from such a file.
+    (let ((coding-system-for-read
+           (and coding
+                (not (memq (coding-system-type coding) '(undecided raw-text)))
+                (coding-system-base coding))))
+      (insert-file-contents lxi))
+    ;; Delete the bytes of the characters that were cut.
+    (goto-char (point-min))
+    (while (re-search-forward "[\x3fff80-\x3fffff]+\\(\\.\\.\\.\"\\)$" nil t)
+      (replace-match "\\1"))
     (setq alist (gams-lxi-create-item-list))
     (set-buffer cur-buf)
     (kill-buffer temp-buf)
@@ -16651,11 +16607,11 @@ current line is shown in the GAMS-LXI-VIEW buffer.  Type
   (mapc
    'make-local-variable
    '(gams-lxi-lxi-file
+     gams-lxi-lxi-file-time
      gams-lxi-lst-file
      gams-lxi-gms-file
      gams-lxi-gms-buffer
      gams-lxi-lst-file-total-line
-     gams-lxi-last-regions
      gams-lxi-fold-all-items-p))
   (gams-lxi-mode-key-update)
   (add-to-invisibility-spec '(gams-lxi . t))
@@ -16702,8 +16658,8 @@ current line is shown in the GAMS-LXI-VIEW buffer.  Type
 
 (defun gams-lxi-view-mode ()
   "Major mode for viewing LST files from GAMS-LXI mode.
-The buffer shows the LST file, or a part of it, at the item chosen in
-the GAMS-LXI buffer.
+The buffer shows the LST file at the item chosen in the GAMS-LXI
+buffer.
 
 \\{gams-lxi-view-mode-map}"
   (interactive)
@@ -16728,8 +16684,8 @@ the GAMS-LXI buffer.
   "Insert the items in ALIST into the GAMS-LXI buffer.
 ALIST is the list of items made by `gams-lxi-create-item-list'.  A
 heading line such as \"Display\" is inserted before each group of items
-of the same type.  The line number of each item is stored in the text
-property `:data'."
+of the same type.  The line number and the type of each item are stored
+in the text properties `:data' and `:type'."
   (let ((al alist)
         (col1 "   ")
         (col2 "  ")
@@ -16765,8 +16721,9 @@ property `:data'."
       (insert (concat sp iden))
       (insert "\n")
       (backward-char 1)
-      (put-text-property
-       (line-beginning-position) (1+ (line-end-position)) :data lnum)
+      (add-text-properties
+       (line-beginning-position) (1+ (line-end-position))
+       (list :data lnum :type type))
       (goto-char (point-max))
       (buffer-disable-undo)
       (setq al (cdr al)))))
@@ -16962,111 +16919,72 @@ fold the tree that contains it and move to the heading."
           (message "Unfolded the current tree.")))
       (beginning-of-line))))
 
-(defun gams-lxi-calculate-region (line last)
-  "Return the region of the LST file to show around the line LINE.
-LAST is the previously shown region, or nil.  The return value is a
-list (BEG END LNUM), where BEG and END are the first and last line
-numbers of the region and LNUM is the position of LINE in it."
-  (let ((max-size gams-lxi-maximum-line)
-        (tlnum gams-lxi-lst-file-total-line)
-        beg-l end-l res
-        beg end lnum)
-    (if (>= max-size tlnum)
-        (setq res (list 1 tlnum line))
-      (if (not last)
-          (progn (setq beg (- line (/ max-size 2)))
-                 (setq end (+ line (/ max-size 2)))
-                 (when (< beg 1)
-                   (setq end (+ end (- 1 beg)))
-                   (setq beg 1))
-                 (when (> end tlnum)
-                   (setq beg (- beg (- end tlnum)))
-                   (setq end tlnum))
-                 (setq lnum (1+ (- line beg)))
-                 (setq res (list beg end lnum)))
-        (setq beg-l (car last)
-              end-l (car (cdr last)))
-        (if (and (>= line (+ beg-l (/ max-size 10)))
-                 (<= line (- end-l (/ max-size 10))))
-            (progn (setq lnum (1+ (- line beg-l)))
-                   (setq res (list beg-l end-l lnum)))
-          (setq beg (- line (/ max-size 2)))
-          (setq end (+ line (/ max-size 2)))
-          (when (< beg 1)
-            (setq end (+ end (- 1 beg)))
-            (setq beg 1))
-          (when (> end tlnum)
-            (setq beg (- beg (- end tlnum)))
-            (setq end tlnum))
-          (setq lnum (1+ (- line beg)))
-          (setq res (list beg end lnum)))))
-      res))
-
-(defun gams-lxi-show-item-process (lst buff beg end)
-  "Import lines from BEG to END of the LST file LST into BUFF.
-The current buffer is erased, and `gams-lxi-import-command-name' is
-run directly, not through the shell, so that LST may contain spaces."
-  (message "Importing line %s-%s from the LST file %s"
-           (number-to-string beg)
-           (number-to-string end)
-           (file-name-nondirectory lst))
-  (setq buffer-read-only nil)
-  (erase-buffer)
-  (call-process gams-lxi-import-command-name nil buff nil
-                (number-to-string beg) (number-to-string end) lst))
+(defun gams-lxi-goto-item (line type)
+  "Move to the item on the line LINE of the LST file in the current buffer.
+TYPE is the type of the item in the LXI file.  For the items of display
+statements (\"I\"), GAMS writes the number of a line before the item.
+The item is on the first line after it that is neither empty nor in the
+header of a page."
+  (goto-char (point-min))
+  (forward-line (1- line))
+  (when (equal type "I")
+    (forward-line 1)
+    (while (and (not (eobp))
+                (cond
+                 ((looking-at "[ \t\f]*$")
+                  (forward-line 1)
+                  t)
+                 ;; Skip the header of a page, which ends before the
+                 ;; next output of a display statement.
+                 ((looking-at "\f\\|GAMS .* Page [0-9]+[ \t]*$")
+                  (forward-line 1)
+                  (if (re-search-forward "^----[ \t]+[0-9]+ " nil t)
+                      (progn (beginning-of-line) nil)
+                    (goto-char (point-max))
+                    nil)))))))
 
 (defun gams-lxi-show-item ()
   "Show the item on the current line in the GAMS-LXI-VIEW buffer.
 The GAMS-LXI-VIEW buffer is shown to the right of the GAMS-LXI window.
-If the LST file has more lines than `gams-lxi-maximum-line', only the
-part around the item is loaded."
+The whole LST file is loaded when the buffer is created."
   (interactive)
   (let* ((cur-buf (current-buffer))
          (lnum (get-text-property (point) :data))
+         (type (get-text-property (point) :type))
          (tlnum gams-lxi-lst-file-total-line)
          (lst gams-lxi-lst-file)
-         (pbuff (gams-lxi-get-view-buffer))
-         (last gams-lxi-last-regions)
-         buff-exist-p beg-end beg end line)
-    (when lnum
-      (setq lnum (string-to-number lnum))
-      (setq beg-end (gams-lxi-calculate-region lnum last))
-      (setq beg (car beg-end)
-            end (car (cdr beg-end))
-            line (nth 2 beg-end))
-      (setq gams-lxi-last-regions (list beg end))
-
+         (pbuff (gams-lxi-get-view-buffer)))
+    (cond
+     ((not lnum) nil)
+     ((and (not (get-buffer pbuff))
+           (not (file-exists-p lst)))
+      (message "The LST file %s does not exist." lst))
+     (t
       (delete-other-windows)
       (split-window (selected-window) gams-lxi-width t)
       (other-window 1)
 
-      (when (get-buffer pbuff)
-        (setq buff-exist-p t))
-      (get-buffer-create pbuff)
-      (switch-to-buffer pbuff)
+      (if (get-buffer pbuff)
+          (switch-to-buffer pbuff)
+        (message "Loading the LST file %s..." (file-name-nondirectory lst))
+        (switch-to-buffer (get-buffer-create pbuff))
+        (buffer-disable-undo)
+        (insert-file-contents lst)
+        (set-buffer-modified-p nil)
+        (gams-lxi-view-mode)
+        (setq gams-lxi-view-lxi-buffer cur-buf)
+        (setq tlnum nil))
+      (unless tlnum
+        (setq tlnum (count-lines (point-min) (point-max)))
+        (with-current-buffer cur-buf
+          (setq gams-lxi-lst-file-total-line tlnum)))
 
-      (when (or (not (equal beg (car last)))
-                (not (equal end (car (cdr last))))
-                (not buff-exist-p))
-        (if (<= tlnum gams-lxi-maximum-line)
-            (insert-file-contents lst)
-          (setq buffer-read-only nil)
-          (gams-lxi-show-item-process lst pbuff beg end)))
-
-      (setq buffer-undo-list nil)
-      (setq buffer-read-only t)
-      (setq truncate-lines t)
-      (goto-char (point-min))
-      (forward-line (1- line))
-      (gams-lxi-view-mode)
-      (setq gams-lxi-view-lxi-buffer cur-buf)
+      (gams-lxi-goto-item (string-to-number lnum) type)
+      (setq lnum (line-number-at-pos))
       (other-window 1)
       ;;
-      (let ((pc (/ (* 100.0 lnum) tlnum))
-            (pc-b (if (equal beg 1) 0 (/ (* 100.0 beg) tlnum)))
-            (pc-e (/ (* 100.0 end) tlnum)))
-        (message "On line %d (%d%%) (%d%%-%d%% displayed): %s"
-                 lnum pc pc-b pc-e gams-lxi-key-sub)))))
+      (message "On line %d (%d%%): %s"
+               lnum (/ (* 100.0 lnum) (max tlnum 1)) gams-lxi-key-sub)))))
 
 (defun gams-lxi-toggle-fold-item-internal (&optional po)
   "Toggle folding of the tree whose heading is on the current line.
@@ -17117,14 +17035,18 @@ the line is not a heading line."
 (defun gams-lxi-update ()
   "Update the GAMS-LXI buffer if the LST file has been updated.
 This calls `gams-lxi' in the GMS buffer.  Nothing is done if the GMS
-buffer has been killed."
+buffer has been killed or the LXI file cannot be used."
   (interactive)
-  (let ((gms-buf gams-lxi-gms-buffer))
+  (let ((gms-buf gams-lxi-gms-buffer)
+        (lxi-buf (current-buffer)))
     (if (not (buffer-live-p gms-buf))
         (message "The GMS buffer does not exist.  Type %s to open the GMS file."
                  (substitute-command-keys "\\[gams-lxi-jump-to-gms-file]"))
       (switch-to-buffer gms-buf)
-      (gams-lxi))))
+      (gams-lxi)
+      ;; `gams-lxi' has only shown a message.
+      (when (eq (current-buffer) gms-buf)
+        (switch-to-buffer lxi-buf)))))
 
 (defun gams-lxi-show-key ()
   "Show the main keys of GAMS-LXI mode in the echo area."
@@ -18903,9 +18825,7 @@ t means that the image is not cached yet.")
    'gams-lst-dir-default
    'gams-lst-font-lock-level
    'gams-lst-mode-hook
-   'gams-lxi-command-name
    'gams-lxi-extension
-   'gams-lxi-import-command-name
    'gams-lxi-width
    'gams-mode-hook
    'gams-n-level-faces
@@ -18948,7 +18868,6 @@ t means that the image is not cached yet.")
    'gams-inlinecom-symbol-start
    'gams-lst-extention
    'gams-lst-gms-extention
-   'gams-lxi-maximum-line
    'gams-mode-load-hook
    'gams-ol-buffer-point
    'gams-ol-mode-hook
