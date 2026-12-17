@@ -8,6 +8,22 @@ Maintainer: Shiro Takeda
 Change logs of GAMS mode.
 ====================================================
 
+Version 8.1
+----------------------------------
+
+* Keys that users change or remove in `gams-mode-map` are now kept. They
+  were set to the default again each time a GMS file was opened. The
+  default keys are now set once when gams-mode.el is loaded (item 2 of
+  issue #21). Changes of `gams-choose-font-lock-level-key`,
+  `gams-indent-on`, and `gams-insert-dollar-control-on` after loading are
+  still reflected. `gams-mode-key-update` sets all the keys to the
+  default.
+* If `gams-insert-dollar-control-on` is changed back to nil, `$` now
+  inserts a dollar sign again.
+* Keys that users bind to `newline-and-indent` in `gams-mode-map` are no
+  longer replaced with `gams-newline-and-indent`.
+
+
 Version 8.0
 ----------------------------------
 

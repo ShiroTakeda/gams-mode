@@ -1728,6 +1728,76 @@ and a comment with a slash was regarded as ending at the slash."
     (should (eq (key-binding (kbd "C-c C-b")) 'gams-lxi))
     (should (eq (key-binding (kbd "C-c C-x")) 'gams-open-gdx))))
 
+;;; Keys in `gams-mode-map' changed by the user (TODO 27).
+
+(defmacro gams-mode-test--with-mode-map (&rest body)
+  "Run BODY with a copy of `gams-mode-map', and then discard the copy."
+  (declare (indent 0) (debug t))
+  `(let ((gams-mode-map (copy-keymap gams-mode-map))
+         (gams--mode-option-keys gams--mode-option-keys))
+     ,@body))
+
+(defun gams-mode-test--key-after-mode (key)
+  "Call `gams-mode' in a temporary buffer and return the command of KEY."
+  (with-temp-buffer
+    (gams-mode)
+    (lookup-key gams-mode-map key)))
+
+(ert-deftest gams-mode-test-keys-set-at-load ()
+  "The default keys are set when gams-mode.el is loaded."
+  (dolist (elt '(("\C-l" . gams-recenter)
+                 ("\M-q" . gams-fill-paragraph)
+                 ("\t" . gams-indent-line)
+                 ("\C-m" . gams-newline-and-indent)
+                 ("\C-c\C-f" . gams-choose-font-lock-level)))
+    (should (eq (lookup-key gams-mode-map (car elt)) (cdr elt))))
+  (should-not (lookup-key gams-mode-map "$")))
+
+(ert-deftest gams-mode-test-user-keys-kept ()
+  "`gams-mode' keeps the keys changed or removed by the user."
+  (dolist (key '("\C-l" "\M-;" "\M-q" "\t" "\C-m" "$" "\C-c\C-f"))
+    (dolist (command '(ignore nil))
+      (gams-mode-test--with-mode-map
+        (define-key gams-mode-map key command)
+        (should (eq (gams-mode-test--key-after-mode key) command))
+        (should (eq (gams-mode-test--key-after-mode key) command))))))
+
+(ert-deftest gams-mode-test-option-keys-changed-after-load ()
+  "User options changed after loading are reflected in the keys."
+  (gams-mode-test--with-mode-map
+    (let ((gams-indent-on nil)
+          (gams-insert-dollar-control-on t)
+          (gams-choose-font-lock-level-key "\C-cf"))
+      (should (eq (gams-mode-test--key-after-mode "\t") 'gams-insert-tab))
+      (should (eq (lookup-key gams-mode-map "\C-m") 'newline))
+      (should (eq (lookup-key gams-mode-map "$") 'gams-insert-dollar-control))
+      (should (eq (lookup-key gams-mode-map "\C-cf")
+                  'gams-choose-font-lock-level))
+      (should-not (lookup-key gams-mode-map "\C-c\C-f")))
+    ;; Back to the default values.
+    (should (eq (gams-mode-test--key-after-mode "\t") 'gams-indent-line))
+    (should (eq (lookup-key gams-mode-map "\C-m") 'gams-newline-and-indent))
+    (should-not (lookup-key gams-mode-map "$"))
+    (should (eq (lookup-key gams-mode-map "\C-c\C-f")
+                'gams-choose-font-lock-level))))
+
+(ert-deftest gams-mode-test-option-and-user-key ()
+  "A key changed by the user is kept even if its option is changed too."
+  (gams-mode-test--with-mode-map
+    (define-key gams-mode-map "\t" 'ignore)
+    (let ((gams-indent-on nil))
+      (should (eq (gams-mode-test--key-after-mode "\t") 'ignore))
+      (should (eq (lookup-key gams-mode-map "\C-m") 'newline)))))
+
+(ert-deftest gams-mode-test-key-update-resets-keys ()
+  "`gams-mode-key-update' sets all the default keys again."
+  (gams-mode-test--with-mode-map
+    (define-key gams-mode-map "\C-l" 'ignore)
+    (define-key gams-mode-map "\t" 'ignore)
+    (gams-mode-key-update)
+    (should (eq (lookup-key gams-mode-map "\C-l") 'gams-recenter))
+    (should (eq (lookup-key gams-mode-map "\t") 'gams-indent-line))))
+
 ;;; The help of GAMS-LXI mode (TODO 17-7-7).
 
 (ert-deftest gams-mode-test-lxi-help-keys ()

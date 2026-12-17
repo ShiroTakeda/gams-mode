@@ -86,14 +86,6 @@ gams-mode.el no longer uses gamslxi.exe and gamslxi-import.exe, and the folder
 
 - Not checked: GAMS 49 or earlier, Linux, and macOS.
 
-### TODO 25. Small corrections before releasing version 8.0 (remaining item)
-
-- `gams-mode.el` is stored with CRLF in the repository (since 7.1 or earlier).
-  `package-install-file` of Emacs 27.1 fails for such a file ("Package lacks a
-  "Version""). It works with LF, and with Emacs 28.1 and 31.1. Convert
-  `gams-mode.el` and `CHANGELOG.md` with `git add --renormalize`, and commit them
-  separately, because all lines change.
-
 <!--
 --------------------
 Local Variables:

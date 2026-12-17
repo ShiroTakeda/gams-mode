@@ -5,7 +5,7 @@
 ;; Maintainer: Shiro Takeda
 ;; Copyright (C) 2001-2026 Shiro Takeda
 ;; First Created: Sun Aug 19, 2001 12:48 PM
-;; Version: 8.0
+;; Version: 8.1
 ;; Package-Requires: ((emacs "27.1"))
 ;; Keywords: languages, tools, GAMS
 ;; URL: https://github.com/ShiroTakeda/gams-mode
@@ -83,7 +83,7 @@
 ;;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(defconst gams-mode-version "8.0"
+(defconst gams-mode-version "8.1"
   "Version of GAMS mode.")
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -2729,9 +2729,46 @@ If you do not want to specify the lst file directory, set nil to this variable."
   :group 'gams)
 
 (defvar gams-mode-map (make-keymap) "Keymap used in GAMS mode.")
+
+(defvar gams--mode-option-keys nil
+  "The option-dependent keys last set in `gams-mode-map'.
+The value has the form returned by the function
+`gams--mode-option-keys'.")
+
+(defun gams--mode-option-keys ()
+  "Return the keys of GAMS mode that depend on user options.
+The value is an alist whose elements have the form (ID KEY . COMMAND)."
+  `((dollar "$" . ,(and gams-insert-dollar-control-on
+                        'gams-insert-dollar-control))
+    (tab "\t" . ,(if gams-indent-on 'gams-indent-line 'gams-insert-tab))
+    (return "\C-m" . ,(if gams-indent-on 'gams-newline-and-indent 'newline))
+    (font-lock-level ,gams-choose-font-lock-level-key
+                     . gams-choose-font-lock-level)))
+
+(defun gams--update-mode-option-keys ()
+  "Set the keys in `gams-mode-map' whose user options have changed.
+A key that the user has bound to another command is left unchanged."
+  (let ((new (gams--mode-option-keys)))
+    (dolist (entry new)
+      (let* ((old (cdr (assq (car entry) gams--mode-option-keys)))
+             (key (cadr entry))
+             (command (cddr entry))
+             (moved (not (equal key (car old))))
+             ;; Non-nil if the user has not changed the old key.
+             (unchanged (and old (eq (lookup-key gams-mode-map (car old))
+                                     (cdr old)))))
+        (unless (equal (cdr entry) old)
+          (when (and moved unchanged)
+            (define-key gams-mode-map (car old) nil))
+          (when (and (or moved unchanged) (or command old))
+            (define-key gams-mode-map key command)))))
+    (setq gams--mode-option-keys new)))
+
 ;; Key assignment.
 (defun gams-mode-key-update ()
-  "Update GAMS mode map."
+  "Set all the default keys in `gams-mode-map'.
+This is called once when GAMS mode is loaded, not each time
+`gams-mode' is called, so that keys changed by the user are kept."
   (let ((map gams-mode-map))
       (define-key map "(" 'gams-insert-parens)
       (define-key map "\"" 'gams-insert-double-quotation)
@@ -2773,11 +2810,15 @@ If you do not want to specify the lst file directory, set nil to this variable."
       (define-key map (kbd "C-c C-: p") 'outline-previous-visible-heading)
       (define-key map (kbd "C-c C-: f") 'outline-hide-leaves)
       (define-key map (kbd "C-c C-: k") 'outline-show-branches)
-      (define-key map gams-choose-font-lock-level-key
-        'gams-choose-font-lock-level)
       (define-key map "\M-;" 'gams-comment-dwim)
       (define-key map [(control c) (meta \;)] 'gams-comment-dwim-inline)
-      (define-key map "\C-c\C-y" 'gams-align-block)))
+      (define-key map "\C-c\C-y" 'gams-align-block)
+      (define-key map "\M-q" 'gams-fill-paragraph))
+  ;; Set all the keys that depend on user options.
+  (setq gams--mode-option-keys nil)
+  (gams--update-mode-option-keys))
+
+(gams-mode-key-update)
 
 ;;; Menu for GAMS mode.
 (easy-menu-define
@@ -2902,19 +2943,9 @@ user-defined commands instead."
 
 (defun gams-init-setting ()
   "Make various settings for `gams-mode'."
-  ;; Behavior of $ key.
-  (if gams-insert-dollar-control-on
-      (define-key gams-mode-map "$" 'gams-insert-dollar-control))
   ;; Use automatic indent?
   (if gams-indent-on
-      (progn
-        (setq indent-line-function 'gams-indent-line)
-        (define-key gams-mode-map "\t" 'gams-indent-line)
-        (define-key gams-mode-map "\C-m" 'gams-newline-and-indent)
-        (substitute-key-definition
-         'newline-and-indent 'gams-newline-and-indent gams-mode-map))
-    (define-key gams-mode-map "\t" 'gams-insert-tab)
-    (define-key gams-mode-map "\C-m" 'newline))
+      (setq indent-line-function 'gams-indent-line))
   ;; Make `gams-comment-prefix' a buffer-local variable.
   (let (temp)
     (if (setq temp (gams-search-dollar-comment))
@@ -2951,9 +2982,6 @@ user-defined commands instead."
     ;; Not use mpsge
     (setq gams-dollar-control-alist
           (gams-statement-to-alist gams-dollar-control-up gams-dollar-control-upcase)))
-
-  ;; Replace `fill-paragraph' with `gams-fill-paragraph'.
-  (define-key gams-mode-map "\M-q" 'gams-fill-paragraph)
 
   ;; Update statements and dollar control options.
   (gams-statement-update)
@@ -3175,7 +3203,8 @@ The following commands are available in GAMS mode:
   :group 'gams
   (setq major-mode 'gams-mode)
   (setq mode-name "GAMS")
-  (gams-mode-key-update)
+  ;; Reflect user options that were changed after loading.
+  (gams--update-mode-option-keys)
   (use-local-map gams-mode-map)
   (setq fill-prefix "\t\t")
   (mapc

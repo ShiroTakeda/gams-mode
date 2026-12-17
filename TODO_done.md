@@ -297,11 +297,15 @@ Found in group 7 (LXI):
   slash after "/*". Added the ERT test
   `gams-mode-test-inline-comment-default-symbols`.
 
-### TODO 25. Small corrections before releasing version 8.0 (done items)
+### TODO 25. Small corrections before releasing version 8.0 (done)
 
 - (Fixed in README.md and doc/gams-mode.texi, 2026-12-17) The default of
   `gams-process-command-option` in `README.md`, and the copyright years in the
   manual.
+- (Done, 2026-12-17) `gams-mode.el` and `CHANGELOG.md` were stored with CRLF in
+  the repository (since 7.1 or earlier), and `package-install-file` of Emacs 27.1
+  failed for such a file ("Package lacks a "Version""). They are now stored with
+  LF (96aacf0). The contents did not change.
 
 ### TODO 26. CI fails with the snapshot of Emacs (fixed)
 
@@ -311,6 +315,18 @@ Found in group 7 (LXI):
   in the snapshot. The width is now changed only if the frame is narrower than 80
   columns, as in Emacs 27.1 in batch mode. It was not a problem of gams-mode.el.
   CI succeeded with Emacs 27.1 and the snapshot (c38f19c).
+
+### TODO 27. Keys set by users in `gams-mode-map` are overwritten (GitHub issue #21, item 2) (fixed)
+
+- (Fixed in gams-mode.el, 2026-12-17) `gams-mode` called `gams-mode-key-update`
+  each time it was activated, and the default keys came back even if the user had
+  changed or removed them. `gams-init-setting` overwrote `TAB`, `RET`, `M-q`, and
+  `$` in the same way. The keys are now set once when gams-mode.el is loaded.
+  Changes of `gams-choose-font-lock-level-key`, `gams-indent-on`, and
+  `gams-insert-dollar-control-on` after loading are still reflected by the new
+  function `gams--update-mode-option-keys`, which does not change keys that the
+  user has bound to other commands. `gams-mode-key-update` was kept, and sets all
+  the keys to the default. Added five ERT tests.
 
 <!--
 --------------------
