@@ -364,7 +364,7 @@ Please also read the sample file `gams-setting-sample.el`.
 - `gams-process-command-name` ["gams"]
   - GAMS program file name. If the GAMS system directory is not included in the PATH environment variable, you must set the full path to the GAMS program in this variable, like `c:/GAMS/42/gams.exe`.
 
-- `gams-process-command-option` ["ll=0 lo=3 pw=100 ps=9999"]
+- `gams-process-command-option` ["logOption=3 pageWidth=100"]
   - Command line options passed to GAMS.
 
 - `gams-user-data-file` ["~/.emacs.d/gams-user-data.txt"]

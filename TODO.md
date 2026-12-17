@@ -86,6 +86,23 @@ gams-mode.el no longer uses gamslxi.exe and gamslxi-import.exe, and the folder
 
 - Not checked: GAMS 49 or earlier, Linux, and macOS.
 
+### TODO 25. Small corrections before releasing version 8.0 (remaining item)
+
+- `gams-mode.el` is stored with CRLF in the repository (since 7.1 or earlier).
+  `package-install-file` of Emacs 27.1 fails for such a file ("Package lacks a
+  "Version""). It works with LF, and with Emacs 28.1 and 31.1. Convert
+  `gams-mode.el` and `CHANGELOG.md` with `git add --renormalize`, and commit them
+  separately, because all lines change.
+
+### TODO 26. CI fails with the snapshot of Emacs (check the result)
+
+Fixed in test/gams-mode-test.el (2026-12-17). Check that CI succeeds after it
+is pushed. The ERT step of the snapshot build had failed since 5220682, because
+the tests of GAMS-LXI mode changed the frame width with `set-frame-width`, which
+signals "Cannot set width of tty root frame" in the snapshot. The width is now
+changed only if the frame is narrower than 80 columns, as in Emacs 27.1 in batch
+mode. It was not a problem of gams-mode.el.
+
 <!--
 --------------------
 Local Variables:

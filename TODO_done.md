@@ -288,6 +288,21 @@ Found in group 7 (LXI):
     places) were corrected. GAMS mode is activated automatically only for
     `.gms` files, not for `.inc` files.
 
+### TODO 24. The default of `gams-inlinecom-symbol-end-default` is wrong (fixed)
+
+- (Fixed in gams-mode.el, 2026-12-17) It was "/", but it should be "*/".
+  060c6ea (2024-10-25), which removed the leading "*" of docstrings, also removed
+  the "*" of this value. GMS buffers without `$inlinecom` use the default, so
+  `C-c M-;` inserted "/*/", and "/* a/b */" was fontified only up to the first
+  slash after "/*". Added the ERT test
+  `gams-mode-test-inline-comment-default-symbols`.
+
+### TODO 25. Small corrections before releasing version 8.0 (done items)
+
+- (Fixed in README.md and doc/gams-mode.texi, 2026-12-17) The default of
+  `gams-process-command-option` in `README.md`, and the copyright years in the
+  manual.
+
 <!--
 --------------------
 Local Variables:

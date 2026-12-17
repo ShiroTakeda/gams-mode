@@ -1547,13 +1547,15 @@ name of the GAMS-LXI buffer, and `msg' is the last message."
      (unwind-protect
          (save-window-excursion
            ;; The frame of Emacs 27 in batch mode is too narrow to split.
-           (set-frame-width nil 100)
+           ;; Do not change the width otherwise, because Emacs 32 signals
+           ;; an error for the root frame of a terminal.
+           (when (< width 80) (set-frame-width nil 100))
            (cl-letf (((symbol-function 'message)
                       (lambda (fmt &rest args)
                         (setq msg (and fmt (apply #'format fmt args))))))
              (switch-to-buffer gms-buf)
              ,@body))
-       (set-frame-width nil width)
+       (when (< width 80) (set-frame-width nil width))
        (dolist (name (list lxi-name view-name))
          (when (get-buffer name) (kill-buffer name)))
        (kill-buffer gms-buf)
@@ -1692,6 +1694,30 @@ GAMS writes the number of a line before the item."
                         (list (match-string 1 (car case))
                               (match-string 2 (car case))))
                    (and (nth 1 case) (cdr case))))))
+
+;;; The default symbols of inline comments (TODO 24).
+
+(ert-deftest gams-mode-test-inline-comment-default-symbols ()
+  "The default symbols of inline comments are a pair that GAMS accepts.
+The end symbol was \"/\", so `gams-comment-dwim-inline' inserted \"/*/\",
+and a comment with a slash was regarded as ending at the slash."
+  (with-temp-buffer
+    (insert "x /* a/b */ y\n")
+    (gams-mode)
+    (should (equal (cons gams-inlinecom-symbol-start gams-inlinecom-symbol-end)
+                   '("/*" . "*/")))
+    (goto-char (point-min))
+    (should (gams-store-point-inlinecom (point-max)))
+    (should (equal (match-string 0) "/* a/b */"))
+    ;; With a prefix argument, the defaults are offered.
+    (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t))
+              ((symbol-function 'read-string)
+               (lambda (_prompt &optional initial &rest _) initial))
+              ((symbol-function 'sit-for) #'ignore)
+              ((symbol-function 'gams-comment-dwim-insert) #'ignore))
+      (gams-comment-dwim-inline t))
+    (goto-char (point-min))
+    (should (looking-at-p "\\$inlinecom /\\* \\*/$"))))
 
 ;;; The key of `gams-lxi' (TODO 23).
 

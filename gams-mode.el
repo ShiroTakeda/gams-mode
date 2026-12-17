@@ -279,7 +279,7 @@ You can insert the inline comment with `gams-comment-dwim-inline'."
   :type 'string
   :group 'gams)
 
-(defcustom gams-inlinecom-symbol-end-default "/"
+(defcustom gams-inlinecom-symbol-end-default "*/"
   "The default value for the inline comment end symbol.
 You can insert the inline comment with `gams-comment-dwim-inline'."
   :type 'string

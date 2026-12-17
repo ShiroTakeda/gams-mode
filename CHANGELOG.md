@@ -11,6 +11,31 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+Main changes for users:
+
+* GAMS mode requires Emacs 27.1 or later.
+* Registered data (commands, options, statements, and so on) are saved in
+  `gams-user-data-file` ("~/.emacs.d/gams-user-data.txt"). The data in the
+  old file "~/.emacs.d/gams-statement.txt" are read, and written to the new
+  file on the next save. `gams-statement-file` is an obsolete alias.
+* GAMS-LXI mode (`C-c C-b`) uses the LXI file created by GAMS. Run GAMS
+  with the option `IDE=1`. `gamslxi.exe` is no longer used.
+* Yes/no questions need `y` or `n`. Other keys, such as RET, no longer
+  mean "no".
+* In the select-item mode of GAMS-SIL and GAMS-OUTLINE modes, `q` quits
+  without applying the selection. Use RET to apply it.
+* GAMS mode does not load org, and does not add its error regexp to
+  `M-x compile`. See below if your settings depend on them.
+* `gams-clean-files-and-folders` is removed.
+* Many bugs are fixed, for example in quoting file names with spaces, in
+  saving templates, and in GAMS-OUTLINE and GAMS-SIL modes.
+
+All changes:
+
+* Fix the default value of `gams-inlinecom-symbol-end-default`. It was
+  "/" instead of "*/" since 2024-10-25, so `C-c M-;` inserted "/*/", and
+  an inline comment with a slash was fontified only up to the slash.
+* Correct the default value of `gams-process-command-option` in README.md.
 * `make info` now creates `doc/info/gams-mode.info`, where the `dir` file
   is, instead of `doc/gams-mode.info`. It also works if the lines of
   `doc/gams-mode.texi` end with CRLF. Words were joined in the info file.
