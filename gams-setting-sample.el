@@ -3,7 +3,7 @@
 ;;  First-written:	<2001/08/13>
 ;;  Author: Shiro Takeda
 ;;
-;;  This file is created for gams-mode.el version 6.16.
+;;  This file is created for gams-mode.el version 8.1.
 ;;
 ;;  Copy and paste the contents of this file into
 ;;  "~/.emacs.d/init.el" file.
@@ -21,7 +21,7 @@
 
 ;;;; Load path setting.
 ;;
-;; Assuming that gams-model.el is installed in the directory `c:/home/gams',
+;; Assuming that gams-mode.el is installed in the directory `c:/home/gams',
 ;; then you should add the following.
 ;;
 (add-to-list 'load-path "c:/home/gams")
@@ -34,10 +34,10 @@
 
 ;;;; Location of the GAMS program.
 ;;
-;; If the GAMS system directory is not in you PATH environmental variable,
+;; If the GAMS system directory is not in your PATH environment variable,
 ;; explicitly specify the GAMS program location as follows:
 ;;
-;; (setq gams-process-command-name "c:/GAMS/37/gams.exe")
+;; (setq gams-process-command-name "c:/GAMS/54/gams.exe")
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -58,9 +58,9 @@
 
 ;;;; Template file name for GAMS-TEMPLATE.
 ;;
-;; A sample template file "gams-template.txt" is included n this file.  If you
-;; want to try a sample file, save it in the ".emacs.d" directory.  Or you
-;; should specify the explicit name of your template file name like
+;; A sample template file "gams-template.txt" is available in the GitHub
+;; repository of GAMS mode.  If you want to try it, save it in the ".emacs.d"
+;; directory, or specify the name of your template file like
 ;;
 ;; (setq gams-template-file "~/.emacs.d/gams-template.txt")
 
@@ -74,10 +74,12 @@
 
 ;;;; GAMS system directory.
 ;;
-;; The directory where gams.exe exists.  This is
-;; necessary for `gams-model-library' and `gams-view-doccument' command.
+;; The directory where gams.exe exists.  This is necessary for the commands
+;; `gams-model-library' and `gams-view-document'.  If you set the full path of
+;; the GAMS program to `gams-process-command-name' before GAMS mode is loaded,
+;; this variable is set automatically.
 ;;
-;; (setq gams-system-directory "c:/GAMS/37")
+;; (setq gams-system-directory "c:/GAMS/54/")
 
 ;;;; Use upper case or lower case for GAMS statements and dollar control options?
 ;;
@@ -111,7 +113,7 @@
 	("EQU" . t)		; EQU
 	("PAR" . t)		; PARAMETER
 	("SET" . t)		; SET
-        ("VRI" . t)		; VARIABLE.  Not viewable by default.
+        ("VRI" . t)		; VARIABLE
 	("LOO" . t)		; LOOP
 	("OTH" . t)		; Other strings
 	("COM" . t)		; COMMENT
@@ -134,8 +136,7 @@
 ;;	 Other customizations.
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;
-;; If you want to try the default values, please uncomment all the settings
-;; below.
+;; Uncomment and change the settings that you need.
 
 ;;;; My comment template.
 (setq gams-user-comment
@@ -164,18 +165,17 @@
 
 ;;;; The default height of GAMS process buffer
 ;;
-;; (setq gams-default-pop-window-height 15) ; Default value is 10
+;; (setq gams-default-pop-window-height 15) ; Default value is 15
 
 ;;;; Column number in GAMS mode.
 ;;
 ;; (setq gams-fill-column 80)
 
-;;;; Setting for viewing GAMS pdf documents.
+;;;; Setting for viewing GAMS documents.
 ;;
-;; The GAMS document directory.
-;; (setq gams-docs-directory (concat gams-system-directory "/docs"))
-;;
-;; By default, it is set to `gams-system-directory' + docs."
+;; The GAMS document directory.  By default, it is the directory "docs" in
+;; `gams-system-directory'.
+;; (setq gams-docs-directory "c:/GAMS/54/docs")
 
 ;;;; Setting for GAMS-TEMPLATE mode.
 ;;
@@ -193,7 +193,7 @@
 ;; Column number for normal lines.
 ;; (setq gams-indent-number 4)
 ;;
-;; Column number for lines in loop type enviroment (i.e, loop, if, while,
+;; Column number for lines in loop type environment (i.e, loop, if, while,
 ;; for etc.).
 ;; (setq gams-indent-number-loop 4)
 ;;
@@ -205,8 +205,9 @@
 
 ;;;; Setting for GAMS model library
 ;;
-;; The file name of gamslib program.
-;; (setq gams-gamslib-command (concat gams-system-directory "gamslib"))
+;; The file name of gamslib program.  By default, it is searched for in PATH and
+;; then in `gams-system-directory'.
+;; (setq gams-gamslib-command "c:/GAMS/54/gamslib.exe")
 
 ;;;; Indent equation blocks or not?
 ;;
@@ -216,9 +217,12 @@
 
 ;;;; Use tabs for indent.
 ;;
-;; Use only spaces for indent or allow tabs?
-;; (setq indent-tabs-mode nil) ; Not use tabs for indent 
-;; (setq indent-tabs-mode t)   ; Use tabs (default) fot indent
+;; Use only spaces for indent or allow tabs?  `indent-tabs-mode' is a
+;; buffer-local variable, so set it in the hook.
+;; (add-hook 'gams-mode-hook
+;;           (lambda () (setq indent-tabs-mode nil))) ; Not use tabs for indent
+;; (add-hook 'gams-mode-hook
+;;           (lambda () (setq indent-tabs-mode t)))   ; Use tabs (default)
 ;;
 ;; To convert all tabs in region to multiple spaces, use M-x untabify.
 
@@ -232,8 +236,8 @@
 ;;
 ;; Use $ key for inserting dollar control options?
 ;;
-;; t   => $ key is binded to `gams-insert-dollar-control'.
-;; nil => $ key is binded to inserting $ itself
+;; t   => $ key is bound to `gams-insert-dollar-control'.
+;; nil => $ key is bound to inserting $ itself
 ;;
 ;; (setq gams-insert-dollar-control-on nil) ; No (default)
 ;; (setq gams-insert-dollar-control-on t)   ; Yes
@@ -260,37 +264,37 @@
 ;;;; Hook settings.  For example,
 ;;
 ;; (add-hook 'gams-mode-hook
-;; 	  '(lambda ()
+;; 	  (lambda ()
 ;; 	     (let ((map gams-mode-map))
-;; 	       ;; Bind indent-line to F2.
+;; 	       ;; Bind the F2 key to indentation.
 ;; 	       (define-key map [f2] 'gams-indent-line)
-;; 	       ;; Bind inserting TAB to TAB key.
+;; 	       ;; Bind the TAB key to inserting a TAB character.
 ;; 	       (define-key map "\t" 'gams-insert-tab)
-;; 	       ;; Bind inserting GAMS statement to C-ca.
+;; 	       ;; Bind C-ca to inserting a GAMS statement.
 ;; 	       (define-key gams-mode-map "\C-ca" 'gams-insert-statement))
 ;; 	       ))
 
 ;; (add-hook 'gams-lst-mode-hook
-;; 	  '(lambda ()
-;;	     ;; a = widen the window.
+;; 	  (lambda ()
+;;	     ;; a = close the LST buffer.
 ;; 	     (define-key gams-lst-mode-map "a" 'gams-lst-kill-buffer)
 ;; 	     ))
 
 ;; (add-hook 'gams-ol-mode-hook
-;; 	  '(lambda ()
+;; 	  (lambda ()
 ;; 	     (font-lock-mode t)
 ;; 	     (define-key gams-ol-mode-map "a" 'delete-other-windows)
-;; 	     (define-key gams-ol-mode-map [down] 'gams-ol-view-next)
-;; 	     (define-key gams-ol-mode-map [up] 'gams-ol-view-prev)
+;; 	     (define-key gams-ol-mode-map [down] 'gams-ol-next)
+;; 	     (define-key gams-ol-mode-map [up] 'gams-ol-previous)
 ;; 	     ))
 ;;
 ;; (add-hook
 ;;  'gams-sil-mode-hook
-;;  '(lambda () (linum-mode -1)))
+;;  (lambda () (display-line-numbers-mode -1)))
 ;;
 ;; (add-hook
 ;;  'gams-lxi-mode-hook
-;;  '(lambda () (linum-mode -1)))
+;;  (lambda () (display-line-numbers-mode -1)))
 
 ;;;; company-mode for GAMS mode
 ;;
@@ -298,13 +302,14 @@
 ;;
 ;; (add-hook 'gams-mode-hook
 ;;           ;; Use company-mode
-;;           #'(lambda () (company-mode))) 
+;;           (lambda () (company-mode)))
 
 
 ;;;; auto-complete mode for GAMS mode
 ;;
-;; If you want to use auto-complete mode for GAMS mode (gams-ac.el), add the
-;; following code:
+;; The auto-complete package is obsolete and no longer maintained.  If you still
+;; want to use it for GAMS mode, install gams-ac.el from
+;; https://github.com/ShiroTakeda/gams-ac and add the following code:
 ;;
 ;; (require 'gams-ac)
 ;; (gams-ac-after-init-setup)

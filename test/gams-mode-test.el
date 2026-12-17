@@ -1728,6 +1728,19 @@ and a comment with a slash was regarded as ending at the slash."
     (should (eq (key-binding (kbd "C-c C-b")) 'gams-lxi))
     (should (eq (key-binding (kbd "C-c C-x")) 'gams-open-gdx))))
 
+;;; The default value of `gams-gamslib-command'.
+
+(ert-deftest gams-mode-test-gamslib-command-default ()
+  "The path is correct if the system directory has no slash at the end."
+  (dolist (elt '(("c:/GAMS/54" . "c:/GAMS/54/gamslib")
+                 ("c:/GAMS/54/" . "c:/GAMS/54/gamslib")
+                 ("" . "gamslib")))
+    (let ((gams-system-directory (car elt)))
+      (cl-letf (((symbol-function 'executable-find) #'ignore))
+        (should (equal (eval (car (get 'gams-gamslib-command 'standard-value))
+                             t)
+                       (cdr elt)))))))
+
 ;;; Keys in `gams-mode-map' changed by the user (TODO 27).
 
 (defmacro gams-mode-test--with-mode-map (&rest body)

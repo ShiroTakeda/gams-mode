@@ -25,6 +25,16 @@ Version 8.1
 * Update BUGS_PROBLEMS.md. The example for the TAB key caused an error
   in `init.el`, and now uses `gams-mode-hook`. File names with spaces and
   parentheses can be used, but those with commas cause problems.
+* The default value of `gams-gamslib-command` is now correct if
+  `gams-system-directory` does not end with a slash. It was, for example,
+  "c:/GAMS/54gamslib" if `gamslib` was not in PATH.
+* Correct `gams-setting-sample.el`. Some examples caused errors or had no
+  effect: `linum-mode`, which new versions of Emacs do not have,
+  `gams-ol-view-next` and `gams-ol-view-prev`, which do not exist,
+  `gams-docs-directory`, `gams-gamslib-command`, and `indent-tabs-mode`.
+  Wrong default values and old descriptions are also corrected.
+* Correct the variable name `jit-lock-chunk-size` in an example in
+  README.md. It was `jit-log-chunk-size`, which has no effect.
 
 
 Version 8.0

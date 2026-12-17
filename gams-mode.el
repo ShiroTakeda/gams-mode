@@ -332,7 +332,12 @@ If nil, the GAMS process buffer does not pop up unless you type `C-cC-l'."
   :group 'gams)
 
 (defcustom gams-gamslib-command (or (executable-find "gamslib")
-				    (concat gams-system-directory "gamslib"))
+				    (if (and (stringp gams-system-directory)
+					     (not (string= gams-system-directory "")))
+					(concat (file-name-as-directory
+						 gams-system-directory)
+						"gamslib")
+				      "gamslib"))
   "The file name of gamslib program."
   :type 'file
   :group 'gams)
