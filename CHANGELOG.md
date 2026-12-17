@@ -18,7 +18,8 @@ Version 8.0
   GAMS mode section, remove `M-g M-g`, which is not bound, correct
   `C-c C-x`, and add `F12`, `C-c C-b`, `C-c C-,`, `S-TAB`, and the
   `C-c C-:` keys. In the GAMS-LST mode section, add `b`, `Q`, `t(T)`,
-  `C-c C-x`, and the page scroll commands.
+  `C-c C-x`, and the page scroll commands. The URL is now that of the
+  GitHub repository.
 * GAMS-LXI mode now uses the LXI file that GAMS itself creates. Run GAMS
   with the option `IDE=1`, which you can add to
   `gams-process-command-option` or with `gams-option`. If the LXI file
