@@ -303,6 +303,15 @@ Found in group 7 (LXI):
   `gams-process-command-option` in `README.md`, and the copyright years in the
   manual.
 
+### TODO 26. CI fails with the snapshot of Emacs (fixed)
+
+- (Fixed in test/gams-mode-test.el, 2026-12-17) The ERT step of the snapshot build
+  had failed since 5220682, because the tests of GAMS-LXI mode changed the frame
+  width with `set-frame-width`, which signals "Cannot set width of tty root frame"
+  in the snapshot. The width is now changed only if the frame is narrower than 80
+  columns, as in Emacs 27.1 in batch mode. It was not a problem of gams-mode.el.
+  CI succeeded with Emacs 27.1 and the snapshot (c38f19c).
+
 <!--
 --------------------
 Local Variables:
