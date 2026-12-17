@@ -275,6 +275,19 @@ Found in group 7 (LXI):
   README.md, the manual, the reference card, and `gams-lxi-sample.gms` describe
   the new key. Added the ERT test `gams-mode-test-lxi-key`.
 
+### TODO 22. Wrong key bindings in README.md and the manual (fixed)
+
+- (Fixed in README.md and doc/gams-mode.texi, 2026-12-17) The keys in
+  README.md and the manual were checked against the keymaps.
+  - `README.md`: `C-c C-;`, `C-c M-;`, and `l` (GAMS-LST mode) were corrected,
+    and `M-;` was added.
+  - The manual: wrong keys and descriptions were corrected, and keys that do not
+    exist (`O` and `g` for reverting in GAMS-LST mode) were removed. Missing keys
+    such as `M-;`, `C-c C-y`, `C-c C-,`, `t`, `T`, `Q`, and the page scroll
+    commands were added. Function and variable names that do not exist (19
+    places) were corrected. GAMS mode is activated automatically only for
+    `.gms` files, not for `.inc` files.
+
 <!--
 --------------------
 Local Variables:

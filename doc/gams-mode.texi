@@ -77,7 +77,7 @@ stage of the GAMS workflow.
 @item @code{gams-sil-mode} presents a structural outline of model
 elements.
 @item @code{gams-template-mode} manages code templates and snippets.
-@item @code{gams-outline-mode} highlights important entries in listing
+@item @code{gams-ol-mode} highlights important entries in listing
 files.
 @end itemize
 
@@ -121,9 +121,10 @@ When the GAMS executable is not available on the @env{PATH}, set
 (setopt gams-process-command-name "c:/GAMS/48/gams.exe")
 @end lisp
 
-With the executable configured, visiting a file whose extension matches
-@code{gams-mode-file-regexp} (such as @file{.gms} or @file{.inc})
-activates GAMS mode automatically.
+With the executable configured, visiting a file with the extension
+@file{.gms} activates GAMS mode automatically.  To use GAMS mode for
+other files, such as @file{.inc}, add the extension to
+@code{auto-mode-alist}.
 
 @section Manual installation
 
@@ -201,9 +202,9 @@ automatically and enables syntax highlighting, indentation, and
 navigation commands tailored to GAMS.
 @item Invoke @kbd{f9} to run the model with the current settings.
 The command saves the buffer when necessary, launches the @code{gams}
-process, and shows progress in the compilation buffer.
-@item Inspect the listing file via @kbd{C-c C-l}.  The LST viewer exposes
-dedicated navigation keys and integration with @code{next-error}.
+process, and shows progress in the process buffer.
+@item Inspect the listing file via @kbd{C-c C-v}.  The LST viewer exposes
+dedicated navigation keys.
 @item Use completion commands such as @kbd{C-c C-k} and @kbd{C-c C-d} to
 insert statements and dollar control options without retyping them.
 @end enumerate
@@ -211,8 +212,8 @@ insert statements and dollar control options without retyping them.
 @section Key bindings in GAMS mode
 @cindex Key bindings, GAMS mode
 
-This section lists all key bindings available in @code{gams-mode}.  All
-commands are also available through @kbd{M-x} and the GAMS menu.
+This section lists the main key bindings available in @code{gams-mode}.
+All commands are also available through @kbd{M-x} and the GAMS menu.
 
 @subsection Code insertion and editing
 
@@ -220,19 +221,26 @@ commands are also available through @kbd{M-x} and the GAMS menu.
 @item C-c C-k
 @findex gams-insert-statement
 Insert a GAMS statement with completion support.  Prompts for a statement
-name and inserts it at point.  The casing follows
-@code{gams-completion-case}.
+name and inserts it at point.  The statement is inserted in uppercase if
+@code{gams-statement-upcase} is non-nil.  With a prefix argument
+(@kbd{C-u C-c C-k}), replace the existing statement.
 
 @item C-c C-d
 @findex gams-insert-dollar-control
 Insert a dollar control option with completion.  Similar to
 @kbd{C-c C-k} but for dollar control options like @code{$include},
-@code{$ontext}, etc.
+@code{$ontext}, etc.  With a prefix argument (@kbd{C-u C-c C-d}),
+replace the existing dollar control option.
 
 @item C-c C-n
 @findex gams-insert-statement-extended
 Insert a GAMS statement in extended mode, which provides additional
 context-aware features.
+
+@item C-c C-y
+@findex gams-align-block
+Align the columns of the region, such as a TABLE block.  The command asks
+for the type of the block.
 @end table
 
 @subsection Comments
@@ -264,18 +272,21 @@ Comment or uncomment an @code{$ontext}--@code{$offtext} pair.
 Remove the surrounding @code{$ontext} and @code{$offtext} lines, leaving
 the enclosed text in place.
 
-@item C-c C-;
-@findex gams-comment-dwim-inline
-@findex gams-comment-or-uncomment-region
-Insert or manipulate inline comments.  This command is also aliased to
-@code{comment-or-uncomment-region}, allowing you to comment or uncomment
-a selected region.
+@item M-;
+@findex gams-comment-dwim
+Insert an end-of-line comment.  The comment symbol is determined by
+@code{gams-eolcom-symbol-default} or any active @code{$eolcom} directive
+in the buffer.  With a prefix argument, you can select the symbol.
 
 @item C-c M-;
-@findex gams-comment-dwim
-Insert or manipulate end-of-line comments.  The comment symbol is
-determined by @code{gams-eolcom-symbol-default} or any active
-@code{$eolcom} directive in the buffer.
+@findex gams-comment-dwim-inline
+Insert an inline comment.  With a prefix argument, you can select the
+comment symbols.
+
+@item C-c C-;
+@findex gams-comment-or-uncomment-region
+Comment the selected region, or uncomment it if it consists only of
+comments.
 @end table
 
 @subsection Running GAMS and viewing output
@@ -286,7 +297,7 @@ determined by @code{gams-eolcom-symbol-default} or any active
 @findex gams-start-processor
 Run GAMS on the current file and display the process buffer.  The buffer
 is saved automatically before execution.  Output appears in a buffer named
-@samp{*GAMS*}.
+@samp{*GAMS on @var{file}*}, where @var{file} is the name of the GMS buffer.
 
 @item C-u C-c C-t
 Edit the GAMS command line and options before starting execution.
@@ -335,9 +346,14 @@ file, which GAMS creates if it is run with the option @code{IDE=1}.
 Show the declaration of the identifier at point.  When invoked on a
 variable, equation, parameter, or set name, this command searches for and
 displays its definition.  Use it to quickly review declarations while
-editing.
+editing.  With a prefix argument, the command asks for the identifier.
+
+@item C-c C-,
+@findex gams-show-identifier-rescan
+Same as @kbd{C-c C-.}, but scan the program again first.
 
 @item C-c C-a
+@itemx f12
 @findex gams-show-identifier-list
 Display a structured list of all identifiers (sets, parameters, variables,
 equations) defined in the current buffer and any included files.  The
@@ -353,7 +369,7 @@ this command to visit the included file.
 @item f8
 @findex gams-goto-matched-paren
 Jump to the matching parenthesis.  This command works when point is on an
-opening or closing parenthesis, similar to the @kbd{%} command in vi or
+opening parenthesis or just after a closing parenthesis, similar to the @kbd{%} command in vi or
 the @kbd{f8} key in GAMS Studio.
 @end table
 
@@ -384,9 +400,9 @@ code fragments for common patterns.
 
 @item C-c C-f
 @findex gams-choose-font-lock-level
-Cycle through font-lock (syntax highlighting) levels.  GAMS mode supports
-multiple levels of colorization.  Use this command to select the level
-that balances visual clarity and performance.
+Choose the font-lock (syntax highlighting) level: 0, 1, or 2.  First type
+the mode to change (@kbd{g} for GAMS mode, @kbd{l} for GAMS-LST mode,
+@kbd{o} for GAMS-OUTLINE mode, or @key{RET} for the current mode).
 @end table
 
 @subsection Window and buffer management
@@ -394,8 +410,8 @@ that balances visual clarity and performance.
 @table @kbd
 @item C-l
 Recenter the window so that point is in the middle of the screen.  If
-@code{gams-recenter-font-lock} is non-nil, the visible portion of the
-buffer is refontified as well.
+@code{gams-recenter-font-lock} is non-nil, the current block is
+refontified as well.
 
 @item C-c C-h
 @findex gams-toggle-hide-show-comment-lines
@@ -412,17 +428,16 @@ command prompts for a GDX file to open.
 
 @subsection Outline navigation
 
-When @code{outline-minor-mode} features are enabled, these additional
-bindings provide headline-based navigation:
+These bindings provide headline-based navigation:
 
 @table @kbd
 @item TAB
-@findex org-cycle
-Cycle the visibility of the current outline section.  Successive
-invocations toggle between showing and hiding the body of the section.
+@findex gams-indent-line
+Indent the current line.  On a headline, also cycle the visibility of the
+current outline subtree.
 
 @item S-TAB
-@findex org-global-cycle
+@findex gams-orglike-global-cycle
 Cycle the visibility of the entire buffer.  Use this to collapse or expand
 all outline sections at once.
 
@@ -435,12 +450,12 @@ Move to the next visible headline.
 Move to the previous visible headline.
 
 @item C-c C-: f
-@findex gams-org-fold-current-tree
-Fold the current outline tree, hiding its contents.
+@findex outline-hide-leaves
+Hide the bodies under the current headline and its subheadings.
 
 @item C-c C-: k
-@findex show-branches
-Show the structure of the current section without revealing the body text.
+@findex outline-show-branches
+Show all the subheadings of the current headline without their bodies.
 @end table
 
 @section Auto-completion
@@ -480,93 +495,96 @@ whether to create it.  The file is then loaded and used as
 @cindex GAMS LST mode
 
 @code{gams-lst-mode} provides navigation facilities for listing files.
-It derives from @code{special-mode} and adds key bindings that jump
-between errors and sections.
+It provides key bindings that jump between errors and sections.
 
 @section Key bindings in GAMS-LST mode
 @cindex Key bindings, GAMS-LST mode
 
-The following key bindings are available when viewing LST files.  All
-commands work in @code{view-mode}, which means the buffer is read-only
-and provides special navigation features.
+The following key bindings are available when viewing LST files.  The
+buffer is read-only.
 
 @subsection Error navigation and file jumping
 
 @table @kbd
 @item y
 @findex gams-lst-view-error
-Jump to the first error in the listing file and display its error number
-and message in the minibuffer.  This command positions point at the error
-location and shows the error details.
+Jump to the first error in the listing file.  For a compilation error,
+also show the explanation of the error number in another window.
 
 @item u
 @findex gams-lst-jump-to-error-file
-Jump back to the error location in the input (GMS) file.  Use this after
-examining an error with @kbd{y} to return to the source code where the
-error occurred.
+Jump to the place of the first compilation error in the program file.
+Use this after examining an error with @kbd{y}.
 
 @item i
 @findex gams-lst-jump-to-input-file
-Jump to the corresponding location in the input (GMS) file.  This works
-for any line in the LST file that references the source, not just errors.
-
-@item b
-@findex gams-lst-jump-to-input-file-2
-Alternative command to jump to the input file, providing slightly
-different behavior in some contexts.
+Switch to the input (GMS) file.
 
 @item l
 @findex gams-lst-jump-to-line
-Jump to a specific line number in the listing file.  Prompts for a line
-number and moves point there.
+On a line that contains @samp{at line N}, such as an execution error,
+jump to line N of the echo print.
 
 @item L
-@findex gams-lst-jump-to-line
-Jump to a line you specify, with additional prompting features.
+@findex gams-lst-query-jump-to-line
+Ask for a line number and jump to that line of the echo print.
+
+@item b
+@findex gams-lst-jump-to-input-file-2
+Jump to the place in the input (GMS) file that matches the current line
+of the echo print.  This is useful after @kbd{l}.
 @end table
 
 @subsection Navigation within the listing
 
 @table @kbd
 @item s
-@findex gams-lst-next-solve-summary
+@findex gams-lst-solve-summary
 Jump to the next SOLVE SUMMARY section in the listing.
 
 @item S
-@findex gams-lst-previous-solve-summary
+@findex gams-lst-solve-summary-back
 Jump to the previous SOLVE SUMMARY section.
 
 @item r
-@findex gams-lst-next-report-summary
+@findex gams-lst-report-summary
 Jump to the next REPORT SUMMARY section.
 
 @item R
-@findex gams-lst-previous-report-summary
+@findex gams-lst-report-summary-back
 Jump to the previous REPORT SUMMARY section.
 
 @item v
-@findex gams-lst-next-variable
+@findex gams-lst-next-var
 Jump to the next VAR (variable) entry.
 
 @item V
-@findex gams-lst-previous-variable
+@findex gams-lst-previous-var
 Jump to the previous VAR entry.
 
 @item e
-@findex gams-lst-next-equation
+@findex gams-lst-next-equ
 Jump to the next EQU (equation) entry.
 
 @item E
-@findex gams-lst-previous-equation
+@findex gams-lst-previous-equ
 Jump to the previous EQU entry.
 
 @item p
-@findex gams-lst-next-parameter
+@findex gams-lst-next-par
 Jump to the next PARAMETER entry in the listing.
 
 @item P
-@findex gams-lst-previous-parameter
+@findex gams-lst-previous-par
 Jump to the previous PARAMETER entry.
+
+@item t
+@findex gams-lst-next-set
+Jump to the next SET entry.
+
+@item T
+@findex gams-lst-previous-set
+Jump to the previous SET entry.
 
 @item x
 @findex gams-lst-next-elt
@@ -586,27 +604,28 @@ Jump to the previous Column Listing section.
 
 @item .
 @findex gams-lst-file-summary
-Display a summary of the listing file, showing key statistics and
-sections.
+Show the Include File Summary in another window.  Type @key{RET} on a
+line to open the file.
 @end table
 
 @subsection Buffer and window management
 
 @table @kbd
 @item q
-@findex gams-lst-quit
-Close the LST buffer and return to the previous buffer configuration.
+@findex gams-lst-kill-buffer
+Close the LST buffer.
+
+@item Q
+@findex gams-lst-exit
+Close the LST buffer without switching to the input file.
 
 @item ?
 Display help information for GAMS-LST mode, showing all available key
 bindings and their descriptions.
 
 @item o
-@itemx O
 @findex gams-outline
-@findex gams-outline-external
-Open GAMS-OUTLINE mode for the current listing.  @kbd{O} invokes an
-external program for faster processing of large files.
+Open GAMS-OUTLINE mode for the current listing.
 
 @item SPACE
 @findex scroll-up
@@ -618,50 +637,47 @@ Scroll the listing buffer up (forward) by one screenful.
 Scroll the listing buffer down (backward) by one screenful.
 
 @item d
+@itemx f
 @findex gams-lst-scroll-1
-Scroll down by one line without moving point.
-
-@item f
-@findex gams-lst-scroll-2
-Scroll up by one line without moving point.
+@findex gams-lst-scroll-down-1
+Scroll the current window up (@kbd{d}) or down (@kbd{f}) by one line.
 
 @item g
-@findex gams-lst-scroll-page-2
-Scroll down by half a page without moving point.
-
-@item h
-@findex gams-lst-scroll-page-1
-Scroll up by half a page without moving point.
+@itemx h
+@findex gams-lst-scroll-2
+@findex gams-lst-scroll-down-2
+Scroll the next window up (@kbd{g}) or down (@kbd{h}) by one line.
 
 @item j
-@findex gams-lst-scroll-3
-Scroll to the left, useful for wide listings.
+@itemx k
+@findex gams-lst-scroll-double
+@findex gams-lst-scroll-down-double
+Scroll both windows up (@kbd{j}) or down (@kbd{k}) by one line.
 
-@item k
-@findex gams-lst-scroll-4
-Scroll to the right.
+@item D@r{, }F@r{, }G@r{, }H@r{, }J@r{, }K
+Same as the lowercase keys, but scroll by a page.
 
 @item 1
-@findex delete-other-windows
+@findex gams-lst-widen-window
 Widen the current LST window to fill the entire frame.
 
 @item 2
-@findex split-window-vertically
+@findex gams-lst-split-window
 Split the window vertically, showing two views of the listing or allowing
 another buffer to be displayed.
 
 @item m
 @findex gams-lst-move-frame
-Move the frame to a different position on the screen.  Useful for
-organizing multiple frames.
+Move the frame with the keys @kbd{n}, @kbd{p}, @kbd{f}, and @kbd{b}.  Any
+other key quits.
 
 @item w
 @findex gams-lst-resize-frame
-Resize the current frame to a convenient layout for inspecting solver
-output.
+Resize the frame with the keys @kbd{n}, @kbd{p}, @kbd{f}, and @kbd{b}.
+Any other key quits.
 
 @item z
-@findex other-window
+@findex gams-lst-move-cursor
 Move the cursor to the other window when the frame is split.
 @end table
 
@@ -673,16 +689,11 @@ Move the cursor to the other window when the frame is split.
 Open the GDX file associated with the current model.  If a file with the
 same base name exists, it is opened in GAMS Studio; otherwise, the
 command prompts for a file.
-
-@item g
-@findex revert-buffer
-Revert the buffer to reflect the most recent run.  This reloads the LST
-file from disk, useful when re-running the model.
 @end table
 
 @section Outline and SIL modes
 
-@code{gams-outline-mode} extracts and highlights relevant lines from the
+@code{gams-ol-mode} extracts and highlights relevant lines from the
 listing file.  It is entered with @kbd{o} from LST mode.  Press
 @kbd{?} in the outline buffer for a summary of navigation commands.
 

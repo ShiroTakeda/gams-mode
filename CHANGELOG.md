@@ -11,6 +11,16 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* `make info` now creates `doc/info/gams-mode.info`, where the `dir` file
+  is, instead of `doc/gams-mode.info`. It also works if the lines of
+  `doc/gams-mode.texi` end with CRLF. Words were joined in the info file.
+* Correct the key bindings in README.md and the manual. `C-c C-;`
+  comments or uncomments a region, `C-c M-;` inserts an inline comment,
+  and `M-;` inserts an end-of-line comment. In the manual, the keys of
+  GAMS-LST mode that do not exist (`O`, and `g` for reverting) were
+  removed, missing keys were added, and wrong function names were
+  corrected. The manual also said that GAMS mode is activated
+  automatically for `.inc` files, but it is only for `.gms` files.
 * `gams-lxi` is now bound to `C-c C-b` in GAMS mode. It had no key,
   because `C-c C-x` was also bound to `gams-open-gdx`, which is
   unchanged.

@@ -86,19 +86,6 @@ gams-mode.el no longer uses gamslxi.exe and gamslxi-import.exe, and the folder
 
 - Not checked: GAMS 49 or earlier, Linux, and macOS.
 
-### TODO 22. Wrong key bindings in README.md and the manual
-
-Found while checking the reference card (TODO 17-3-13):
-
-- `README.md`: `C-c C-;` is described as "Insert inline comment" and `C-c M-;` as
-  "Insert end-of-line comment". In fact, `C-c C-;` comments or uncomments a
-  region, `C-c M-;` inserts an inline comment, and `M-;` inserts an end-of-line
-  comment.
-- `doc/gams-mode.texi`, the section of GAMS-LST mode: `O` and `g` (revert) do not
-  exist, `d`, `f`, `g`, `h`, `j`, and `k` are described wrongly (`j` and `k`
-  scroll two windows, not sideways), and some function names after `@findex` do
-  not exist. Check the other sections against the keymaps, too.
-
 <!--
 --------------------
 Local Variables:

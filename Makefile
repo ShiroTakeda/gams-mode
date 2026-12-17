@@ -1,6 +1,6 @@
 TEXI_DIR    := doc
 TEXI        := $(TEXI_DIR)/gams-mode.texi
-INFO        := $(TEXI:.texi=.info)
+INFO        := $(TEXI_DIR)/info/gams-mode.info
 REFCARD_TEX := $(TEXI_DIR)/refcard-gams.tex
 REFCARD_PDF := $(REFCARD_TEX:.tex=.pdf)
 EMACS       ?= emacs
@@ -16,8 +16,14 @@ refcard: $(REFCARD_PDF)
 test:
 	$(EMACS) -Q -batch -L . -l test/gams-mode-test.el -f ert-run-tests-batch-and-exit
 
-$(TEXI_DIR)/%.info: $(TEXI_DIR)/%.texi
-	makeinfo --output=$@ $<
+# Convert a copy without CRs, because makeinfo joins words if the lines of the
+# texi file end with CRLF.
+$(INFO): $(TEXI)
+	tmp=$$(mktemp -d) && \
+	tr -d '\r' < $< > "$$tmp/$(notdir $<)" && \
+	(cd "$$tmp" && makeinfo --no-split --output=$(notdir $@) $(notdir $<)) && \
+	cp "$$tmp/$(notdir $@)" $@; \
+	status=$$?; rm -rf "$$tmp"; exit $$status
 
 $(REFCARD_PDF): $(REFCARD_TEX)
 	latexmk -pdf -quiet -f -outdir=$(TEXI_DIR) $(REFCARD_TEX)

@@ -292,8 +292,9 @@ Here are essential key bindings. For details, please see the help in both modes.
 |                | `C-c C-g`     | Jump between ontext and offtext.                                    |
 |                | `C-c M-c`     | (Un)comment an ontext-offtext pair.                                 |
 |                | `C-c M-g`     | Remove an ontext-offtext pair.                                      |
-|                | `C-c C-;`     | Insert inline comment.                                              |
-|                | `C-c M-;`     | Insert end-of-line comment.                                         |
+|                | `M-;`         | Insert end-of-line comment.                                         |
+|                | `C-c M-;`     | Insert inline comment.                                              |
+|                | `C-c C-;`     | Comment or uncomment a region.                                      |
 | **Navigation** | `C-c C-.`     | Show the identifier declaration part.                               |
 |                | `C-c C-a`     | Show the identifier list in the buffer.                             |
 |                | `C-c C-w`     | Open included file.                                                 |
@@ -320,7 +321,7 @@ Here are essential key bindings. For details, please see the help in both modes.
 |                  | `v` / `V`     | Jump to the next / previous VAR entry.                            |
 |                  | `e` / `E`     | Jump to the next / previous EQU entry.                            |
 |                  | `p` / `P`     | Jump to the next / previous PARAMETER entry.                      |
-|                  | `l`           | Jump to a line.                                                   |
+|                  | `l`           | Jump to the line N of "at line N" on the current line.            |
 |                  | `L`           | Jump to a line you specify.                                       |
 | **Scrolling**    | `SPACE`       | Scroll up.                                                        |
 |                  | `DELETE`      | Scroll down.                                                      |
