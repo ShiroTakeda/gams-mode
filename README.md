@@ -303,6 +303,7 @@ Here are essential key bindings. For details, please see the help in both modes.
 |                | `C-u C-c C-t` | Edit command and start GAMS.                                        |
 | **Output**     | `C-c C-v`     | Switch to the LST file and show errors if they exist.               |
 |                | `C-c C-j`     | Switch to the LST file.                                             |
+|                | `C-c C-b`     | Start GAMS-LXI mode (needs the GAMS option `IDE=1`).                |
 |                | `C-c C-x`     | Open a GDX file with GAMS Studio (same name file or from prompt).   |
 | **Help**       | `C-c C-m`     | View GAMS manuals.                                                  |
 | **Display**    | `C-c C-f`     | Change the level of font-lock (colorization).                       |

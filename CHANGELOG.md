@@ -11,6 +11,14 @@ Change logs of GAMS mode.
 Version 8.0
 ----------------------------------
 
+* `gams-lxi` is now bound to `C-c C-b` in GAMS mode. It had no key,
+  because `C-c C-x` was also bound to `gams-open-gdx`, which is
+  unchanged.
+* Update the reference card (`doc/refcard-gams.tex` and `.pdf`). In the
+  GAMS mode section, remove `M-g M-g`, which is not bound, correct
+  `C-c C-x`, and add `F12`, `C-c C-b`, `C-c C-,`, `S-TAB`, and the
+  `C-c C-:` keys. In the GAMS-LST mode section, add `b`, `Q`, `t(T)`,
+  `C-c C-x`, and the page scroll commands.
 * GAMS-LXI mode now uses the LXI file that GAMS itself creates. Run GAMS
   with the option `IDE=1`, which you can add to
   `gams-process-command-option` or with `gams-option`. If the LXI file

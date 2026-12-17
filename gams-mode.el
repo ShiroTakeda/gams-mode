@@ -2751,7 +2751,7 @@ If you do not want to specify the lst file directory, set nil to this variable."
       (define-key map "\C-c\C-m" 'gams-view-document)
       (define-key map "\C-c\C-z" 'gams-model-library)
       (define-key map "\C-c\C-h" 'gams-toggle-hide-show-comment-lines)
-      (define-key map "\C-c\C-x" 'gams-lxi)
+      (define-key map "\C-c\C-b" 'gams-lxi)
       (define-key map "\C-c\C-l" 'gams-popup-process-buffer)
       (define-key map "\C-c\C-s" 'gams-start-processor)
       (define-key map "\C-c\C-x" 'gams-open-gdx)

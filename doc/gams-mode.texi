@@ -319,6 +319,11 @@ Switch to the LST file without checking for errors.
 @findex gams-from-gms-to-outline
 Jump directly from the GMS file to the GAMS-OUTLINE buffer, bypassing the
 LST file view.
+
+@item C-c C-b
+@findex gams-lxi
+Show the items of the LST file in GAMS-LXI mode.  This needs the LXI
+file, which GAMS creates if it is run with the option @code{IDE=1}.
 @end table
 
 @subsection Navigation and inspection
@@ -690,8 +695,7 @@ Use it to navigate large models quickly.
 @cindex LXI file
 @cindex IDE option
 
-@findex gams-lxi
-@kbd{C-c C-x} (@code{gams-lxi}) in a GMS buffer shows the items of the
+@kbd{C-c C-b} (@code{gams-lxi}) in a GMS buffer shows the items of the
 listing file, such as displayed parameters and the variables and
 equations in the solution, as trees.  Type @key{RET} on an item to show
 it in the listing file, and @kbd{?} for the other keys.

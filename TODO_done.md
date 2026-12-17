@@ -257,6 +257,24 @@ Found in group 7 (LXI):
 - 17-7-9 (problems of `gamslxi.c` and `gamslxi-import.c`) is no longer needed,
   because the programs are not used.
 
+### TODO 17-3-13. The reference card is out of date (fixed)
+
+- (Fixed in doc/refcard-gams.tex, 2026-12-17) All sections were checked
+  against the keymaps, and the date was updated. In the GAMS mode section,
+  `M-g M-g`, which is not bound, was removed, `C-c C-x` was corrected (it opens a
+  GDX file), and `F12`, `C-c C-,`, `S-TAB`, and the `C-c C-:` keys were added. In
+  the GAMS-LST mode section, `b`, `Q`, `t(T)`, `C-c C-x`, and the page scroll
+  commands were added. GAMS-SIL, GAMS-LXI, and GAMS-MODLIB modes are not on the
+  card, which is kept to one page.
+
+### TODO 23. `gams-lxi` has no key (fixed)
+
+- (Fixed in gams-mode.el, 2026-12-17) `gams-lxi` is now bound to `C-c C-b`.
+  `C-c C-x` was bound to `gams-lxi` and then to `gams-open-gdx` (since b4bcabe,
+  2025-01-06), so only the latter worked. `C-c C-x` stays `gams-open-gdx`.
+  README.md, the manual, the reference card, and `gams-lxi-sample.gms` describe
+  the new key. Added the ERT test `gams-mode-test-lxi-key`.
+
 <!--
 --------------------
 Local Variables:

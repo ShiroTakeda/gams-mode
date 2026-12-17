@@ -1693,6 +1693,15 @@ GAMS writes the number of a line before the item."
                               (match-string 2 (car case))))
                    (and (nth 1 case) (cdr case))))))
 
+;;; The key of `gams-lxi' (TODO 23).
+
+(ert-deftest gams-mode-test-lxi-key ()
+  "`gams-lxi' and `gams-open-gdx' have different keys."
+  (with-temp-buffer
+    (gams-mode)
+    (should (eq (key-binding (kbd "C-c C-b")) 'gams-lxi))
+    (should (eq (key-binding (kbd "C-c C-x")) 'gams-open-gdx))))
+
 ;;; The help of GAMS-LXI mode (TODO 17-7-7).
 
 (ert-deftest gams-mode-test-lxi-help-keys ()

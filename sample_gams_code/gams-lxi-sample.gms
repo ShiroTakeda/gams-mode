@@ -58,7 +58,7 @@ First-written:  <2001/10/26>
   or add it with the command `gams-option'.
 
 
-  Try to run GAMS on this file. After creating LST file, type C-cC-x. Then,
+  Try to run GAMS on this file. After creating LST file, type C-cC-b. Then,
   GAMS-LXI mode will start.
 
   Type `?' in the GAMS LXI mode for viewing the help.

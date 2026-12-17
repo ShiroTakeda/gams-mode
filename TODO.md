@@ -79,22 +79,25 @@ Remaining:
   recipe, the manual installation steps, and load-path settings of users.
   Reconsider it after the tests cover more code.
 
-### TODO 17: DOCSTRING
-
-Problems found while revising the docstrings. They are not docstring
-problems, so they were left unchanged. The fixed items have been moved to
-TODO_done.md.
-
-Found in group 3 (TEMPLATE):
-
-- 17-3-13: `doc/refcard-gams.tex` is out of date as a whole (version 6.16, dated 2024-07-08). Only the sections of GAMS--TEMPLATE mode (17-3-10) and GAMS-OUTLINE mode (17-5-13) were fixed. Check whether the other sections match the current keys, and decide what to do with the version and the date.
-
 ### TODO 20. Let GAMS create the LXI file, and stop using gamslxi.exe (remaining items)
 
 gams-mode.el no longer uses gamslxi.exe and gamslxi-import.exe, and the folder
 `lxi` was removed. Remaining:
 
 - Not checked: GAMS 49 or earlier, Linux, and macOS.
+
+### TODO 22. Wrong key bindings in README.md and the manual
+
+Found while checking the reference card (TODO 17-3-13):
+
+- `README.md`: `C-c C-;` is described as "Insert inline comment" and `C-c M-;` as
+  "Insert end-of-line comment". In fact, `C-c C-;` comments or uncomments a
+  region, `C-c M-;` inserts an inline comment, and `M-;` inserts an end-of-line
+  comment.
+- `doc/gams-mode.texi`, the section of GAMS-LST mode: `O` and `g` (revert) do not
+  exist, `d`, `f`, `g`, `h`, `j`, and `k` are described wrongly (`j` and `k`
+  scroll two windows, not sideways), and some function names after `@findex` do
+  not exist. Check the other sections against the keymaps, too.
 
 <!--
 --------------------
