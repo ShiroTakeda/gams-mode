@@ -16422,7 +16422,7 @@ or with `gams-option'.  If there is no LXI file or it is older than the
 LST file, only a message is shown.
 
 For the details of GAMS-LXI mode, see the file gams-lxi-sample.gms in
-the lxi directory of the GAMS mode distribution."
+the sample_gams_code directory of the GitHub repository."
   (interactive)
   (let* ((lst (gams-get-lst-filename))
          (lxi-buf gams-lxi-buffer)

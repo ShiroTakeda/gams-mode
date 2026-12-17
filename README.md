@@ -145,7 +145,6 @@ First, I explain the files distributed in the package.
 | [`CHANGELOG.md`](CHANGELOG.md)                       | Change log file recording the history of changes. To know about changes and newly added functions, please read it.       |
 | [`BUGS_PROBLEMS.md`](BUGS_PROBLEMS.md)               | Known bugs and problems.                                                                                                 |
 | [`doc`](doc)                                         | Document folder including the reference card.                                                                            |
-| [`lxi`](lxi)                                                | This folder includes files used to explain GAMS-LXI mode.                                                                |
 
 If you are well acquainted with Emacs, installation is straightforward. Here, I explain the basic Emacs terminologies used below.  But if you are a novice user of Emacs, I recommend you to read the website [Emacs FAQ for Windows](http://www.gnu.org/software/emacs/manual/html_node/efaq-w32/index.html).
 

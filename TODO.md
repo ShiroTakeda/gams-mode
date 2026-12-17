@@ -91,11 +91,9 @@ Found in group 3 (TEMPLATE):
 
 ### TODO 20. Let GAMS create the LXI file, and stop using gamslxi.exe (remaining items)
 
-gams-mode.el no longer uses gamslxi.exe and gamslxi-import.exe. Remaining:
+gams-mode.el no longer uses gamslxi.exe and gamslxi-import.exe, and the folder
+`lxi` was removed. Remaining:
 
-- Delete `gamslxi.c`, `gamslxi.exe`, `gamslxi-import.c`, `gamslxi-import.exe`,
-  and `emacs-regex.h` in the folder `lxi`, after GAMS-LXI mode has been checked
-  in daily use.
 - Not checked: GAMS 49 or earlier, Linux, and macOS.
 
 <!--

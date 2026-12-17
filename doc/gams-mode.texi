@@ -709,6 +709,9 @@ or register an option combination that includes it with
 @kbd{M-x gams-option}.  If there is no LXI file, or it is older than the
 listing file, a message asks you to run GAMS with this option.
 
+The sample file @file{sample_gams_code/gams-lxi-sample.gms} in the GitHub
+repository explains how to use GAMS-LXI mode.
+
 @node Configuration and Customization
 @chapter Configuration and Customization
 @cindex Customization
@@ -843,7 +846,8 @@ included in the MELPA package.
 
 @itemize
 @item @file{sample_gams_code/} contains models referenced by the
-documentation, including @file{gams-sample.gms} and outline samples.
+documentation, including @file{gams-sample.gms}, outline samples, and
+@file{gams-lxi-sample.gms}.
 @item @file{gams-setting-sample.el} demonstrates a full configuration.
 @item @file{gams-template.txt} provides ready-to-use code templates.
 @item @file{doc/refcard-gams.pdf} offers a printable reference card for

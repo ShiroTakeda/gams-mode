@@ -20,6 +20,9 @@ Version 8.0
   The whole LST file is loaded, whatever its size. The variables
   `gams-lxi-command-name`, `gams-lxi-import-command-name`, and
   `gams-lxi-maximum-line` are obsolete and have no effect.
+* Remove the folder `lxi`, which had `gamslxi.exe`, `gamslxi-import.exe`,
+  and their source files. The sample file `gams-lxi-sample.gms` has been
+  moved to the folder `sample_gams_code`.
 * GAMS-LXI mode now loads the LST file again after it has been updated.
   The old content could be shown.
 * Jumping to errors from the GAMS process buffer now also works if GAMS

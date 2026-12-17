@@ -252,6 +252,8 @@ Found in group 7 (LXI):
   - `gams-lxi-command-name`, `gams-lxi-import-command-name`, and
     `gams-lxi-maximum-line` are obsolete and have no effect.
   - Checked with GAMS 50, 53, and 54 on Windows.
+- (Done, 2026-12-17) The folder `lxi`, which had the programs and their source
+  files, was removed. `gams-lxi-sample.gms` was moved to `sample_gams_code`.
 - 17-7-9 (problems of `gamslxi.c` and `gamslxi-import.c`) is no longer needed,
   because the programs are not used.
 
