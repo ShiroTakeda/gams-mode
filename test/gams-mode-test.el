@@ -392,8 +392,10 @@ Emacs in batch mode that loads only gams-mode."
 (ert-deftest gams-mode-test-no-global-side-effects ()
   (should-not (featurep 'org))
   (should (eq (face-attribute 'gams-title-face :inherit) 'outline-1))
-  (should-not (memq 'gams (default-value 'compilation-error-regexp-alist)))
-  (should (assq 'gams compilation-error-regexp-alist-alist))
+  (should-not (memq 'gams-error (default-value 'compilation-error-regexp-alist)))
+  (should-not (memq 'gams-note (default-value 'compilation-error-regexp-alist)))
+  (should (assq 'gams-error compilation-error-regexp-alist-alist))
+  (should (assq 'gams-note compilation-error-regexp-alist-alist))
   (should-not (member '(undo discard-info)
                       (bound-and-true-p warning-suppress-types))))
 
@@ -1684,20 +1686,20 @@ GAMS writes the number of a line before the item."
                      '(("I" "2" "\"\u65e5\u672c\u8a9e...\"") ("I" "3" "p")))))))
 
 (ert-deftest gams-mode-test-process-note-highlighting ()
-  "GAMS notes are highlighted, not just parsed, after the process finishes."
+  "GAMS notes in the process buffer are highlighted, not just parsed."
   ;; Font Lock normally disables itself in batch mode and hidden buffers.
   (let ((noninteractive nil)
         (global-font-lock-mode t))
     (gams-mode-test--with-buffer
       (gams-ps-mode)
       (insert "--- > values.inc(1) 2 Mb\n")
-      (view-mode 1)
-      (gams-process--refresh-compilation-highlighting (current-buffer))
+      (font-lock-ensure)
       (goto-char (point-min))
       (search-forward "values")
       (should (get-text-property (point) 'compilation-message))
-      (should (memq compilation-info-face
-                    (ensure-list (get-text-property (point) 'face)))))))
+      (let ((face (get-text-property (point) 'face)))
+        (should (memq compilation-info-face
+                      (if (listp face) face (list face))))))))
 
 (ert-deftest gams-mode-test-global-compilation-matchers ()
   "`gams-enable-compilation-matchers' toggles the global GAMS matchers."

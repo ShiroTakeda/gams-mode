@@ -4084,15 +4084,6 @@ Otherwise split window conventionally."
 (setq-default gams-ps-frame nil)
 (setq-default gams-ps-orig-frame-title nil)
 
-(defun gams-process--refresh-compilation-highlighting (buffer)
-  "Reparse the completed GAMS output in BUFFER for `next-error'."
-  (with-current-buffer buffer
-    ;; Discard the partial parse made while output was arriving.
-    (compilation-minor-mode -1)
-    (compilation-minor-mode 1)
-    (font-lock-ensure)
-    (compilation--ensure-parse (point-max))))
-
 ;;; From epop.el
 (defun gams-process-sentinel (proc state)
   "Report the result of PROC using its exit status and GAMS log.
@@ -4146,7 +4137,6 @@ STATE is the event description supplied to the process sentinel."
               (recenter -1)))
           ;; Enable `view-mode` to prevent further editing
           (view-mode 1)
-          (gams-process--refresh-compilation-highlighting (current-buffer))
           ;; Jump to errors here rather than in the last compilation buffer.
           (next-error-select-buffer (current-buffer))
           (let* ((code (process-exit-status proc))
@@ -4182,9 +4172,7 @@ capture the file name (which may contain spaces) and line number."
   (list (gams-process--message-regexp "[0-9]+ Mb\\(?: +[0-9]+ secs\\)?") 1 2 nil 0)
   "Compilation matcher for GAMS memory and timing notes.")
 
-;; Keep `gams' available for users who opt in to it in `compilation-mode'.
-(add-to-list 'compilation-error-regexp-alist-alist
-             (cons 'gams gams-process-error-regexp))
+;; `gams-error' and `gams-note' distinguish errors from memory/timing notes.
 (add-to-list 'compilation-error-regexp-alist-alist
              (cons 'gams-error gams-process-error-regexp))
 (add-to-list 'compilation-error-regexp-alist-alist
@@ -4352,7 +4340,7 @@ PROC is process name and STRING is output string from process."
   (setq-local compilation-error-regexp-alist
               (append '(gams-error gams-note)
                       (cl-remove-if (lambda (rule)
-                                      (memq rule '(gams gams-error gams-note cucumber)))
+                                      (memq rule '(gams-error gams-note cucumber)))
                                     compilation-error-regexp-alist)))
   (compilation-minor-mode 1)
   ;; Compilation marks notes and errors with `font-lock-face'.
