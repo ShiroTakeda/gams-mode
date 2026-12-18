@@ -430,6 +430,17 @@ gams [ENTER]
 
 [GAMS Connect](https://www.gams.com/latest/docs/UG_GAMSCONNECT.html) extends GAMS language with YAML and Python code blocks. To enable font-locking for these code blocks, please install [`poly-gams`](https://github.com/ShiroTakeda/poly-gams/tree/main), a [`polymode`](https://polymode.github.io/) for GAMS mode.
 
+## Git setup
+
+If you work with `git`, run these commands once after cloning:
+
+```bash
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+git config merge.renormalize true
+```
+
+The first command ensures that `git blame` skips the formatting-only commits listed in `.git-blame-ignore-revs` (such as line-ending normalization). Each line is then attributed to the commit that last changed its content. The second command applies the line-ending rules of `.gitattributes` to both sides before merging, so that branches created before the line-ending normalization merge without spurious conflicts.
+
 ## Miscellaneous
 
 Bug reports, requests, and suggestions are welcome! Please write an email to me: Shiro Takeda at <shiro.takeda@gmail.com>.
