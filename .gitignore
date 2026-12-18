@@ -1,3 +1,32 @@
 .aider*
 *.info
 *.elc
+claude/
+AGENTS.md
+DEVELOPMENT.md
+DEVELPMENT.md
+DEVLOG.md
+hooktest.el
+HOWTO-MELPA.md
+TODO_ja.md
+sample_gams_code/gams-sample.lst
+sample_gams_code/lst/
+sample_gams_code/gams-sample - copy.gms
+sample_gams_code/gams-samplew.gms
+sample_gams_code/M2_1.GEN
+sample_gams_code/outline-sample.lst
+lxi/
+TODO_ja_done.md
+sample_gams_code/outline-sample-check.gms
+sample_gams_code/outline-sample-check.lst
+sample_gams_code/outline-sample-check.lxi
+sample_gams_code/outline-sample-check-ide.gms
+sample_gams_code/outline-sample-check-ide.log
+sample_gams_code/outline-sample-check-ide.lst
+sample_gams_code/outline-sample-check-ide.lxi
+sample_gams_code/outline-sample-ja.lst
+sample_gams_code/lst test/lst sample.lst
+sample_gams_code/gams-lxi-sample.lst
+sample_gams_code/gams-lxi-sample.lxi
+sample_gams_code/outline-sample-check-ide.gdx
+sample_gams_code/outline-sample-check-ide.ref

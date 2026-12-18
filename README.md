@@ -145,7 +145,6 @@ First, I explain the files distributed in the package.
 | [`CHANGELOG.md`](CHANGELOG.md)                       | Change log file recording the history of changes. To know about changes and newly added functions, please read it.       |
 | [`BUGS_PROBLEMS.md`](BUGS_PROBLEMS.md)               | Known bugs and problems.                                                                                                 |
 | [`doc`](doc)                                         | Document folder including the reference card.                                                                            |
-| [`lxi`](lxi)                                                | This folder includes files used to explain GAMS-LXI mode.                                                                |
 
 If you are well acquainted with Emacs, installation is straightforward. Here, I explain the basic Emacs terminologies used below.  But if you are a novice user of Emacs, I recommend you to read the website [Emacs FAQ for Windows](http://www.gnu.org/software/emacs/manual/html_node/efaq-w32/index.html).
 
@@ -165,6 +164,10 @@ In Emacs terminology, non-nil means anything other than nil, including values su
 
 ### Installation of GAMS mode
 
+GAMS mode requires Emacs 27.1 or later.
+
+The examples below use `setopt`, which is available in Emacs 29.1 or later. In older versions of Emacs, use `setq` instead.
+
 #### Install from MELPA repository
 
 You can install GAMS mode (`gams-mode.el`) from the MELPA repository. Type `M-x list-packages` and select gams-mode.
@@ -180,7 +183,7 @@ To use MELPA, add the following code to your `init.el` file:
 
 If you want to use a stable version, use GAMS mode from melpa-stable. If you want to use a developing version, use GAMS mode from melpa.
 
-Note that it installs only the `gams-mode.el` file and does not install sample files or explanatory files. To use GAMS mode, you should first read the [GAMS mode website](https://github.com/ShiroTakeda/gams-mode/).
+Note that the MELPA package does not include the sample files, such as `gams-template.txt`, `gams-setting-sample.el`, and the files in `sample_gams_code`. Download them from the [GitHub repository](https://github.com/ShiroTakeda/gams-mode/). To use GAMS mode, you should first read the [GAMS mode website](https://github.com/ShiroTakeda/gams-mode/).
 
 If the GAMS system folder is not included in the PATH environment variable, you need to set the GAMS system folder to PATH or set the full path to `gams.exe` in the variable `gams-process-command-name`. For example, if your `gams.exe` is located at `C:/GAMS/42/`, add the following line to `init.el`:
 
@@ -190,9 +193,9 @@ If the GAMS system folder is not included in the PATH environment variable, you 
 
 These settings are generally sufficient. With them, when you open a file with the extension "gms" ("lst"), GAMS mode (GAMS-LST mode) will start automatically.
 
-A sample settings file (`gams-setting-sample.el`) is distributed with this package. Please read it as well.
+A sample settings file ([`gams-setting-sample.el`](gams-setting-sample.el)) is available in the GitHub repository. Please read it as well.
 
-If you want to use GAMS-TEMPLATE mode, copy the sample template file `gams-template.txt` to `~/.emacs.d/`. This sample file contains many useful templates for writing GMS files.
+If you want to use GAMS-TEMPLATE mode, download the sample template file [`gams-template.txt`](gams-template.txt) from the GitHub repository and copy it to `~/.emacs.d/`. This sample file contains many useful templates for writing GMS files.
 
 There are several Lisp variables that determine the important behaviors of GAMS and GAMS mode. Please read the customization section below.
 
@@ -253,7 +256,7 @@ In order to configure GAMS mode and other packages in your `init.el`, you may wa
 Font-locking for GAMS files faces the challenge that some GAMS commands may span several pages (e.g., `$on/offtext` comments) and may exceed Emacs' default size for font-locking, which is governed by the `jit-lock-chunk-size` variable. It is advisable to increase the value of this variable above its default of 1500. Larger values may slow down Emacs, but this is less of a concern these days with modern computers. Below is an example configuration:
 
 ``` emacs-lisp
-(setopt jit-log-chunk-size 5000)
+(setopt jit-lock-chunk-size 5000)
 ```
 
 ## Basic Usage
@@ -289,8 +292,9 @@ Here are essential key bindings. For details, please see the help in both modes.
 |                | `C-c C-g`     | Jump between ontext and offtext.                                    |
 |                | `C-c M-c`     | (Un)comment an ontext-offtext pair.                                 |
 |                | `C-c M-g`     | Remove an ontext-offtext pair.                                      |
-|                | `C-c C-;`     | Insert inline comment.                                              |
-|                | `C-c M-;`     | Insert end-of-line comment.                                         |
+|                | `M-;`         | Insert end-of-line comment.                                         |
+|                | `C-c M-;`     | Insert inline comment.                                              |
+|                | `C-c C-;`     | Comment or uncomment a region.                                      |
 | **Navigation** | `C-c C-.`     | Show the identifier declaration part.                               |
 |                | `C-c C-a`     | Show the identifier list in the buffer.                             |
 |                | `C-c C-w`     | Open included file.                                                 |
@@ -300,6 +304,7 @@ Here are essential key bindings. For details, please see the help in both modes.
 |                | `C-u C-c C-t` | Edit command and start GAMS.                                        |
 | **Output**     | `C-c C-v`     | Switch to the LST file and show errors if they exist.               |
 |                | `C-c C-j`     | Switch to the LST file.                                             |
+|                | `C-c C-b`     | Start GAMS-LXI mode (needs the GAMS option `IDE=1`).                |
 |                | `C-c C-x`     | Open a GDX file with GAMS Studio (same name file or from prompt).   |
 | **Help**       | `C-c C-m`     | View GAMS manuals.                                                  |
 | **Display**    | `C-c C-f`     | Change the level of font-lock (colorization).                       |
@@ -316,7 +321,7 @@ Here are essential key bindings. For details, please see the help in both modes.
 |                  | `v` / `V`     | Jump to the next / previous VAR entry.                            |
 |                  | `e` / `E`     | Jump to the next / previous EQU entry.                            |
 |                  | `p` / `P`     | Jump to the next / previous PARAMETER entry.                      |
-|                  | `l`           | Jump to a line.                                                   |
+|                  | `l`           | Jump to the line N of "at line N" on the current line.            |
 |                  | `L`           | Jump to a line you specify.                                       |
 | **Scrolling**    | `SPACE`       | Scroll up.                                                        |
 |                  | `DELETE`      | Scroll down.                                                      |
@@ -359,11 +364,11 @@ Please also read the sample file `gams-setting-sample.el`.
 - `gams-process-command-name` ["gams"]
   - GAMS program file name. If the GAMS system directory is not included in the PATH environment variable, you must set the full path to the GAMS program in this variable, like `c:/GAMS/42/gams.exe`.
 
-- `gams-process-command-option` ["ll=0 lo=3 pw=100 ps=9999"]
+- `gams-process-command-option` ["logOption=3 pageWidth=100"]
   - Command line options passed to GAMS.
 
-- `gams-statement-file` ["~/.emacs.d/gams-statement.txt"]
-  - The name of the file in which user-specific statements are stored.
+- `gams-user-data-file` ["~/.emacs.d/gams-user-data.txt"]
+  - The name of the file in which user-specific data are stored, such as registered GAMS commands, command line options, statements, dollar control options, and items for the outline and identifier list buffers. This variable was formerly named `gams-statement-file`, which still works as an obsolete alias. If this file does not exist, data in the old default file `~/.emacs.d/gams-statement.txt` are read and saved to this file on the next save.
 
 - `gams-fill-column` [80]
   - The column number used for `fill-paragraph` and `auto-fill-mode`.
@@ -424,6 +429,17 @@ gams [ENTER]
 ## YAML and Python code blocks font-locking
 
 [GAMS Connect](https://www.gams.com/latest/docs/UG_GAMSCONNECT.html) extends GAMS language with YAML and Python code blocks. To enable font-locking for these code blocks, please install [`poly-gams`](https://github.com/ShiroTakeda/poly-gams/tree/main), a [`polymode`](https://polymode.github.io/) for GAMS mode.
+
+## Git setup
+
+If you work with `git`, run these commands once after cloning:
+
+```bash
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+git config merge.renormalize true
+```
+
+The first command ensures that `git blame` skips the formatting-only commits listed in `.git-blame-ignore-revs` (such as line-ending normalization). Each line is then attributed to the commit that last changed its content. The second command applies the line-ending rules of `.gitattributes` to both sides before merging, so that branches created before the line-ending normalization merge without spurious conflicts.
 
 ## Miscellaneous
 

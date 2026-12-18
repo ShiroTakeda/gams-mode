@@ -1,7 +1,7 @@
 %#!pdflatex 
 % Reference Card for GAMS mode.
 
-% Time-stamp: <2024-07-08 00:16:38 st>
+% Time-stamp: <2026-12-07 13:36:28 st>
 
 % This file is based on gnusref.tex distriubted with T-Gnus.  Shiro Takeda
 % has modified it and created this file.
@@ -26,11 +26,11 @@
 % Two columns, footnote size.
 \twocolumn\footnotesize\pagestyle{empty}
 
-\def\version{6.16}
-\def\date{2024-07-08}
-\def\year{2001--2024\ }
+\def\version{8.0}
+\def\date{2026-12-17}
+\def\year{2001--2026\ }
 
-\def\author{Shiro Takeda \\{\tt https://shirotakeda.github.io/}}
+\def\author{Shiro Takeda \\{\tt https://github.com/ShiroTakeda/gams-mode}}
 
 \raggedbottom\raggedright
 
@@ -87,7 +87,7 @@ In the following, \kbd{C-c} means hit the `\kbd{c}' key while holding down
 the \kbd{Ctrl} key. \kbd{M-z} means hit the `\kbd{z}' key while hitting
 the \kbd{Meta} (labeled \kbd{Alt} on some keyboards) or after hitting
 \kbd{Esc} key.  The slash `\kbd{/}' means `or'.  Of course, these are
-the {\it default} key-bidndings and you can change them freely.
+the {\it default} key bindings and you can change them freely.
 
 %%%%%% GAMS mode.
 
@@ -96,7 +96,7 @@ the {\it default} key-bidndings and you can change them freely.
 \key{C-c C-k} Insert GAMS statement.
 \key{C-u C-c C-k} Replace the existing statement with new one.
 \key{C-c C-d} Insert GAMS dollar control.
-\key{C-u C-c C-d} Replace the existing dollar control with new one.
+\key{C-u C-c C-d} Replace the existing dollar control.
 \key{C-c C-n} Insert GAMS statement (extended).
 \key{C-c C-o} Insert a comment template.
 \key{C-c C-e} Start the GAMS-TEMPLATE mode.
@@ -117,10 +117,10 @@ the {\it default} key-bidndings and you can change them freely.
 \key{} 
 \key{(C-u)C-cC-.}  Show the declaration part of an identifier.
 \key{\ \ \ \ \ \ or F7}
-\key{C-c C-a}  Show the list of all identifiers in the buffer.
+\key{C-c C-,}  Same as \kbd{C-c C-.} after a rescan.
+\key{C-c C-a/F12}  Show the list of all identifiers in the buffer.
 \key{F8}  Jump between the matched parenthesis.
 \key{C-c C-f}  Choose font-lock level.
-\key{M-g M-g}  Fontify block.
 \key{C-l}  Recentering and recoloring.
 \key{TAB}  Indent line.
 \key{} Indent region is \verb|`M-C-\'|
@@ -130,20 +130,27 @@ the {\it default} key-bidndings and you can change them freely.
 \key{C-c M-;}  Insert inline comment.
 \key{C-c C-;}  Comment/uncomment a region.
 \key{C-c C-h}  Hide (show) comment region.
-\key{C-c C-x}  Start GAMS-LXI mode.
 \key{C-c C-y}  Align blocks.
+\key{S-TAB}  Cycle the visibility of all headings.
+\key{C-c C-:\ n/p}  Go to the next/previous heading.
+\key{C-c C-:\ f/k}  Hide the bodies/show the subheadings.
+\key{C-c C-x}  Open a GDX file with GAMS Studio.
+\key{C-c C-b}  Start GAMS-LXI mode.
 
 %%%%%%
 
 \sec{GAMS--LST mode}
 
-\key{y}   Jump to the error and show its number and meaning.
+\key{y}   Jump to the error and show its meaning.
 \key{u}  Jump back to the error place in the program file.
 \key{i}  Jump to the input (gms) file.
+\key{b}  Jump to the same place in the gms file.
 \key{o}  Start the GAMS-OUTLINE mode.
-\key{.}  Show the Included File Summary
+\key{.}  Show the Include File Summary.
+\key{C-c C-x}  Open a GDX file with GAMS Studio.
 \key{} 
 \key{q}  Close the buffer.
+\key{Q}  Close without switching to the gms file.
 \key{?}  Display the help.
 \key{} 
 \key{s(S)}  Jump to the next (previous) SOLVE SUMMARY.
@@ -151,10 +158,11 @@ the {\it default} key-bidndings and you can change them freely.
 \key{v(V)}  Jump to the next (previous) VAR entry.
 \key{e(E)}  Jump to the next (previous) EQU entry.
 \key{p(P)}  Jump to the next (previous) PARAMETER entry.
-\key{x(X)}  Jump to the next (previous) Equation Listing entry.
-\key{c(C)}  Jump to the next (previous) Column Listing entry.
+\key{t(T)}  Jump to the next (previous) SET entry.
+\key{x(X)}  Jump to the next (previous) Equation Listing.
+\key{c(C)}  Jump to the next (previous) Column Listing.
 \key{L}  Jump to a line you specify.
-\key{l}  Jump to a line.
+\key{l}  Jump to the line N of ``at line N''.
 \key{} 
 \key{SPC}  Scroll up.
 \key{M-v/DEL}  Scroll down.
@@ -165,22 +173,23 @@ the {\it default} key-bidndings and you can change them freely.
 \key{z}  Move a cursor to the other window.
 \key{} 
 \key{d,f,g,h,j,k}          Scroll commands.
+\key{D,F,G,H,J,K}          Page scroll commands.
 
 %%%%%%
 
 \sec{GAMS--OUTLINE mode}
 
 \key{SPC}  Show the content of the item on the current line.
-\key{N}  Show the content of the next item.
-\key{P}  Show the content of the previous item.
-\key{t}  Select viewable items.
-\key{T}  Select registered viewable item combination.
+\key{T}  Select viewable items.
+\key{t}  Select registered viewable item combination.
 \key{c}  Toggle the follow mode.
 \key{x}  Toggle the display style.
+\key{r}  Recreate the buffer from the LST file.
 \key{} 
 \key{m}  Mark an item.
 \key{u}  Unmark an item.
 \key{y}  Jump to the marked line.
+\key{[/]}  Move the mark to the previous/next line.
 \key{} 
 \key{i}  Switch back to the LST buffer.
 \key{;}  Switch back to the gms file buffer.
@@ -189,10 +198,11 @@ the {\it default} key-bidndings and you can change them freely.
 \key{} 
 \key{l}  Widen the window with one line.
 \key{o}  Narrow the window with one line.
-\key{1}  Widen the window.
+\key{a}  Widen the window.
 \key{C-l}  Recenter.
 \key{C-v/ENT}  Scroll up the OUTLINE buffer.
 \key{M-v/DEL}  Scroll down the OUTLINE buffer.
+\key{,/.}  Go to the beginning/end of the buffer.
 \key{} 
 \key{n}          Next line.
 \key{p}          Previous line.
@@ -200,6 +210,7 @@ the {\it default} key-bidndings and you can change them freely.
 \key{e}          Move frame.
 \key{} 
 \key{d,f,g,h,j,k}          Scroll commands.
+\key{D,F,G,H,J,K}          Page scroll commands.
 
 %%%%%%
 
@@ -216,9 +227,10 @@ the {\it default} key-bidndings and you can change them freely.
 \key{g}  Show the gms file.
 \key{q}  Quit.
 \key{} 
-\key{s(S)}       Scroll up (down) *Template Content* buffer.
-\key{h}  Show the help.
-\key{o}  Save the content of gams-user-template-alist.
+\key{k(l)}       Scroll up (down) the template content window.
+\key{?}  Show the help.
+\key{o}  Save the template list to the template file.
+\key{f}  Switch to another template file.
 \key{p}  Show the previous template.
 \key{n}   Show the next template.
 

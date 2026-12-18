@@ -8,6 +8,572 @@ Maintainer: Shiro Takeda
 Change logs of GAMS mode.
 ====================================================
 
+Version 8.1
+----------------------------------
+
+* Keys that users change or remove in `gams-mode-map` are now kept. They
+  were set to the default again each time a GMS file was opened. The
+  default keys are now set once when gams-mode.el is loaded (item 2 of
+  issue #21). Changes of `gams-choose-font-lock-level-key`,
+  `gams-indent-on`, and `gams-insert-dollar-control-on` after loading are
+  still reflected. `gams-mode-key-update` sets all the keys to the
+  default.
+* If `gams-insert-dollar-control-on` is changed back to nil, `$` now
+  inserts a dollar sign again.
+* Keys that users bind to `newline-and-indent` in `gams-mode-map` are no
+  longer replaced with `gams-newline-and-indent`.
+* Update BUGS_PROBLEMS.md. The example for the TAB key caused an error
+  in `init.el`, and now uses `gams-mode-hook`. File names with spaces and
+  parentheses can be used, but those with commas cause problems.
+* The default value of `gams-gamslib-command` is now correct if
+  `gams-system-directory` does not end with a slash. It was, for example,
+  "c:/GAMS/54gamslib" if `gamslib` was not in PATH.
+* Correct `gams-setting-sample.el`. Some examples caused errors or had no
+  effect: `linum-mode`, which new versions of Emacs do not have,
+  `gams-ol-view-next` and `gams-ol-view-prev`, which do not exist,
+  `gams-docs-directory`, `gams-gamslib-command`, and `indent-tabs-mode`.
+  Wrong default values and old descriptions are also corrected.
+* Correct the variable name `jit-lock-chunk-size` in an example in
+  README.md. It was `jit-log-chunk-size`, which has no effect.
+
+
+Version 8.0
+----------------------------------
+
+Main changes for users:
+
+* GAMS mode requires Emacs 27.1 or later.
+* Registered data (commands, options, statements, and so on) are saved in
+  `gams-user-data-file` ("~/.emacs.d/gams-user-data.txt"). The data in the
+  old file "~/.emacs.d/gams-statement.txt" are read, and written to the new
+  file on the next save. `gams-statement-file` is an obsolete alias.
+* GAMS-LXI mode (`C-c C-b`) uses the LXI file created by GAMS. Run GAMS
+  with the option `IDE=1`. `gamslxi.exe` is no longer used.
+* Yes/no questions need `y` or `n`. Other keys, such as RET, no longer
+  mean "no".
+* In the select-item mode of GAMS-SIL and GAMS-OUTLINE modes, `q` quits
+  without applying the selection. Use RET to apply it.
+* GAMS mode does not load org, and does not add its error regexp to
+  `M-x compile`. See below if your settings depend on them.
+* `gams-clean-files-and-folders` is removed.
+* Many bugs are fixed, for example in quoting file names with spaces, in
+  saving templates, and in GAMS-OUTLINE and GAMS-SIL modes.
+
+All changes:
+
+* Fix the default value of `gams-inlinecom-symbol-end-default`. It was
+  "/" instead of "*/" since 2024-10-25, so `C-c M-;` inserted "/*/", and
+  an inline comment with a slash was fontified only up to the slash.
+* Correct the default value of `gams-process-command-option` in README.md.
+* `make info` now creates `doc/info/gams-mode.info`, where the `dir` file
+  is, instead of `doc/gams-mode.info`. It also works if the lines of
+  `doc/gams-mode.texi` end with CRLF. Words were joined in the info file.
+* Correct the key bindings in README.md and the manual. `C-c C-;`
+  comments or uncomments a region, `C-c M-;` inserts an inline comment,
+  and `M-;` inserts an end-of-line comment. In the manual, the keys of
+  GAMS-LST mode that do not exist (`O`, and `g` for reverting) were
+  removed, missing keys were added, and wrong function names were
+  corrected. The manual also said that GAMS mode is activated
+  automatically for `.inc` files, but it is only for `.gms` files.
+* `gams-lxi` is now bound to `C-c C-b` in GAMS mode. It had no key,
+  because `C-c C-x` was also bound to `gams-open-gdx`, which is
+  unchanged.
+* Update the reference card (`doc/refcard-gams.tex` and `.pdf`). In the
+  GAMS mode section, remove `M-g M-g`, which is not bound, correct
+  `C-c C-x`, and add `F12`, `C-c C-b`, `C-c C-,`, `S-TAB`, and the
+  `C-c C-:` keys. In the GAMS-LST mode section, add `b`, `Q`, `t(T)`,
+  `C-c C-x`, and the page scroll commands. The URL is now that of the
+  GitHub repository.
+* GAMS-LXI mode now uses the LXI file that GAMS itself creates. Run GAMS
+  with the option `IDE=1`, which you can add to
+  `gams-process-command-option` or with `gams-option`. If the LXI file
+  does not exist or is older than the LST file, `gams-lxi` shows a
+  message. LXI files created by `gamslxi.exe` should be created again.
+* GAMS-LXI mode no longer uses `gamslxi.exe` and `gamslxi-import.exe`.
+  The whole LST file is loaded, whatever its size. The variables
+  `gams-lxi-command-name`, `gams-lxi-import-command-name`, and
+  `gams-lxi-maximum-line` are obsolete and have no effect.
+* Remove the folder `lxi`, which had `gamslxi.exe`, `gamslxi-import.exe`,
+  and their source files. The sample file `gams-lxi-sample.gms` has been
+  moved to the folder `sample_gams_code`.
+* GAMS-LXI mode now loads the LST file again after it has been updated.
+  The old content could be shown.
+* Jumping to errors from the GAMS process buffer now also works if GAMS
+  is run with the option `IDE=1`.
+* If the template file has a syntax error, such as an unclosed
+  parenthesis, the error message now shows the line number. It showed
+  only "End of file during parsing:  *temp*".
+* README.md and the manual now say that the sample files, such as
+  `gams-template.txt` and `gams-setting-sample.el`, are not in the
+  MELPA package and can be downloaded from the GitHub repository. The
+  manual said that a sample template file ships with the package.
+* README.md, the manual, and BUGS_PROBLEMS.md now say that GAMS mode
+  requires Emacs 27.1 or later. README.md and the manual also say that
+  `setopt`, which is used in the examples, needs Emacs 29.1, and that
+  `setq` can be used in older versions.
+* Remove code for XEmacs and old versions of Emacs that are no longer
+  supported: the branches in `gams-compatible-face` and the `fboundp`
+  checks of `find-image`, `make-frame`, and
+  `comment-or-uncomment-region`.
+* GAMS mode now requires Emacs 27.1 or later. Emacs 25 and 26 are no
+  longer supported.
+* GAMS-OUTLINE mode now shows all scalar items of a display statement.
+  Items after a string (for example, `display "text", x.l;`) and items
+  of a different type from the first one (for example, a variable after
+  a parameter) were not shown.
+* Add an "Assisted-by" line to the header of `gams-mode.el` to show
+  that an AI assistant (Claude) was used in the development.
+* In GAMS-LXI mode, `i` (`gams-lxi-jump-to-gms-file`) now asks
+  whether to open the GMS file again if the GMS buffer has been
+  killed. It switched to the killed buffer and signaled an error, and
+  it could ask "Open nil?". `r` (`gams-lxi-update`), `q`
+  (`gams-lxi-quit`), and `q` and `i` in the GAMS-LXI-VIEW buffer no
+  longer signal an error if the GMS or GAMS-LXI buffer has been
+  killed.
+* GAMS-LXI mode now works with an LST file whose path contains
+  spaces, when only a part of a large LST file is loaded.
+  `gams-lxi-import-command-name` is run directly, not through the
+  shell. The part of the LST file around the item is also calculated
+  correctly near the beginning of the file.
+* If the LXI file cannot be created, GAMS-LXI mode now shows a message
+  and stops. It signaled an error and left an empty GAMS-LXI buffer.
+* Remove the commands `gams-lxi-scroll` and `gams-lxi-scroll-down`,
+  which were not bound to any key, and `gams-lxi-scroll-sub`.
+* Fix spelling in the messages of GAMS-LXI and GAMS-SIL modes ("Foled
+  all items." and "Unfoled all items."). The help of GAMS-LXI mode
+  (`?`) now shows `r` and the scroll keys.
+* Choosing a model library that is not found in `gams-model-library`
+  (for example, a key that is not shown in the prompt) no longer
+  erases the current buffer and puts it in GAMS-MODLIB mode. A
+  message is shown instead. A message is also shown if the summary
+  file of the library does not exist.
+* When models are extracted from the model library, the directory is
+  now read with `read-directory-name`, and the extracted file can be
+  opened even if the directory name does not end with a slash. If the
+  directory does not exist, you are asked whether to create it.
+* The number of columns of a model library is read correctly even if
+  it is 10 or more.
+* The menu of GAMS-MODLIB mode now says "Scroll page down" (it said
+  "Scroll pgae down"), and the help (`?`) shows `J` and `K` (page
+  scrolling).
+* Searching the model library (`gams-modlib-search-library`) now
+  searches the program files of an item that has several files. The
+  file names were joined with commas, so no file of such an item was
+  searched, not even the main file. The main file and the other files
+  whose extension is `gms` or `inc` are searched; other files, such as
+  GDX and Excel files, are not.
+* Fix the section of GAMS-OUTLINE mode in the reference card
+  (`doc/refcard-gams.tex`). `a` (not `1`) widens the window, the
+  descriptions of `t` and `T` were swapped, `N` and `P`, which are not
+  bound, were removed, and `Delete` (not DEL) scrolls down. `r`, `[`,
+  `]`, `,`, `.`, and the page scroll commands (`D`, `F`, `G`, `H`, `J`,
+  and `K`) were added.
+* The description of GAMS-LST mode (`?` in an LST buffer, or `C-h f
+  gams-lst-mode`) now aligns the descriptions with the keys. The keys
+  are also shown when `C-h f gams-lst-mode` is used in other buffers;
+  they were shown as `M-x ...`. The description of `scroll-down` no
+  longer says that DEL can also be used, because DEL is not bound in
+  GAMS-LST mode.
+* In the select-item mode of GAMS-OUTLINE mode (`T`), `n`
+  (`gams-ol-toggle-inf`) now toggles INF items, like the keys of the
+  other item types. The key can be changed with `gams-os-inf`. It is
+  also shown in the key help and the menu of the select-item mode.
+* In the select-item mode of GAMS-OUTLINE mode, the keys of the item
+  types (such as `c` for COM) no longer signal an error when the type
+  is not listed, for example when it has been removed from
+  `gams-ol-view-item`. A message is shown instead.
+* Visiting an LST file that has been updated from a GMS buffer (for
+  example with `C-c C-v`) no longer clears the modified flag of the
+  GMS buffer. `gams-jump-to-lst-sub` called `set-buffer-modified-p`
+  in the GMS buffer instead of the LST buffer, so Emacs might not ask
+  to save unsaved changes in the GMS file.
+* Deleting a registered viewable item combination (`d` in the list of
+  combinations of GAMS-OUTLINE and GAMS-SIL modes) now keeps the order
+  of the other combinations, and the current combination stays marked
+  with `*`. The combinations were renumbered in reverse order, so
+  after combinations were deleted and added, their numbers no longer
+  followed the order in which they were registered. The current
+  combination kept its old number after the renumbering.
+* In the select-item mode of GAMS-OUTLINE mode (`T`), `q` now quits
+  without applying the selection; use RET to apply it. `q` applied the
+  selection like RET.
+* The help of GAMS-OUTLINE mode (`?`) now shows `C-l` for recentering,
+  instead of `v`, which is not bound. The binding of `l` to `recenter`,
+  which was overridden by `gams-ol-widen-one-line`, was removed. The
+  description of GAMS-OUTLINE mode (`C-h m`) now aligns the
+  descriptions with the keys.
+* Fix spelling in messages of GAMS-OUTLINE and GAMS-SIL modes
+  ("toogle", "correspoding", and "binded"), and the command name in
+  the docstring of `gams-olk-6`.
+* Remove the unused function `gams-ol-item-make-number-list`.
+* GAMS-OUTLINE mode no longer hangs when a REPORT SUMMARY in the LST
+  file is not followed by an empty line or a page break, for example
+  in an LST file that ends after it. `gams-ol-report-summary-region`
+  did not stop at the end of the buffer. It also stopped at a line
+  that begins with `r`, because `\\r` in the regexp matched the
+  letter `r`; it now stops at a line with only a carriage return, as
+  intended. If no count is found, the item now shows `[]` instead of
+  signaling an error.
+* In the select-item mode of GAMS-OUTLINE mode, `d` and `f`
+  (`gams-ol-toggle-all-on` and `gams-ol-toggle-all-off`) now change
+  all item types. They processed only the first nine lines, so the
+  last type, `INF` by default, was not changed.
+* `r` in GAMS-OUTLINE mode (`gams-ol-refresh`) now recreates the
+  GAMS-OUTLINE buffer when the LST file has been updated. The
+  condition was inverted: the buffer was recreated when the LST file
+  had not changed, and "The LST file is not updated." was shown when
+  it had. The new buffer is opened at the point where the old one
+  was, and nothing is done if the LST buffer has been killed or the
+  LST file has been deleted.
+* In MPSGE blocks, a line from which no variable is read, such as a
+  declaration continued on the next line in a `$report:` block, no
+  longer adds a nil element to the list of identifiers
+  (`gams-id-structure`).
+* The following internal functions are no longer commands:
+  `gams-ol-mode`, `gams-ol-convert`, `gams-ol-make-alist-lisp`,
+  `gams-ol-select-mode`, `gams-ci-mode`, `gams-register`,
+  `gams-temp-alist-change`, `gams-temp-replace`, and
+  `gams-modlib-extract-files-internal`. They take required arguments,
+  so calling them with `M-x` signaled an error.
+* The list of identifiers (`gams-show-identifier-list`, `C-c C-a`)
+  now includes the variables declared in the MPSGE blocks that come
+  after `$report:`. Once a `$report:` block was read, the following
+  blocks, such as `$sectors:` and `$commodities:`, were also read as
+  report blocks, so their variables were not listed.
+* In the select-item mode of GAMS-SIL mode (`s`), `q` now quits
+  without applying the selection; use RET to apply it. `q` applied the
+  selection like RET.
+* `gams-sil-select-mode` is no longer a command. It takes a required
+  argument, so calling it with `M-x` signaled an error.
+* Remove the unused variables `gams-sil-buffers-to-kill` and
+  `gams-regexp-declaration-sub`, and the unused functions
+  `gams-sil-item-make-number-list`, `gams-in-alias-p`, and
+  `gams-sid-search-id-in-current-file`.
+* Remove comments copied from reftex that do not apply to
+  `gams-sil-get-file-buffer-force`.
+* In the list of identifiers (`gams-show-identifier-list`, `C-c
+  C-a`), the text shown for `$set`, `$setglobal`, `$goto`, `$label`,
+  and `$call` no longer includes the spaces and tabs at the end of the
+  line. The regexp in `gams-sil-get-alist-dollar` that should remove
+  them matched only a space followed by a tab and kept the match.
+* The list of identifiers (`gams-show-identifier-list`, `C-c C-a`)
+  now includes the variables declared in the MPSGE blocks
+  `$commodity:` and `$consumer:` (singular forms). `\\|` was missing
+  between "commodity" and "consumer" in the regexp in
+  `gams-sil-get-alist-mpsge`, so these blocks were not recognized.
+* Fix loading the template file (`gams-temp-load-template-file`) when
+  cl-extra has not been loaded yet, for example in `emacs -Q` without
+  a user data file. `read-circle` was bound to nil also while the
+  template list was checked, so autoloading cl-extra failed and a
+  valid template file was rejected with "Invalid template data". This
+  problem was introduced by the fix of template loading in this
+  version. `read-circle` is now bound only around `read`. An ERT test
+  that loads a template file in a new Emacs process was added.
+* The help of GAMS-TEMPLATE mode (`?`) now aligns the descriptions
+  with the keys, and shows the keys also when it is opened from
+  another buffer with `C-h f gams-template-mode`. The GAMS-TEMPLATE
+  mode section of the reference card (doc/refcard-gams.tex and .pdf)
+  now shows the current keys: `k(l)` for scrolling, `?` for the help,
+  and the new `f` for switching to another template file.
+* Saving a template in GAMS-TEMPLATE-EDIT mode (`C-x C-s` or `C-c
+  C-s`) under the name of the template being edited no longer asks
+  whether to overwrite it; the question was asked every time a
+  template opened with `e` was saved. Saving under the name of another
+  existing template still asks. After such a template is overwritten,
+  it becomes the template being edited, so its name is offered at the
+  next save. A message now tells that the template has been saved.
+* `gams-temp-change-template-file` is now bound to `f` in
+  GAMS-TEMPLATE mode and added to the menu, the help, and the manual.
+  It now rejects a directory with an error; typing RET without a file
+  name returned the directory, which made loading the templates fail.
+  The prompt is now "Template file: ", the directory of the current
+  `gams-template-file` is offered first, and the file name is asked
+  for before the question about saving the changed template list.
+* The remaining yes/no confirmations that used `read-char` now use
+  `y-or-n-p`: "Store ... for future use?" when a statement or a dollar
+  control option is inserted, "Insert another option?" and "Define
+  another model?" when an OPTION or MODEL statement is inserted, the
+  confirmations for extracting models and opening the result in
+  GAMS-MODLIB mode, and the confirmation for opening the GMS file in
+  GAMS-LXI mode (`i`). Any key other than `y` (or SPC) meant "no", and
+  a non-character key such as an arrow key signaled an error. SPC
+  still means "yes", but RET and other keys no longer mean "no"; type
+  `n` or DEL instead.
+* Rename the internal variable `gams-add-template-file` to
+  `gams-temp-edit-name`. Despite its name, it held the name of the
+  template edited in the GAMS-TEMPLATE-EDIT buffer, not a file name.
+  It is used only as a buffer-local value in that buffer, so no
+  obsolete alias is kept.
+* Fix the prompt shown when a template is saved under a name that is
+  already used in GAMS-TEMPLATE-EDIT mode (`gams-temp-edit-save-sub`).
+  "This template name is already exists.  Do you want to override it?"
+  is now "Template `NAME' already exists.  Overwrite it?", which shows
+  the name.
+* `gams-temp-delete` (`d` in GAMS-TEMPLATE mode) and
+  `gams-temp-change-template-file` now ask for confirmation with
+  `y-or-n-p`. They read one character with `read-char`, so any key other
+  than `y` meant "no", and a non-character key such as an arrow key
+  signaled an error. A mistyped key at the prompt for saving the changed
+  template list lost the changes. The prompt for saving no longer shows
+  the internal variable name `gams-user-template-alist`, and the prompt
+  for creating a template file is the same as in `gams-template`.
+* Remove the unused variable `gams-user-template-alist-init-alt` and the
+  unused command `gams-template-show-temp-list`. The variable was not
+  referred to anywhere. The command was not called from anywhere and
+  was not bound to any key or menu item, so `M-x
+  gams-template-show-temp-list` is no longer available.
+* `gams-lst-view-error` (`y` in GAMS-LST mode) no longer shows a wrong
+  modification time. When the LST buffer did not visit a file, or the
+  LST file had been deleted, `file-attributes` returned nil and the
+  current time was shown after "LastMod". `gams-get-lst-modified-time`
+  now returns nil in these cases, and "LastMod" is then omitted.
+* `gams-lst-get-gms` now returns nil when the LST buffer does not visit a
+  file. It signaled an error in `file-name-directory`, so
+  `gams-lst-jump-to-input-file` and the other commands that jump to the
+  GMS file failed in such a buffer when it had no FILE SUMMARY.
+* The GAMS-OUTLINE buffer now opens where it was last quit. When it is
+  quit with `q` (`gams-ol-view-quit`) and opened again with `gams-outline`,
+  the point goes back to the same line. After `q` in the LST buffer
+  (`gams-lst-kill-buffer`), the point is kept in the GMS buffer, and
+  `gams-from-gms-to-outline` (C-c C-i) uses it, also after GAMS is run
+  again and the LST buffer is created again. If the LST file has
+  changed, the line may show another item. This completes the mechanism
+  of `gams-lst-ol-buffer-point` and `gams-ol-buffer-point`, whose saved
+  point was never used. `gams-lst-exit` (`Q`) no longer sets the global
+  value of `gams-ol-buffer-point`.
+* Remove the unused function `gams-align-return-point-mpsge`. It was not
+  called from anywhere, and it did not work: it always threw to the tag
+  `found` before the rest of its code.
+* `gams-align-block` no longer sets `gams-align-default-spacing` to 0
+  when "o" (a block other than TABLE) is chosen. The spacing is asked
+  and stored only for a TABLE block and an MPSGE block, as the docstring
+  says, so the default spacing offered for the next TABLE block is not
+  0. The docstring now mentions the MPSGE block (type m).
+* `gams-lst-get-input-filename` now returns nil when the input file of
+  the LST file is unknown, that is, when there is no FILE SUMMARY and no
+  GMS file with the same name, or when the FILE SUMMARY has no Input
+  line. It signaled an error in `(file-exists-p nil)`, so
+  `gams-lst-jump-to-input-file` and the other commands that jump to the
+  GMS file failed. `gams-lst-jump-to-error-file` now shows "No
+  information for the input file." in this case.
+* `gams-lst-kill-buffer` (`q` in GAMS-LST mode) now reads
+  `gams-lst-ol-buffer-point` in the LST buffer before it switches to the
+  GMS buffer, so the value of the LST buffer is passed to
+  `gams-ol-buffer-point` of the GMS buffer. Before, the default value
+  (nil) was read in the GMS buffer.
+* `gams-lst-exit` (`Q` in GAMS-LST mode) now kills the GAMS-OUTLINE
+  buffer of the LST buffer. It made the name of the GAMS-OUTLINE buffer
+  from `buffer-file-name` instead of `buffer-name`, so the buffer was not
+  found and was left.
+* Fix spelling mistakes in the help texts of GAMS-SIL mode,
+  `gams-show-identifier` and GAMS-OUTLINE mode, in the GAMS-SIL menu and
+  in the prompt of `gams-show-identifier`: "identifers", "iewable",
+  "highligtened", "Sil Buffer" and "If only two window exists". Stray
+  quotes in the scroll keys of the GAMS-OUTLINE help are removed.
+* `gams-lst-insert-item` and `gams-ol-show` are no longer commands. They
+  take required arguments, so calling them with M-x signaled an error.
+  They are internal functions that fill the GAMS-OUTLINE buffer.
+* `gams-comment-indent` and `gams-comment-dwim-insert` are no longer
+  commands. They take two required arguments, so calling them with M-x
+  signaled an error. They are internal functions called from
+  `gams-comment-dwim` and `gams-comment-dwim-inline`, which still check
+  that the buffer is not read-only.
+* Remove the unused function `gams-stat-write-list`. It was not called
+  from anywhere.
+* Rewrite the documentation strings of GAMS-LXI mode after reading the
+  code. Wrong descriptions are corrected: `gams-lxi-mode-map` is the keymap
+  of GAMS-LXI mode, not of GAMS mode; the example in the docstring of
+  `gams-lxi-import-command-name` set `gams-lxi-command-name`; and
+  `gams-lxi` now tells where gams-lxi-sample.gms is. The scroll types of
+  `gams-lxi-scroll-sub`, the format of the LXI file and the text
+  properties used for folding are now described, and short descriptions
+  such as "Quit GAMS-LXI mode.", "Move to the next tree." and "Toggle
+  follow (other window follows with context)." are made specific. The
+  help of `gams-lxi-mode` and `gams-lxi-view-mode` now describes the
+  modes. Only docstrings change.
+* Rewrite the documentation strings of GAMS-MODLIB mode after reading the
+  code. Wrong descriptions are corrected: the example in
+  `gams-modlib-words-to-list` showed the words in the wrong order;
+  `gams-modlib-scroll` scrolls the other window, which shows the content;
+  and `gams-modlib-extract-files-internal` had an unfinished description of
+  its arguments. The format of the library information, the column
+  indexes and the column widths is now described, and short descriptions
+  such as "Keymap.", "Holds history." and "Startkeyfun for `sort-subr'."
+  are made specific. The help of `gams-modlib-mode` now describes the mode
+  and lists its keys. Only docstrings change.
+* Rewrite the documentation strings of GAMS-OUTLINE mode after reading the
+  code. Wrong descriptions are corrected: `gams-ol-make-alist` described an
+  argument that does not exist; `gams-ol-item-view` lists the registered
+  item combinations, not the content of an item; `gams-ol-item-return-item`
+  applies the current combination instead of returning it;
+  `gams-ol-toggle-on-prev` and `gams-ol-toggle-off-prev` move up after
+  toggling; and `gams-ol-item-mode-map` named the wrong mode. The
+  placeholder "?." of `gams-ol-show` and short descriptions such as "Next
+  line.", "Quit." and "Keymap." are replaced. The help of `gams-ol-mode`
+  now describes the mode, lists the missing keys `r`, `]` and `[`, and
+  shows the keys of `gams-ol-mode-map`. The format of the item list and the
+  meaning of `gams-ol-display-style` are now described. Only docstrings
+  change.
+* Rewrite the documentation strings of GAMS-SIL mode and
+  `gams-show-identifier` (SID) after reading the code. Wrong descriptions
+  are corrected: `gams-sil-scroll-up` and `gams-sil-scroll-down` scroll the
+  other window, not the list; `gams-sil-toggle-on-prev` and
+  `gams-sil-toggle-off-prev`, and the variables `gams-sil-key-*`, act on the
+  current line and then move up, not on the previous item;
+  `gams-sil-get-file-buffer-force` and `gams-sil-get-identifier-alist`
+  described arguments that do not exist; `gams-sil-get-alist-fil-alt`
+  handles the "gams-include-file:" comment, not $ginclude; the TYPE
+  argument of `gams-sid-search-id-in-current-file` had the opposite
+  meaning; and `gams-sil-item-mode-map` named the wrong mode. The format of
+  the identifier list and the file structure is now described, short
+  descriptions such as "Quit." and "Move to next tree." are made specific,
+  and unused variables and functions are marked as such. Only docstrings
+  change.
+* Rewrite the documentation strings of GAMS-TEMPLATE mode after reading the
+  code. Wrong descriptions are corrected: `gams-template-mode` and
+  `gams-template-edit-mode` described arguments that do not exist,
+  `gams-temp-write-alist` said that it updates `gams-user-template-alist`
+  although it inserts the list into the current buffer,
+  `gams-temp-window-configuration` is saved before a template is added or
+  edited, not when the mode starts, and `gams-add-template-file` holds a
+  template name, not a file name. Short descriptions such as "Show help."
+  and "Register a template." are made specific, and the help of
+  `gams-template-edit-mode` now explains `gams-template-mark`. Only
+  docstrings change.
+* Revise the documentation strings in gams-mode.el. checkdoc now reports no
+  warnings: the missing descriptions of arguments are added, and
+  descriptions that did not match the code are corrected. Spelling mistakes,
+  leading `*` characters, and curved quotes (‘GAMS’) are fixed in the whole
+  file. The docstrings of GAMS mode itself and of GAMS-LST mode are
+  rewritten after reading the code: placeholders such as "?" and "Def." are
+  replaced, wrong descriptions are corrected (for example, the keys `n` and
+  `p` of `gams-lst-move-frame` were described the wrong way round, and
+  `gams-lst-previous-par` said "next"), and short descriptions such as
+  "Next line." are made specific. The names of variables and functions do
+  not change. Apart from docstrings, only a few messages change: the spacing
+  between sentences in the prompt of `gams-template`, the trailing period
+  of the error messages of `gams-show-identifier-list` and
+  `gams-sid-create-id-structure`, and the typo "followings" in the help of
+  `gams-ol-help`.
+* Rename the internal variables `gams-sil-item-flag` and `gams-ol-item-flag`
+  to `gams-sil-item-selection` and `gams-ol-item-selection`. They hold an
+  alist of items, not a boolean, so checkdoc no longer asks their
+  docstrings to start with "Non-nil means".
+* Remove six unused internal variables: `gams-statement-regexp`,
+  `gams-regexp-other`, `gams-sil-list-style-default`,
+  `gams-statement-alist-temp`, `gams-dollar-alist-temp`, and
+  `gams-ol-alist-temp-alist`.
+* Add documentation strings to the variables and functions in gams-mode.el
+  that had none, so that checkdoc no longer reports "All variables and
+  subroutines might as well have a documentation string". Also quote
+  `gams-f` in the docstrings of `gams-show-identifier-list` and
+  `gams-sil-help`.
+* Fix running GAMS on Windows when `shell-file-name` is `cmdproxy.exe`.
+  The command line was passed to cmdproxy without quoting, so cmdproxy used
+  only the path of the GAMS executable and ignored the input file and
+  options ("warning: extra args ignored"). The command line is now passed to
+  cmdproxy as one argument. Nothing changes when the shell is `cmd.exe` or
+  a POSIX shell such as bash.
+* Report the line number when the user data file has a syntax error, such as
+  an unclosed parenthesis or invalid read syntax. Previously the error
+  message referred to a temporary buffer that had already been killed, so it
+  did not show where the error was.
+* Add ERT tests in `test/gams-mode-test.el`. Run them with `make test`. CI now
+  runs the tests after byte-compiling, and runs package-lint on the snapshot
+  build without failing the job.
+* Ask yes/no questions with `y-or-n-p` when deleting or registering GAMS
+  options, commands, and outline or identifier list items, and when asking
+  whether to define comment symbols. Previously any key other than `y` meant
+  no.
+* Do not override a value of `gams-use-process-filter` set before GAMS mode is
+  loaded.
+* Do not show the `paragraph-start` regexp in the echo area on every `M-q`.
+* Fix the typo "Relpaced" in the message after replacing a statement or dollar
+  control option.
+* Simplify the definitions of `gams-buffer-substring` and `gams-shell-c` by
+  removing code for old Emacs versions and XEmacs. Their values do not change.
+* Reduce side effects when GAMS mode is loaded. Loading no longer waits for
+  one second when the user data file has errors (a warning is displayed
+  instead) or when `gams-commands.txt` or `gams-commands-dollar.txt` is
+  missing. The `gams` error regexp is no longer added to the global
+  `compilation-error-regexp-alist`, so it does not affect other `M-x compile`
+  buffers; it is still used in the GAMS process buffer. To use it with
+  `M-x compile`, add `(add-to-list 'compilation-error-regexp-alist 'gams)` to
+  your settings. GAMS mode no longer adds `(undo discard-info)` to
+  `warning-suppress-types`; undo is disabled in the read-only GAMS-SIL,
+  GAMS-LXI, and GAMS-LXI-VIEW buffers instead.
+* Remove the `autoload` calls for `gams-mode` and `gams-lst-mode`, which named
+  the nonexistent file "gams". The `;;;###autoload` cookies already provide
+  correct autoloads. The `auto-mode-alist` regexps for GMS and LST files now
+  end with `\\'` instead of `$`, so they match only at the end of the file
+  name.
+* Do not load org. GAMS mode now requires outline instead, which provides the
+  functions and faces it uses. If your settings use org functions in
+  `gams-mode-hook` without loading org, add `(require 'org)` to them.
+* Run `after-change-major-mode-hook` in the major modes defined with `defun`
+  (GAMS-LST, GAMS-OUTLINE, GAMS-SIL, GAMS-LXI, the template, option, and
+  command buffers, and others) by calling `run-mode-hooks` instead of
+  `run-hooks`, so that global minor modes are enabled in their buffers.
+  `gams-lst-mode` and `gams-ol-mode` now also call `kill-all-local-variables`,
+  `gams-sil-item-mode` and `gams-ol-item-mode` set `major-mode` to their own
+  names, and `gams-lst-mode-hook` is run only once when the LST file is
+  opened from a GMS buffer.
+* Turn font-lock on and off by calling `font-lock-mode` instead of setting
+  the variable with `setq`, which did not enable or disable fontification.
+  This affects `gams-ps-mode`, `gams-sil-mode`, and the GAMS-LXI and
+  GAMS-LXI-VIEW buffers, which are now fontified when
+  `global-font-lock-mode` is enabled.
+* Show messages correctly when an option, file name, or other user string
+  contains "%" (for example `%gams.sysdir%`). Such strings are no longer
+  passed to `message` and `error` as format strings.
+* Keep saving GAMS mode data at exit when one save fails. Each save in
+  `gams-kill-emacs-hook` now reports its error as a message instead of
+  skipping the remaining saves.
+* Make `gams-process-sentinel` robust against killed buffers and deleted
+  frames. Do nothing if the process buffer has been killed, skip the log file
+  if the GMS file name is unknown, and scroll the process window without
+  changing the selected window and frame.
+* Ask before starting GAMS when a GAMS process for the same file is still
+  running. If confirmed, the old process is killed without running its
+  sentinel; otherwise GAMS is not started.
+* Keep the syntax and abbrev tables of `gams-ps-mode`. Remove the call to
+  `kill-all-local-variables` from its body, which discarded the state set up
+  by `define-derived-mode`.
+* Run `gams-mode-hook` only once when `gams-mode` starts. The hook was run
+  twice because `define-derived-mode` also runs it. The mode line icon is
+  now added directly instead of through `gams-mode-hook`.
+* Document `gams-user-data-file` in place of `gams-statement-file` in the
+  manual, and remove the entry for the deleted
+  `gams-clean-files-and-folders`.
+* Document `gams-user-data-file` in the manual in place of
+  `gams-statement-file`, and describe the obsolete alias and the migration
+  from the old default file.
+* Rename `gams-statement-file` to `gams-user-data-file` and change its default
+  value to "~/.emacs.d/gams-user-data.txt". Also rename
+  `gams-statement-file-already-read` to `gams-user-data-file-already-read`.
+  The old names remain as obsolete aliases. If the new file does not exist,
+  data in the old default file "~/.emacs.d/gams-statement.txt" are read and
+  written to the new file on the next save. The old file is left unchanged.
+* Match template cursor markers literally during insertion.
+* Restore the window layout when canceling template creation.
+* Report nonzero exit codes and signals when GAMS terminates.
+* Read and update saved GAMS commands in leading comments.
+* Prevent saves from restoring externally deleted setting keys.
+* Preserve the selected GAMS command or option when deleting other entries.
+* Remove gams-clean-files-and-folders to prevent accidental deletion.
+* Select the template edit buffer before enabling its major mode.
+* Fix template loading, saving, and conflict detection.
+* Store GAMS user settings in a versioned property list. Read legacy `setq`
+  entries as data and migrate them on the next save. Validate all settings
+  before applying them, and use `prin1` to preserve quotes and backslashes
+  when writing values.
+* Fix quoting of GAMS input and listing paths. Quote `.gms` and `.lst` paths
+  for the active shell and preserve the command string passed to `cmd.exe`.
+  On Windows POSIX shells, pass the output filename as a separate argument.
+  Parse quoted listing paths in `*#!` commands for both `o` and `output`,
+  with or without an equals sign.
+  
+
 Version 7.3
 ----------------------------------
 

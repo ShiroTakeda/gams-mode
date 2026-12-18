@@ -1,0 +1,12 @@
+# Default: git detects text files, stores LF, checks out per platform
+*           text=auto
+
+# Must stay LF everywhere (run by bash/make)
+*.sh        text eol=lf
+Makefile    text eol=lf
+
+# Files that are ignored when creating an archive with `git archive --output=gams-mode.zip HEAD`
+.git-blame-ignore-revs export-ignore
+.gitattributes         export-ignore
+.gitignore             export-ignore
+/.github               export-ignore

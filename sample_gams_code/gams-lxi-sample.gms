@@ -1,7 +1,7 @@
-$title  A sample program for GAMS-OUTLINE mode.
-display "com: A sample program for GAMS-OUTLINE mode.";
+$title  A sample program for GAMS-LXI mode.
+display "com: A sample program for GAMS-LXI mode.";
 $ontext
-Time-stamp:     <2018-01-31 16:32:14 st>
+Time-stamp:     <2026-12-17 14:21:50 st>
 Author:         Shiro Takeda
 First-written:  <2001/10/26>
 
@@ -9,14 +9,14 @@ First-written:  <2001/10/26>
 
   This program is written to show how to use the GAMS-LXI mode.
 
-  When you run GAMS on GAMSIDE, a file with extension ".lxi" (hereafter the LXI
-  file) is created.  GAMSIDE uses this LXI file to show a list of important
-  items of the LST file in the left window.  GAMS-LXI mode provides the same
+  When you run GAMS with the option IDE=1, a file with extension ".lxi"
+  (hereafter the LXI file) is created.  GAMS Studio uses this LXI file to show a
+  list of important items of the LST file.  GAMS-LXI mode provides the same
   function.
 
   When you start the GAMS-LXI mode,
 
-  1) gams-mode.el creates the LXI file from the LST file and
+  1) gams-mode.el reads the LXI file and
   2) shows a list of important items of the LST file in the left buffer
   3) In the right buffer, the content of the LST file is displayed.
 
@@ -41,54 +41,30 @@ First-written:  <2001/10/26>
 
   1) Types of listed items.
 
-  2) GAMS-OUTLINE mode directly loads the LST file while GAMS-LXI loads only a
-     part of it.
+  2) GAMS-OUTLINE mode creates the list from the LST file while GAMS-LXI mode
+     reads it from the LXI file.
 
-  The second feature of GAMS-LXI mode becomes an advantage when the LST file is
-  quite large.  Since Emacs has limitation on its memory usage (about 400MB), it
-  is difficult to read the large LST file by GAMS-OUTLINE mode.  On the other
-  hand, GAMS-LXI mode loads only a part of the LST file and thus can see the
-  content of the quite large LST file.
+  Because GAMS creates the list, GAMS-LXI mode starts quickly even if the LST file
+  is large.
 
 
 [Prerequisite]
 
-  To use GAMS-LXI mode, two external non-lisp commands are required:
-  "gamslxi.exe" and "gamslxi-import.exe".
+  To use GAMS-LXI mode, you need to run GAMS with the option IDE=1.  Add it to the
+  variable `gams-process-command-option' in "~/.emacs.d/init.el":
 
-  The former is a program for creating the LXI file from the LST file and the
-  latter is for loading the content of the LST file.
+    (setq gams-process-command-option "logOption=3 pageWidth=100 IDE=1")
 
-  To use two commands, you need to set the following lisp variables:
-  `gams-lxi-command-name' and `gams-lxi-import-command-name'.
-
-  For example, if two commands are placed at "c:/home/lisp" directory, put the
-  following setting in "~/.emacs.el":
-
-    (setq gams-lxi-command-name "c:/home/lisp/gamslxi.exe")
-    (setq gams-lxi-import-command-name "c:/home/lisp/gamslxi-import.exe")
-
-  If you place two commands in the directory included in environmental variable
-  PATH, the following setting will do.
-
-    (setq gams-lxi-command-name "gamslxi.exe")
-    (setq gams-lxi-import-command-name "gamslxi-import.exe")
+  or add it with the command `gams-option'.
 
 
-  Try to run GAMS on this file. After creating LST file, type C-cC-x. Then,
+  Try to run GAMS on this file. After creating LST file, type C-cC-b. Then,
   GAMS-LXI mode will start.
 
   Type `?' in the GAMS LXI mode for viewing the help.
 
 
 [Other customizable variables]
-
-  * `gams-lxi-maximum-line' (the default value is 500000):
-
-    The maximum number of lines for GAMS-LXI mode. This determines the maximum
-    number of lines of the LST file that GAMS LXI mode loads.  If the number of
-    lines of the LST file exceeds this value, GAMS-LXI mode only loads a part of
-    it.
 
   * `gams-lxi-extension' (the default value is "lxi"):
 
@@ -97,12 +73,6 @@ First-written:  <2001/10/26>
   * `gams-lxi-width' (the default value is 40):
 
      "The default width of the GAMS-LXI buffer."
-
-
-[Notes]
-
-  The LXI file created by gams-mode.el is not compatible with that created by
-  GAMSIDE.
 
 $offtext
 

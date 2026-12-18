@@ -1,11 +1,12 @@
 ;;; gams-mode.el --- Major mode for General Algebraic Modeling System (GAMS) -*- lexical-binding: t -*-
 
 ;; Author: Shiro Takeda
+;; Assisted-by: Claude:claude-opus-5-5
 ;; Maintainer: Shiro Takeda
-;; Copyright (C) 2001-2025 Shiro Takeda
+;; Copyright (C) 2001-2026 Shiro Takeda
 ;; First Created: Sun Aug 19, 2001 12:48 PM
-;; Version: 7.3
-;; Package-Requires: ((emacs "25.1"))
+;; Version: 8.1
+;; Package-Requires: ((emacs "27.1"))
 ;; Keywords: languages, tools, GAMS
 ;; URL: https://github.com/ShiroTakeda/gams-mode
 
@@ -49,20 +50,17 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (eval-and-compile
+  (require 'cl-lib)
+  (require 'lisp-mode)
   (require 'easymenu)
   (require 'align)
   (require 'compile)
   (require 'browse-url)
-  (require 'org))
+  (require 'outline))
 
 ;; Silence byte-compiler warnings for external variables
 (defvar company-backends)  ; From company-mode
-
-;; Forward declarations
-(declare-function gams-buffer-substring "gams-mode")
-;; Emacs 25.1 compatibility: next-error-select-buffer was added in Emacs 27.1
-;; Remove this declaration when minimum Emacs version is 27.1+
-(declare-function next-error-select-buffer "compile" (buffer))
+(defvar w32-quote-process-args)
 
 (defsubst gams-oddp (x)
   "Return t if X is odd."
@@ -85,8 +83,8 @@
 ;;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(defconst gams-mode-version "7.00"
-  "Version of ‘GAMS’ mode.")
+(defconst gams-mode-version "8.1"
+  "Version of GAMS mode.")
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;     Define customizable variables.
@@ -95,16 +93,16 @@
 ;;;;; Define groups.
 
 (defgroup gams nil
-  "Group of ‘GAMS’ mode for Emacs."
+  "Group of GAMS mode for Emacs."
   :group 'applications)
 
 (defgroup gams-faces nil
-  "Group of faces for ‘GAMS’ mode."
+  "Group of faces for GAMS mode."
   :group 'gams
   :group 'faces)
 
 (defgroup gams-keys nil
-  "Group of keybindings for ‘GAMS’ mode."
+  "Group of keybindings for GAMS mode."
   :group 'gams
   :group 'keyboard)
 
@@ -115,7 +113,7 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (defcustom gams-process-command-name (or (executable-find "gams") "gams")
-  "‘GAMS’ program file name."
+  "GAMS program file name."
   :type 'file
   :group 'gams)
 
@@ -130,7 +128,7 @@
       (file-name-as-directory (expand-file-name env)))
      (t
       "")))
-  "The ‘GAMS’ system directory (the directory where GAMS is installed).
+  "The GAMS system directory (the directory where GAMS is installed).
 
 If `gams-process-command-name' does not include a directory component,
 fall back to the environment variable GAMSDIR (if set).  Otherwise,
@@ -139,7 +137,7 @@ use an empty string."
   :group 'gams)
 
 (defcustom gams-process-command-option "logOption=3 pageWidth=100"
-  "The command line options passed to ‘GAMS’.
+  "The command line options passed to GAMS.
 
 If you are Windows Emacs user, logOption=3 (or lo=3) option is
 necessary to show the GAMS process log.
@@ -148,15 +146,28 @@ To be able to jump to errors from the process buffer, it is necessary to
 use logLine=1 (ll=1) or logLine=2 (the default).  With logLine=0, this
 feature is not available.
 
+To use GAMS-LXI mode (`gams-lxi'), add IDE=1, which makes GAMS create
+the LXI file.  You can also add it with `gams-option'.
+
 For the details of GAMS command line options, see the following page:
 https://www.gams.com/latest/docs/UG_GamsCall.html#UG_GamsCall_ListOfCommandLineParameters"
   :type 'string
   :group 'gams)
 
-(defcustom gams-statement-file (concat user-emacs-directory "gams-statement.txt")
-  "The name of the file in which user specific statements are stored.
-If you register new statements and dollar control options, they are saved
-in the file specified by this variable."
+(define-obsolete-variable-alias 'gams-statement-file 'gams-user-data-file "8.0")
+
+(defcustom gams-user-data-file (concat user-emacs-directory "gams-user-data.txt")
+  "The name of the file in which user specific data are stored.
+If you register new GAMS commands, command line options, statements,
+dollar control options, or items for the outline and identifier list
+buffers, they are saved in this file as versioned Lisp data.  Legacy
+generated settings are read on startup and converted the next time
+settings are saved.
+
+If this file does not exist but the file used before version 8.0
+\(\"gams-statement.txt\" in `user-emacs-directory') does, the data are
+read from the old file and written to this file on the next save.
+The old file is left unchanged."
   :type 'file
   :group 'gams)
 
@@ -167,11 +178,11 @@ in the file specified by this variable."
   :group 'gams)
 
 (defcustom gams-completion-case 'CamelCase
-  "Controls the auto-completion casing.
+  "Control the casing of candidates in `completion-at-point'.
 
-A symbol which can be
+The value is one of the following symbols:
 
-- Camelcase
+- CamelCase
 - lowercase
 - UPPERCASE
 
@@ -192,7 +203,9 @@ If you want to use lower case, set nil to this variable."
   :group 'gams)
 
 (defcustom gams-use-mpsge t
-  "If you use MPSGE, set non-nil to this variable."
+  "Non-nil means that MPSGE statements are used.
+If non-nil, MPSGE statements are added to the candidates for
+dollar control option insertion."
   :type 'boolean
   :group 'gams)
 
@@ -202,8 +215,8 @@ If you want to use lower case, set nil to this variable."
   :group 'gams)
 
 (defcustom gams-recenter-font-lock t
-  "If non-nil, `font-lock-fontify-block' when recentering.
-If your computer is slow, you may better set this to nil."
+  "Non-nil means that `gams-recenter' calls `font-lock-fontify-block'.
+If your computer is slow, you may want to set this to nil."
   :type 'boolean
   :group 'gams)
 
@@ -214,27 +227,29 @@ If your computer is slow, you may better set this to nil."
 
 ;; from yatex.el
 (defcustom gams-close-paren-always t
-  "Non-nil means that close parenthesis when you type `('."
+  "Non-nil means that a closing parenthesis is inserted when you type `('."
   :type 'boolean
   :group 'gams)
 
 (defcustom gams-close-double-quotation-always t
-  "Non-nil means that close double quotation when you type `\"'."
+  "Non-nil means that a closing double quotation is inserted when you type `\"'."
   :type 'boolean
   :group 'gams)
 
 (defcustom gams-close-single-quotation-always nil
-  "Non-nil means that close quotation when you type `''."
+  "Non-nil means that a closing single quotation is inserted when you type `''."
   :type 'boolean
   :group 'gams)
 
 (defcustom gams-statement-name "set"
-  "The initial value of statement insertion."
+  "The default statement offered by `gams-insert-statement'.
+It is updated to the statement inserted last."
   :type 'string
   :group 'gams)
 
 (defcustom gams-dollar-control-name "exit"
-  "The initial value of dollar control insertion."
+  "The default dollar control option offered by `gams-insert-dollar-control'.
+It is updated to the dollar control option inserted last."
   :type 'string
   :group 'gams)
 
@@ -248,8 +263,8 @@ If your computer is slow, you may better set this to nil."
 You can insert the comment template defined in this variable by executing
 `gams-insert-comment'.  `%' in the string indicates the cursor place and
 will disappear after template insertion.  NB: If you want to include
-double quoatations and backslashes in this variable, plese escape them
-with a slash \."
+double quotations and backslashes in this variable, please escape them
+with a backslash \\."
   :type 'string
   :group 'gams)
 
@@ -264,15 +279,15 @@ You can insert the inline comment with `gams-comment-dwim-inline'."
   :type 'string
   :group 'gams)
 
-(defcustom gams-inlinecom-symbol-end-default "/"
+(defcustom gams-inlinecom-symbol-end-default "*/"
   "The default value for the inline comment end symbol.
 You can insert the inline comment with `gams-comment-dwim-inline'."
   :type 'string
   :group 'gams)
 
 (defcustom gams-eolcom-symbol-default "#"
-  "The default value for the end of line comment symbol.
-You can insert the inline comment with `gams-comment-dwim'."
+  "The default value for the end-of-line comment symbol.
+You can insert the end-of-line comment with `gams-comment-dwim'."
   :type 'string
   :group 'gams)
 
@@ -305,19 +320,24 @@ By default, it is set to `gams-system-directory' + docs."
   :group 'gams)
 
 (defcustom gams-insert-dollar-control-on nil
-  "Non-nil means that $ key is binded to inserting dollar control options.
-If nil, $ key is binded to inserting dollar itself."
+  "Non-nil means that $ key is bound to inserting dollar control options.
+If nil, $ key is bound to inserting dollar itself."
   :group 'gams
   :type 'boolean)
 
 (defcustom gams-always-popup-process-buffer t
-  "Non-nil means popup always the GAMS process buffer when you run GAMS.
-If nil, the GAMS process buffer does not popup unless you type `C-cC-l'."
+  "Non-nil means that the GAMS process buffer always pops up when you run GAMS.
+If nil, the GAMS process buffer does not pop up unless you type `C-cC-l'."
   :type 'boolean
   :group 'gams)
 
 (defcustom gams-gamslib-command (or (executable-find "gamslib")
-				    (concat gams-system-directory "gamslib"))
+				    (if (and (stringp gams-system-directory)
+					     (not (string= gams-system-directory "")))
+					(concat (file-name-as-directory
+						 gams-system-directory)
+						"gamslib")
+				      "gamslib"))
   "The file name of gamslib program."
   :type 'file
   :group 'gams)
@@ -411,15 +431,15 @@ Up to two letters."
   "The default level of coloring in GAMS mode.
 0 => no color.
 1 => minimum.
-2 => maximize."
+2 => maximum."
   :group 'gams
   :type 'integer)
 
 (defcustom gams-lst-font-lock-level 2
-  "The default level of coloring in GAMS-LST mdoe.
+  "The default level of coloring in GAMS-LST mode.
 0 => no color.
 1 => minimum.
-2 => maximize."
+2 => maximum."
   :group 'gams
   :type 'integer)
 
@@ -427,12 +447,12 @@ Up to two letters."
   "The default level of coloring in GAMS-OUTLINE mode.
 0 => no color.
 1 => minimum.
-2 => maximize."
+2 => maximum."
   :group 'gams
   :type 'integer)
 
 (defcustom gams-lst-mode-hook  nil
-  "GAMS-LST mode hooks."
+  "Hook run when GAMS-LST mode starts."
   :type 'hook
   :group 'gams)
 
@@ -441,20 +461,21 @@ Up to two letters."
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (defvar gams-lst-gms-extention "gms"
-  "*GAMS program file extention.")
+  "GAMS program file extension.")
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;     Variables for automatic indent.
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (defcustom gams-indent-on t
-  "If non-nil, automatic indent for GAMS mode is enabled.
-If nil, automatic indent doesn't work and tab key insert tab itself."
+  "Non-nil means that automatic indentation in GAMS mode is enabled.
+If nil, automatic indentation does not work and the TAB key inserts a
+tab character."
   :type 'boolean
   :group 'gams)
 
 (defcustom gams-indent-number 4
-  "Indent number for general statemets."
+  "Indent number for general statements."
   :type 'integer
   :group 'gams)
 
@@ -485,7 +506,9 @@ If nil, already written equations are not affected by `gams-indent-line'."
   :group 'gams)
 
 (defcustom gams-indent-more-indent nil
-  "Non-nil means more indentation."
+  "Non-nil means more elaborate indentation of declaration blocks.
+If non-nil, `gams-calculate-indent-decl' is used.  Otherwise, the
+lighter `gams-calculate-indent-decl-light' is used."
   :type 'boolean
   :group 'gams)
 
@@ -528,7 +551,7 @@ Non-nil of flag means the item is viewable by default.
 
 The order of items has the meaning in this alist.  Items are listed in the
 SELECT-ITEM buffer according to this order.  So, if you want to show MAR
-on the top, you must write MAR at the fisrt in this alist."
+on the top, you must write MAR first in this alist."
   :type '(repeat (cons :tag "option" (string :tag "item") (boolean :tag "flag")))
   :group 'gams)
 
@@ -547,54 +570,35 @@ on the top, you must write MAR at the fisrt in this alist."
 ;;;     Variables for GAMS-LXI mode.
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(defvar gams-lxi-maximum-line 1000000
-  "The maximum number of lines for GAMS-LXI mode.
-This determines the maximum number of lines of the LST file that
-GAMS LXI mode loads.  If the number of lines of the LST file
-exceeds this value, GAMS-LXI mode only loads a part of it.")
+(defvar gams-lxi-maximum-line nil
+  "This variable is not used any more.
+GAMS-LXI mode loads the whole LST file.")
+(make-obsolete-variable 'gams-lxi-maximum-line nil "8.0")
 
-(defcustom gams-lxi-command-name "gamslxi.exe"
-  "File name of external program for creating the LXI file.
+(defvar gams-lxi-command-name nil
+  "This variable is not used any more.
+GAMS creates the LXI file if it is run with the option IDE=1.")
+(make-obsolete-variable 'gams-lxi-command-name nil "8.0")
 
-If you want to use GAMS-LXI mode, you need to set the proper
-value to this variable.  If gamslxi.exe is placed at the
-directory in PATH, you don't need change the default value.  If
-gamslxi.exe is not placed at the directory in PATH, you need to
-set the full path to gamslxi.exe, for example,
-
-    (setq gams-lxi-command-name \"~/lisp/gams/gamslxi.exe\")
-."
-:type 'file
-:group 'gams)
-
-(defcustom gams-lxi-import-command-name "gamslxi-import.exe"
-  "File name of external program for importing the LST file from GAMS-LXI mode.
-
-If you want to use GAMS-LXI mode, you need to set the proper
-value to this variable.  If gamslxi-import.exe is placed at the
-directory in PATH, you don't need change the default value.  If
-gamslxi-import.exe is not placed at the directory in PATH, you
-need to set the full path to gamslxi-import.exe, for example,
-
-    (setq gams-lxi-command-name \"~/lisp/gams/gamslxi-import.exe\")
-."
-:type 'file
-:group 'gams)
+(defvar gams-lxi-import-command-name nil
+  "This variable is not used any more.
+GAMS-LXI mode loads the whole LST file.")
+(make-obsolete-variable 'gams-lxi-import-command-name nil "8.0")
 
 (defcustom gams-lxi-extension "lxi"
-  "The default extention used for the LXI file."
+  "The default extension used for the LXI file."
   :type 'string
   :group 'gams)
 
 (defcustom gams-lxi-width 40
-"The default width of the GAMS-LXI buffer.
-You can change the width of the LXI buffer with
-`gams-lxi-narrow-one-line' and `gams-lxi-widen-one-line'."
+"The width of the GAMS-LXI window.
+The GAMS-LXI-VIEW window is shown to its right.  You can change the
+width with `gams-lxi-narrow-one-line' and `gams-lxi-widen-one-line'."
   :type 'integer
   :group 'gams)
 
 (defcustom gams-lxi-mode-hook nil
-  "GAMS-LXI mode hooks."
+  "Hook run when GAMS-LXI mode starts."
   :type 'hook
   :group 'gams)
 
@@ -620,7 +624,7 @@ You can change the width of the LXI buffer with
         "OPTION"
         "EXECUTE_LOAD" "EXECUTE_UNLOAD"
         "SOLVE" "MODEL" "DISPLAY" "LOOP" "IF" "SUM" "PROD")
-      "*The default list of GAMS statements.
+      "The default list of GAMS statements.
 Used for candidate of statement inserting.  Use upper case to
 register statements in this variable.")
 
@@ -639,13 +643,13 @@ register dollar control options in this variable.")
 Used for candidate of MPSGE dollar control inserting.")
 
 (defvar gams-run-key ?s
-  "*Key to run GAMS in the process menu.")
+  "Key to run GAMS in the process menu.")
 (defvar gams-kill-key ?k
-  "*Key to kill GAMS process in the process menu.")
+  "Key to kill GAMS process in the process menu.")
 (defvar gams-option-key ?o
-  "*Key to select command option in the process menu.")
+  "Key to select command option in the process menu.")
 (defvar gams-change-command-key ?c
-  "*Key to select GAMS command in the process menu.")
+  "Key to select GAMS command in the process menu.")
 
 ;;;;; Key bindgings.
 (defcustom gams-olk-1 "?"
@@ -664,7 +668,7 @@ Used for candidate of MPSGE dollar control inserting.")
   :group 'gams-keys)
 
 (defcustom gams-olk-6 "q"
-  "Key for `gams-ol-quit'."
+  "Key for `gams-ol-view-quit'."
   :type 'string
   :group 'gams-keys)
 
@@ -751,9 +755,9 @@ Taken from `org-n-level-faces'."
 
 (defcustom gams-cycle-level-faces t
  "Non-nil means level styles cycle after level `gams-n-level-faces'.
-Then so level gams-n-level-faces+1 is styled like level 1.
-If nil, then all levels >=`gams-n-level-faces` are styled like
-level `gams-n-level-faces`
+Then level `gams-n-level-faces'+1 is styled like level 1.
+If nil, then all levels >= `gams-n-level-faces' are styled like
+level `gams-n-level-faces'.
 
 Taken from `org-cycle-level-faces'."
  :group 'gams
@@ -782,34 +786,204 @@ Taken from `org-level-color-stars-only'."
 ;;      They are basically intended to be used internally.
 ;;
 
-(defvar gams-eolcom-symbol nil)
-(defvar gams-inlinecom-symbol-start nil)
-(defvar gams-inlinecom-symbol-end nil)
+(defvar gams-eolcom-symbol nil
+  "The end-of-line comment symbol used in the current buffer.
+nil means that the end-of-line comment is not used.")
+(defvar gams-inlinecom-symbol-start nil
+  "The start symbol of in-line comments used in the current buffer.
+nil means that the in-line comment is not used.")
+(defvar gams-inlinecom-symbol-end nil
+  "The end symbol of in-line comments used in the current buffer.
+nil means that the in-line comment is not used.")
 (setq-default gams-eolcom-symbol nil)
 (setq-default gams-inlinecom-symbol-start nil)
 (setq-default gams-inlinecom-symbol-end nil)
 
-(defvar gams-statement-file-already-read nil)
+(define-obsolete-variable-alias 'gams-statement-file-already-read
+  'gams-user-data-file-already-read "8.0")
+(defvar gams-user-data-file-already-read nil
+  "Non-nil means that `gams-user-data-file' has already been read.")
+(defvar gams--user-data-file-keys (make-hash-table :test 'equal)
+  "Map each user data file's true name to the keys loaded or saved for it.")
+(defconst gams--legacy-user-data-file
+  (concat user-emacs-directory "gams-statement.txt")
+  "The default user data file used before version 8.0.")
 (defvar gams-user-identifier-item-alist nil
   "The list of combinations of items defined by users.")
-(defvar gams-user-identifier-item-alist-initial nil)
+(defvar gams-user-identifier-item-alist-initial nil
+  "The value of `gams-user-identifier-item-alist' when it was last saved.
+It is used to check whether the item combinations have been changed.")
 
-(if (and (not gams-statement-file-already-read)
-         (file-exists-p gams-statement-file))
-    (condition-case err
-        (progn
-          (load-file gams-statement-file)
-          (setq gams-statement-file-already-read t))
-      (error
-       (message "Error(s) in %s!  Need to check; %s"
-            gams-statement-file (error-message-string err))
-       (sleep-for 1))))
+(defconst gams--user-data-variables
+  '((:commands . gams-user-command-alist)
+    (:options . gams-user-option-alist)
+    (:statements . gams-user-statement-list)
+    (:dollar-controls . gams-user-dollar-control-list)
+    (:outline-items . gams-user-outline-item-alist)
+    (:identifier-items . gams-user-identifier-item-alist))
+  "Settings stored in version 1 of the user data file.")
+
+(defun gams--check-user-data-value (key value)
+  "Signal an error if VALUE does not have the expected shape for KEY."
+  (unless (and
+           (listp value) (cl-list-length value)
+           (cl-every
+            (lambda (entry)
+              (pcase key
+                ((or :statements :dollar-controls) (stringp entry))
+                ((or :commands :options)
+                 (and (consp entry) (stringp (car entry)) (stringp (cdr entry))))
+                ((or :outline-items :identifier-items)
+                 (and (consp entry) (stringp (car entry))
+                      (consp (cdr entry)) (null (cddr entry))
+                      (listp (cadr entry)) (cl-list-length (cadr entry))
+                      (cl-every (lambda (flag) (memq flag '(0 1)))
+                                (cadr entry))))))
+            value))
+    (error "Invalid GAMS setting for %S" key)))
+
+(defun gams--read-user-data ()
+  "Read and validate the current buffer as versioned or legacy GAMS settings."
+  (goto-char (point-min))
+  (let (forms settings)
+    (while (progn
+             (forward-comment (point-max))
+             (not (eobp)))
+      ;; The data of these read errors refer to the temporary buffer,
+      ;; which is killed before the message is shown, so report the line.
+      (let ((start (point)))
+        (condition-case err
+            (push (let ((read-circle nil)) (read (current-buffer))) forms)
+          (end-of-file
+           (error "Unexpected end of file: the expression at line %d is not closed"
+                  (line-number-at-pos start)))
+          (invalid-read-syntax
+           (error "Invalid read syntax %S at line %d"
+                  (nth 1 err)
+                  (if (natnump (nth 2 err))
+                      (nth 2 err)
+                    (line-number-at-pos)))))))
+    (setq forms (nreverse forms))
+    (if (keywordp (car-safe (car forms)))
+        (let ((fields (car forms)))
+          (unless (null (cdr forms))
+            (error "Expected a single GAMS settings list"))
+          (while fields
+            (let ((key (pop fields)))
+              (unless (and (or (eq key :version)
+                               (assq key gams--user-data-variables))
+                           (consp fields) (not (plist-member settings key)))
+                (error "Unknown, incomplete or duplicate GAMS setting %S" key))
+              (setq settings (plist-put settings key (pop fields)))))
+          (unless (eql (plist-get settings :version) 1)
+            (error "Unsupported GAMS settings version %S" (plist-get settings :version)))
+          (cl-remf settings :version))
+      (dolist (form forms)
+        (pcase form
+          (`(setq ,variable (quote ,value))
+           (let ((field (rassq variable gams--user-data-variables)))
+             (unless field (error "Unknown legacy GAMS variable %S" variable))
+             (setq settings (plist-put settings (car field) value))))
+          (_ (error "Unsupported expression in legacy GAMS settings")))))
+    (dolist (field gams--user-data-variables)
+      (gams--check-user-data-value (car field) (plist-get settings (car field))))
+    settings))
+
+(defun gams--read-user-data-file (file)
+  "Return validated settings from FILE, or nil if it does not exist."
+  (when (file-exists-p file)
+    (with-temp-buffer
+      (insert-file-contents file)
+      (with-syntax-table emacs-lisp-mode-syntax-table
+        (gams--read-user-data)))))
+
+(defun gams--user-data-source-file ()
+  "Return the true name of the file from which user data are read.
+This is `gams-user-data-file' unless that file does not exist and
+`gams--legacy-user-data-file' does.  In that case return the legacy
+file so that its data are migrated on the next save."
+  (file-truename
+   (if (and (not (file-exists-p gams-user-data-file))
+            (file-exists-p gams--legacy-user-data-file))
+       gams--legacy-user-data-file
+     gams-user-data-file)))
+
+(defun gams--save-user-data (key value previous)
+  "Save VALUE for KEY, checking PREVIOUS against the latest settings in the file."
+  (gams--check-user-data-value key value)
+  (let* ((file (file-truename gams-user-data-file))
+         (source (gams--user-data-source-file))
+         (visiting (find-buffer-visiting file))
+         (known-keys (gethash source gams--user-data-file-keys))
+         (print-length nil)
+         (print-level nil)
+         (print-escape-newlines t)
+         temporary)
+    (when (and visiting (buffer-modified-p visiting))
+      (user-error "Save pending edits to %s first" file))
+    (unless (file-writable-p file) (user-error "Cannot write %s" file))
+    (with-temp-buffer
+      (let ((buffer-file-name file))
+        (set-buffer-modified-p t)
+        (lock-buffer)
+        (unwind-protect
+            (let ((data (gams--read-user-data-file source)))
+              (when (if (plist-member data key)
+                        (and (not (equal (plist-get data key) previous))
+                             (not (equal (plist-get data key) value)))
+                      (memq key known-keys))
+                (user-error "GAMS setting %S in %s changed on disk" key file))
+              (setq data (plist-put data key value))
+              (insert "(:version 1")
+              (while data
+                (insert "\n " (symbol-name (pop data)) " ")
+                (let ((entries (pop data)))
+                  (insert "(")
+                  (while entries
+                    (prin1 (pop entries) (current-buffer))
+                    (when entries (insert "\n  ")))
+                  (insert ")")))
+              (insert ")\n")
+              (setq temporary (make-temp-file
+                               (expand-file-name ".gams-" (file-name-directory file))))
+              (let ((coding-system-for-write 'utf-8-unix))
+                (write-region (point-min) (point-max) temporary nil 'silent))
+              (when (file-exists-p file)
+                (set-file-modes temporary (file-modes file)))
+              (rename-file temporary file t)
+              (setq temporary nil)
+              (puthash file (cl-adjoin key known-keys) gams--user-data-file-keys)
+              (unless (equal source file)
+                (message "Migrated GAMS user data from %s to %s" source file)))
+          (unlock-buffer)
+          (when temporary (delete-file temporary)))))))
+
+(let ((source (gams--user-data-source-file)))
+  (if (and (not gams-user-data-file-already-read)
+           (file-exists-p source))
+      (condition-case err
+          (progn
+            (let* ((data (gams--read-user-data-file source))
+                   keys)
+              (dolist (field gams--user-data-variables)
+                (when (plist-member data (car field))
+                  (set-default (cdr field) (plist-get data (car field)))
+                  (push (car field) keys)))
+              (puthash source keys gams--user-data-file-keys))
+            (setq gams-user-data-file-already-read t))
+        (error
+         ;; Do not wait here: this runs at load time, e.g. at startup.
+         (display-warning
+          'gams-mode
+          (format "Error(s) in %s!  Need to check; %s"
+                  source (error-message-string err)))))))
 
 (setq gams-user-identifier-item-alist-initial
-      gams-user-identifier-item-alist)
+      (copy-tree gams-user-identifier-item-alist))
 
 ;; Variables for Emacs version.
-(defvar gams-win32 (memq system-type '(ms-dos windows-nt cygwin)))
+(defvar gams-win32 (memq system-type '(ms-dos windows-nt cygwin))
+  "Non-nil means that Emacs is running on MS-DOS, MS-Windows or Cygwin.")
 
 (defun gams-convert-filename-gnupack (file)
   "Convert FILE name to cygwin type."
@@ -840,29 +1014,41 @@ Taken from `org-level-color-stars-only'."
   (require 'find-lisp))
 
 (defvar gams-lst-extention "lst"
-  "GAMS LST file extention.")
+  "GAMS LST file extension.")
 
 (defvar gams-fill-prefix nil
-  "`fill-prefix` used for `auto-fill-mode`.
+  "The value of `fill-prefix' used in GAMS mode.
 The default value is nil.")
 
-(defvar gams-user-statement-list nil)
-(defvar gams-user-dollar-control-list nil)
+(defvar gams-user-statement-list nil
+  "The list of statements registered by the user.
+It is saved in `gams-user-data-file'.")
+(defvar gams-user-dollar-control-list nil
+  "The list of dollar control options registered by the user.
+It is saved in `gams-user-data-file'.")
 
-(defvar gams-paragraph-start nil)
+(defvar gams-paragraph-start nil
+  "The value of `paragraph-start' used in GAMS mode.")
 (setq-default gams-paragraph-start "^\f\\|$\\|^[*]")
-(defvar gams-command-process-buffer "*GAMS")
+(defvar gams-command-process-buffer "*GAMS"
+  "The prefix of the name of the GAMS process buffer.")
 (defvar gams-statement-down
-  (mapcar 'downcase gams-statement-up))
+  (mapcar 'downcase gams-statement-up)
+  "The list of GAMS statements in lower case.")
 (defvar gams-dollar-control-down
-  (mapcar 'downcase gams-dollar-control-up))
-(defvar gams-statement-alist nil "?")
-(defvar gams-dollar-control-alist nil "?")
-(defvar gams-statement-regexp nil)
+  (mapcar 'downcase gams-dollar-control-up)
+  "The list of GAMS dollar control options in lower case.")
+(defvar gams-statement-alist nil
+  "The alist of statements used for completion in `gams-insert-statement'.
+It is created from `gams-statement-up' and `gams-user-statement-list'.")
+(defvar gams-dollar-control-alist nil
+  "The alist of dollar control options used for completion.
+It is used in `gams-insert-dollar-control' and created from
+`gams-dollar-control-up', `gams-user-dollar-control-list' and,
+if `gams-use-mpsge' is non-nil, `gams-statement-mpsge'.")
 
 ;;; From EPO.
-(defconst gams-frame-feature-p
-  (and (fboundp 'make-frame) window-system))
+(defconst gams-frame-feature-p window-system)
 
 ;; This regular expression
 (defsubst gams-regexp-opt (strings &optional paren)
@@ -874,25 +1060,18 @@ grouping constructs."
 (defvar gams-w32-system-shells
   (if (boundp 'w32-system-shells)
       (gams-regexp-opt w32-system-shells)
-    "command.com\\|cmd.exe\\|start.exe"))
+    "command.com\\|cmd.exe\\|start.exe")
+  "Regular expression matching the names of MS-Windows system shells.")
 
 (defsubst gams-get-id-name-without-index (name)
-  "Remove index from NAME."
+  "Return NAME without its index, that is, the part from `(' onward."
   (substring name 0 (string-match "(" name)))
 
 ;;; From yatexprc.el.
-(defvar gams-shell-c
-  (or (and (boundp 'shell-command-option) shell-command-option)
-      (and (boundp 'shell-command-switch) shell-command-switch)
-      (if (string-match gams-w32-system-shells shell-file-name)
-          "/c" "-c"))
+(defvar gams-shell-c shell-command-switch
   "Return shell option for command execution.")
 
-;; Set `gams-buffer-substring' to `buffer-substring-no-properties' if it
-;; exits.  Otherwise set to `buffer-substring'.
-(if (fboundp 'buffer-substring-no-properties)
-    (fset 'gams-buffer-substring 'buffer-substring-no-properties)
-  (fset 'gams-buffer-substring 'buffer-substring))
+(defalias 'gams-buffer-substring #'buffer-substring-no-properties)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -907,8 +1086,7 @@ grouping constructs."
 	(insert-file-contents file)
 	(let ((content (buffer-string)))
 	  (split-string (replace-regexp-in-string "\"" "" content) "\n" t)))
-    (progn (message (concat file " file cannot be found."))
-	   (sit-for 1)
+    (progn (message "%s file cannot be found." file)
 	   nil)))
 
 (defvar gams-commands
@@ -1008,11 +1186,11 @@ grouping constructs."
 
 (defvar gams-commands-all-down
   (mapcar 'downcase gams-commands-all)
-  "List of downcase GAMS commands inc.\ dollar control options for completion.")
+  "List of lowercase GAMS commands and dollar control options for completion.")
 
 (defvar gams-commands-all-up
   (mapcar 'upcase gams-commands-all)
-  "List of uppercase GAMS commands inc.\ dollar control options for completion.")
+  "List of uppercase GAMS commands and dollar control options for completion.")
 
 (defun gams-completion-at-point ()
   "Provide completion for GAMS commands."
@@ -1031,15 +1209,15 @@ grouping constructs."
 
 ;; Define faces.
 (defvar gams-comment-face 'gams-comment-face
-  "Face for comment.")
+  "Face for comments.")
 (defvar gams-mpsge-face 'gams-mpsge-face
   "Face for MPSGE statements.")
 (defvar gams-statement-face 'gams-statement-face
-  "Face for GAMS statments.")
+  "Face for GAMS statements.")
 (defvar gams-dollar-face 'gams-dollar-face
   "Face for dollar control options.")
 (defvar gams-string-face 'gams-string-face
-  "Face for string.")
+  "Face for strings.")
 (defvar gams-operator-equation-face 'gams-operator-equation-face
   "Face for equation operators.")
 (defvar gams-operator-math-face 'gams-operator-math-face
@@ -1057,13 +1235,13 @@ grouping constructs."
 (defvar gams-lst-par-face 'gams-lst-par-face
   "Face for PARAMETER in GAMS-LST mode.")
 (defvar gams-lst-set-face 'gams-lst-set-face
-  "Face for PARAMETER in GAMS-LST mode.")
+  "Face for SET in GAMS-LST mode.")
 (defvar gams-lst-var-face 'gams-lst-var-face
   "Face for VAR in GAMS-LST mode.")
 (defvar gams-lst-equ-face 'gams-lst-equ-face
   "Face for EQU in GAMS-LST mode.")
 (defvar gams-lst-vri-face 'gams-lst-vri-face
-  "Face for VARIABEL in GAMS-LST mode.")
+  "Face for VARIABLE in GAMS-LST mode.")
 (defvar gams-lst-oth-face 'gams-lst-oth-face
   "Face for OTH entry in GAMS-OUTLINE mode.")
 (defvar gams-lst-warning-face 'gams-lst-warning-face
@@ -1071,27 +1249,36 @@ grouping constructs."
 (defvar gams-lst-program-face 'gams-lst-program-face
   "Face for program listing in GAMS-LST mode.")
 (defvar gams-highline-face 'gams-highline-face
-  "*Symbol face used to highlight the current line.")
+  "Symbol face used to highlight the current line.")
 (defvar gams-oth-cont-face 'gams-oth-cont-face
   "Face for the content of OTH item in GAMS-OUTLINE mode.")
 (defvar gams-ol-loo-face 'gams-ol-loo-face
-  "Face for program listing in GAMS-LST mode.")
-(defvar gams-sil-mpsge-face 'gams-sil-mpsge-face)
-(defvar gams-sil-dollar-face 'gams-sil-dollar-face)
-(defvar gams-sil-file-face 'gams-sil-file-face)
-(defvar gams-sil-file-face-2 'gams-sil-file-face-2)
-(defvar gams-func-face 'gams-func-face)
-(defvar gams-def-face 'gams-def-face)
+  "Face for LOO entry in GAMS-OUTLINE mode.")
+(defvar gams-sil-mpsge-face 'gams-sil-mpsge-face
+  "Face name used for MPSGE identifiers in GAMS-SIL mode.")
+(defvar gams-sil-dollar-face 'gams-sil-dollar-face
+  "Face name used for dollar control options in GAMS-SIL mode.")
+(defvar gams-sil-file-face 'gams-sil-file-face
+  "Face name used for the beginning of files in GAMS-SIL mode.")
+(defvar gams-sil-file-face-2 'gams-sil-file-face-2
+  "Face name used for the end of included files in GAMS-SIL mode.")
+(defvar gams-func-face 'gams-func-face
+  "Face name used for function identifiers.")
+(defvar gams-def-face 'gams-def-face
+  "Face name used for user-defined identifiers.")
 
-(defvar gams-lxi-col-face 'gams-lxi-col-face)
-(defvar gams-lxi-equ-face 'gams-lxi-equ-face)
+(defvar gams-lxi-col-face 'gams-lxi-col-face
+  "Face name used for column listing items in GAMS-LXI mode.")
+(defvar gams-lxi-equ-face 'gams-lxi-equ-face
+  "Face name used for equation listing items in GAMS-LXI mode.")
 (defvar gams-sid-highline-face 'gams-sid-highline-face
   "Face for GAMS-SID tree buffer.")
 
 (defvar gams-level-faces
   ;; Taken from `org-level-faces'.
   '(gams-level-face-1 gams-level-face-2 gams-level-face-3 gams-level-face-4
-    gams-level-face-5 gams-level-face-6 gams-level-face-7 gams-level-face-8))
+    gams-level-face-5 gams-level-face-6 gams-level-face-7 gams-level-face-8)
+  "The list of faces used for outline headings of each level.")
 
 (defun gams-remove-dollar-from-string (string)
   "Remove dollar from the beginning of the STRING.
@@ -1137,38 +1324,11 @@ It is used for font-lock of level 2.")
 
 (defun gams-compatible-face (inherits specs)
   "Taken from `org-compatible-face'.
-If INHERITS is an existing face and if the Emacs version supports it,
-just inherit the face.  If INHERITS is set and the Emacs version does
-not support it, copy the face specification from the inheritance face.
-If INHERITS is not given and SPECS is, use SPECS to define the face."
-  (when (and inherits (facep inherits) (not specs))
-    (setq specs (or specs
-                    (get inherits 'saved-face)
-                    (get inherits 'face-defface-spec))))
-  (cond
-   ((and inherits (facep inherits)
-         (not (featurep 'xemacs))
-         (>= emacs-major-version 22)
-         ;; do not inherit outline faces before Emacs 23
-         (or (>= emacs-major-version 23)
-             (not (string-match "\\`outline-[0-9]+"
-                                (symbol-name inherits)))))
-    (list (list t :inherit inherits)))
-   ((or (featurep 'xemacs) (< emacs-major-version 22))
-    ;; These do not understand the `min-colors' attribute.
-    (let (r e a)
-      (while (setq e (pop specs))
-        (cond
-         ((memq (car e) '(t default)) (push e r))
-         ((setq a (member '(min-colors 8) (car e)))
-          (nconc r (list (cons (cons '(type tty) (delq (car a) (car e)))
-                               (cdr e)))))
-         ((setq a (assq 'min-colors (car e)))
-          (setq e (cons (delq a (car e)) (cdr e)))
-          (or (assoc (car e) r) (push e r)))
-         (t (or (assoc (car e) r) (push e r)))))
-      (nreverse r)))
-   (t specs)))
+If INHERITS is an existing face, just inherit the face.  Otherwise use
+SPECS to define the face."
+  (if (and inherits (facep inherits))
+      (list (list t :inherit inherits))
+    specs))
 
 ;;; Faces for GAMS mode.
 
@@ -1269,7 +1429,7 @@ If INHERITS is not given and SPECS is, use SPECS to define the face."
 (defface gams-lst-par-face
   '((((class color) (background light)) (:bold t :foreground "DodgerBlue"))
     (((class color) (background dark)) (:bold t :foreground "yellow")))
-  "Faces for PARAMETER entry in GAMS-LST mode."
+  "Face for PARAMETER entry in GAMS-LST mode."
   :group 'gams-faces)
 
 (defface gams-lst-set-face
@@ -1281,7 +1441,7 @@ If INHERITS is not given and SPECS is, use SPECS to define the face."
 (defface gams-lst-var-face
   '((((class color) (background light)) (:bold t :foreground "hot pink"))
     (((class color) (background dark)) (:bold t :foreground "cyan")))
-  "Face for VAR endtry in GAMS-LST mode."
+  "Face for VAR entry in GAMS-LST mode."
   :group 'gams-faces)
 
 (defface gams-lst-equ-face
@@ -1299,7 +1459,7 @@ If INHERITS is not given and SPECS is, use SPECS to define the face."
 (defface gams-lst-oth-face
   '((((class color) (background light)) (:bold t :foreground "gray60"))
     (((class color) (background dark)) (:bold t :foreground "bisque")))
-  "Face used in GAMS-LST mode."
+  "Face for OTH entry in GAMS-OUTLINE mode."
   :group 'gams-faces)
 
 (defface gams-lst-warning-face
@@ -1323,7 +1483,7 @@ If INHERITS is not given and SPECS is, use SPECS to define the face."
    'highlight
    '((((class color) (background light)) (:foreground "#202020" :background "PaleGreen1"))
      (((class color) (background dark)) (:bold t :underline t :foreground "yellow"))))
-  "Face for highline in GAMS-SIL mode."
+  "Face used to highlight the current line."
   :group 'gams-faces)
 
 (defface gams-oth-cont-face
@@ -1353,19 +1513,19 @@ If INHERITS is not given and SPECS is, use SPECS to define the face."
 (defface gams-sil-file-face
   '((((class color) (background light)) (:foreground "#800060" :background "#f0dada"))
     (((class color) (background dark)) (:foreground "#ff7070")))
-  "Face for file name in GAMS-SIL mode."
+  "Face for the beginning of files in GAMS-SIL mode."
   :group 'gams-faces)
 
 (defface gams-sil-file-face-2
   '((((class color) (background light)) (:foreground "#800060" :background "#dadada"))
     (((class color) (background dark)) (:foreground "#c0c0c0")))
-  "Face for file name in GAMS-SIL mode."
+  "Face for the end of included files in GAMS-SIL mode."
   :group 'gams-faces)
 
 (defface gams-func-face
   '((((class color) (background light)) (:foreground "pink"))
     (((class color) (background dark)) (:foreground "#ff30ff")))
-  "Face for == unsed in function definition."
+  "Face for == used in function definition."
   :group 'gams-faces)
 
 (defface gams-def-face
@@ -1452,9 +1612,12 @@ If INHERITS is not given and SPECS is, use SPECS to define the face."
   "Face used for level 8 headlines."
   :group 'gams-faces)
 
-(defvar gams-font-lock-keywords nil)
-(defvar gams-lst-font-lock-keywords nil)
-(defvar gams-ol-font-lock-keywords nil)
+(defvar gams-font-lock-keywords nil
+  "Font-lock keywords for GAMS mode.")
+(defvar gams-lst-font-lock-keywords nil
+  "Font-lock keywords for GAMS-LST mode.")
+(defvar gams-ol-font-lock-keywords nil
+  "Font-lock keywords for GAMS-OUTLINE mode.")
 
 (defvar gams-regexp-declaration-2
   (concat
@@ -1462,7 +1625,8 @@ If INHERITS is not given and SPECS is, use SPECS to define the face."
    "\\|\\(free\\|positive\\|negative\\|nonnegative\\|binary\\|integer"
    "\\|semicont\\|semiint\\|sos1\\|sos2\\)*[ ]*variable"
    "\\|equation\\|model\\|file"
-   "\\)[s]?[^.]"))
+   "\\)[s]?[^.]")
+  "Regular expression matching GAMS declaration statements.")
 
 ;; gams-lst
 (defsubst gams-store-point-sol-sum (limit)
@@ -1485,10 +1649,14 @@ LIMIT specifies the search limit."
       (store-match-data (list beg end))
       t)))
 
-(defvar gams-comment-prefix-default nil)
-(defvar gams-comment-prefix nil)
-(defvar gams-lst-file nil)
-(defvar gams-lst-file-full nil)
+(defvar gams-comment-prefix-default nil
+  "The default comment prefix symbol of GAMS mode.")
+(defvar gams-comment-prefix nil
+  "The comment prefix symbol used in the current buffer.")
+(defvar gams-lst-file nil
+  "The name of the LST file associated with the current buffer.")
+(defvar gams-lst-file-full nil
+  "The full path name of the LST file associated with the current buffer.")
 (setq-default gams-comment-prefix-default "*")
 (setq-default gams-comment-prefix gams-comment-prefix-default)
 (setq-default gams-lst-file "")
@@ -1497,7 +1665,7 @@ LIMIT specifies the search limit."
 ;;;;; Functions for storing points for font-lock.
 
 (defsubst gams-font-lock-commented-outp (&optional back)
-  "Return t is comment character is found between bol and point.
+  "Return t if a comment character is found between bol and point.
 If BACK is t, use `re-search-backward'."
   (save-excursion
     (let ((limit (point)))
@@ -1570,7 +1738,9 @@ LIMIT specifies the search limit."
       (gams-font-lock-match-regexp "[ \t(,]?\\(\"[^\n\"]+\"\\)[), ;:\t\n]" limit 1 1)))
 
 (defsubst gams-store-point-special-comment (limit)
-  "Store points for font-lock for comment.
+  "Store points for font-lock for special comments.
+A special comment is a line in an LST file that contains
+`gams-special-comment-symbol'.
 LIMIT specifies the search limit."
   (let ((key
          (concat "\\(----[ ]+[0-9]+[ ]+"
@@ -1583,7 +1753,7 @@ LIMIT specifies the search limit."
         t))))
 
 (defun gams-store-point-comment (limit)
-  "Store points for font-lock for comment.
+  "Store points for font-lock for comment lines.
 LIMIT specifies the search limit."
   (when (re-search-forward
          (concat "^\\([" gams-comment-prefix "].*\\)$") limit t)
@@ -1593,7 +1763,7 @@ LIMIT specifies the search limit."
       t)))
 
 (defun gams-store-point-hidden-comment (limit)
-  "Store points for font-lock for comment.
+  "Store points for font-lock for $hidden lines.
 LIMIT specifies the search limit."
   (when (re-search-forward "^\\($hidden.*\\)$" limit t)
     (let ((beg (match-beginning 1))
@@ -1651,7 +1821,7 @@ LIMIT specifies the search limit."
     flag))
 
 (defun gams-store-explanation ()
-  "Store the points of explanatory text if it exits."
+  "Store the points of explanatory text if it exists."
   (let ((cur-po (point))
         (end (line-end-position))
         po-temp cont flag)
@@ -1887,7 +2057,8 @@ LIMIT specifies the search limit."
     flag))
 
 (defsubst gams-sid-next-slash ()
-  "Search the next slash `/`."
+  "Return the point after the next slash outside comments and quotes.
+Return nil if no such slash is found.  Point is not moved."
   (let (po)
     (save-excursion
       (forward-char 1)
@@ -2108,7 +2279,7 @@ LIMIT specifies the search limit."
     flag))
 
 (defun gams-store-point-mpsge-comment (limit)
-  "Store points for font-lock for commented tex in MPSGE block.
+  "Store points for font-lock for commented text in MPSGE block.
 LIMIT specifies the search limit."
   (let (flag beg)
     (catch 'found
@@ -2135,12 +2306,17 @@ LIMIT specifies the search limit."
     "Column Listing"
     "Include File Summary"
     "---- Begin of Environment Report")
-   t))
+   t)
+  "Regular expression matching the headings of sections in LST files.")
 
-(defvar gams-l nil)
-(defvar gams-f nil)
+(defvar gams-l nil
+  "The level of the outline heading found last.
+It is used by `gams-get-level-face'.")
+(defvar gams-f nil
+  "The face returned by `gams-get-level-face'.")
 (defun gams-get-level-face ()
- "This function is taken from `org-get-level-face'."
+ "Set `gams-f' to the face for the outline level `gams-l' and return it.
+This function is taken from `org-get-level-face'."
  (let ((len gams-l))
    (if gams-cycle-level-faces
        (setq gams-f (nth (% (1- len) gams-n-level-faces) gams-level-faces))
@@ -2223,7 +2399,7 @@ LIMIT specifies the search limit."
          (0 gams-mpsge-face t t))
         ;; the ontext - offtext pair.
         (gams-store-point-ontext (0 gams-comment-face t t)))
-      "Font lock keyboards for GAMS mode.  Level 1.")
+      "Font lock keywords for GAMS mode.  Level 1.")
 
 (defvar gams-font-lock-keywords-2
       '(
@@ -2270,7 +2446,7 @@ LIMIT specifies the search limit."
         (gams-store-point-ontext (0 gams-comment-face t t))
         (gams-store-point-highlighted-keywords
          (0 gams-highlighted-keywords-face t t)))
-      "Font-Lock keyboards.")
+      "Font lock keywords for GAMS mode.  Level 2.")
 
 (defvar gams-lst-font-lock-keywords-1
   '(("^\\*\\*\\*\\*[^\n]+" (0 gams-lst-warning-face))
@@ -2340,11 +2516,8 @@ LIMIT specifies the search limit."
                  "file" "put" "putpage" "puttl"
                  "putclose" "solve")
            t)
-          "[ \t$]?"))
-
-(defvar gams-regexp-other
-  (gams-regexp-opt
-        (list "abort" "display" "option[s]?" "file" "put" "solve") t))
+          "[ \t$]?")
+  "Regular expression matching put and other related statements.")
 
 ;;; Functions for changing font-lock level.
 (defun gams-update-font-lock-keywords (mode level)
@@ -2406,7 +2579,7 @@ Otherwise, return the mode name of current buffer."
    (t mode-name)))
 
 (defsubst gams-choose-font-lock-level-internal (level mode cur-mode)
-  "Choose the level of decoralization.
+  "Choose the level of decoration.
 LEVEL is the font-lock level.  MODE is mode name.  CUR-MODE is
 the current mode name."
   ;; Update keywords for font-lock.
@@ -2430,7 +2603,7 @@ the current mode name."
       (font-lock-mode -1))))
 
 (defun gams-choose-font-lock-level ()
-  "Choose the level of decoralization."
+  "Choose the level of decoration."
   (interactive)
   (let ((cur-mode (gams-return-mode))
         (level 0)
@@ -2460,7 +2633,7 @@ the current mode name."
   "Return t if the cursor is in declaration environment.
 Return nil if not in declaration environment.
 Return the starting point of the declaration if in declaration environment.
-If TABLE is nil, table declaration is not consindered as a declaration."
+If TABLE is nil, table declaration is not considered as a declaration."
   (let ((cur-po (point))
         (dummy (if table "dummy" "table"))
         temp-po beg-po temp-con)
@@ -2508,7 +2681,7 @@ If TABLE is nil, table declaration is not consindered as a declaration."
     beg-po))
 
 (defun gams-font-lock-mark-block-function ()
-  "The function for mark block in GAMS mode."
+  "Mark the current block for `font-lock-fontify-block' in GAMS mode."
   (let ((cur-po (point))
         (regexp (concat "^[ \t]*\\(" gams-regexp-declaration "\\|" gams-regexp-loop "\\|"
                         gams-regexp-put "\\|" "[$][ \t]*" gams-regexp-mpsge
@@ -2560,10 +2733,47 @@ If you do not want to specify the lst file directory, set nil to this variable."
                 (string :tag "The default directory for lst files"))
   :group 'gams)
 
-(defvar gams-mode-map (make-keymap) "Keymap used in gams mode.")
+(defvar gams-mode-map (make-keymap) "Keymap used in GAMS mode.")
+
+(defvar gams--mode-option-keys nil
+  "The option-dependent keys last set in `gams-mode-map'.
+The value has the form returned by the function
+`gams--mode-option-keys'.")
+
+(defun gams--mode-option-keys ()
+  "Return the keys of GAMS mode that depend on user options.
+The value is an alist whose elements have the form (ID KEY . COMMAND)."
+  `((dollar "$" . ,(and gams-insert-dollar-control-on
+                        'gams-insert-dollar-control))
+    (tab "\t" . ,(if gams-indent-on 'gams-indent-line 'gams-insert-tab))
+    (return "\C-m" . ,(if gams-indent-on 'gams-newline-and-indent 'newline))
+    (font-lock-level ,gams-choose-font-lock-level-key
+                     . gams-choose-font-lock-level)))
+
+(defun gams--update-mode-option-keys ()
+  "Set the keys in `gams-mode-map' whose user options have changed.
+A key that the user has bound to another command is left unchanged."
+  (let ((new (gams--mode-option-keys)))
+    (dolist (entry new)
+      (let* ((old (cdr (assq (car entry) gams--mode-option-keys)))
+             (key (cadr entry))
+             (command (cddr entry))
+             (moved (not (equal key (car old))))
+             ;; Non-nil if the user has not changed the old key.
+             (unchanged (and old (eq (lookup-key gams-mode-map (car old))
+                                     (cdr old)))))
+        (unless (equal (cdr entry) old)
+          (when (and moved unchanged)
+            (define-key gams-mode-map (car old) nil))
+          (when (and (or moved unchanged) (or command old))
+            (define-key gams-mode-map key command)))))
+    (setq gams--mode-option-keys new)))
+
 ;; Key assignment.
 (defun gams-mode-key-update ()
-  "Update GAMS mode map."
+  "Set all the default keys in `gams-mode-map'.
+This is called once when GAMS mode is loaded, not each time
+`gams-mode' is called, so that keys changed by the user are kept."
   (let ((map gams-mode-map))
       (define-key map "(" 'gams-insert-parens)
       (define-key map "\"" 'gams-insert-double-quotation)
@@ -2583,7 +2793,7 @@ If you do not want to specify the lst file directory, set nil to this variable."
       (define-key map "\C-c\C-m" 'gams-view-document)
       (define-key map "\C-c\C-z" 'gams-model-library)
       (define-key map "\C-c\C-h" 'gams-toggle-hide-show-comment-lines)
-      (define-key map "\C-c\C-x" 'gams-lxi)
+      (define-key map "\C-c\C-b" 'gams-lxi)
       (define-key map "\C-c\C-l" 'gams-popup-process-buffer)
       (define-key map "\C-c\C-s" 'gams-start-processor)
       (define-key map "\C-c\C-x" 'gams-open-gdx)
@@ -2605,11 +2815,15 @@ If you do not want to specify the lst file directory, set nil to this variable."
       (define-key map (kbd "C-c C-: p") 'outline-previous-visible-heading)
       (define-key map (kbd "C-c C-: f") 'outline-hide-leaves)
       (define-key map (kbd "C-c C-: k") 'outline-show-branches)
-      (define-key map gams-choose-font-lock-level-key
-        'gams-choose-font-lock-level)
       (define-key map "\M-;" 'gams-comment-dwim)
       (define-key map [(control c) (meta \;)] 'gams-comment-dwim-inline)
-      (define-key map "\C-c\C-y" 'gams-align-block)))
+      (define-key map "\C-c\C-y" 'gams-align-block)
+      (define-key map "\M-q" 'gams-fill-paragraph))
+  ;; Set all the keys that depend on user options.
+  (setq gams--mode-option-keys nil)
+  (gams--update-mode-option-keys))
+
+(gams-mode-key-update)
 
 ;;; Menu for GAMS mode.
 (easy-menu-define
@@ -2668,52 +2882,60 @@ If you do not want to specify the lst file directory, set nil to this variable."
 
 (defsubst gams-statement-to-alist (list &optional flag)
   "Transform a LIST to an alist.
-IF FLAG is non-nil, use upper case."
+If FLAG is non-nil, use upper case."
   (if (not flag)
       (setq list (mapcar 'downcase list))
     nil)
   (mapcar #'(lambda (x) (list x)) list))
 
 (defvar gams-user-command-alist nil
-  "The list of gams command defined by users.
-If you register the new command in the process
-menu (`C-cC-to'), they are store in this variable and saved into the file
-defined by `gams-statement-file'.")
+  "The list of GAMS commands defined by users.
+If you register a new command in the process menu (`C-cC-tc'), it is
+stored in this variable and saved into the file defined by
+`gams-user-data-file'.")
 
-(defvar gams-user-command-alist-initial nil)
-(setq gams-user-command-alist-initial gams-user-command-alist)
+(defvar gams-user-command-alist-initial nil
+  "The value of `gams-user-command-alist' when it was last saved.
+It is used to check whether the command alist has been changed.")
+(setq gams-user-command-alist-initial (copy-tree gams-user-command-alist))
 
 (defvar gams-command-alist nil
-  "The list of combinations of options.
-This stores of the combinations of `gams-process-command-option'
-and `gams-user-option-alist' are combined.")
+  "The list of GAMS commands.
+This combines `gams-process-command-name' (as \"default\") and
+`gams-user-command-alist'.")
 
-(defvar gams-opt-gms-buffer nil)
+(defvar gams-opt-gms-buffer nil
+  "The GMS buffer from which the option selection buffer is called.")
 (setq-default gams-opt-gms-buffer nil)
 
 ;;; initialize.
-(defvar gams-current-option-num "default")
+(defvar gams-current-option-num "default"
+  "The number of the currently selected command line option combination.")
 
 (defvar gams-user-option-alist nil
   "The list of combinations of options defined by users.
-If you register the new option combinations in the process
-menu (`C-cC-to'), they are store in this variable and saved into the file
-defined by `gams-statement-file'.")
+If you register a new option combination in the process menu
+\(`C-cC-to'), it is stored in this variable and saved into the file
+defined by `gams-user-data-file'.")
 
-(defvar gams-user-option-alist-initial nil)
-(setq gams-user-option-alist-initial gams-user-option-alist)
+(defvar gams-user-option-alist-initial nil
+  "The value of `gams-user-option-alist' when it was last saved.
+It is used to check whether the option alist has been changed.")
+(setq gams-user-option-alist-initial (copy-tree gams-user-option-alist))
 
 (defvar gams-option-alist nil
   "The list of combinations of options.
-This stores the combinations of `gams-process-command-option' and
-`gams-user-option-alist' are combined.")
+This combines `gams-process-command-option' (as \"default\") and
+`gams-user-option-alist'.")
 
-(defvar gams-command-gms-buffer nil)
+(defvar gams-command-gms-buffer nil
+  "The GMS buffer from which the command selection buffer is called.")
 (setq-default gams-command-gms-buffer nil)
 
 (defsubst gams-opt-make-alist (&optional com)
-  "Combine `gams-process-command-option' and `gams-user-option-alist'.
-If COM is non-nil, create alist from command name."
+  "Set `gams-option-alist' from the default and user-defined options.
+If COM is non-nil, set `gams-command-alist' from the default and
+user-defined commands instead."
   (if com
       (setq gams-command-alist
             (append
@@ -2726,19 +2948,9 @@ If COM is non-nil, create alist from command name."
 
 (defun gams-init-setting ()
   "Make various settings for `gams-mode'."
-  ;; Behavior of $ key.
-  (if gams-insert-dollar-control-on
-      (define-key gams-mode-map "$" 'gams-insert-dollar-control))
   ;; Use automatic indent?
   (if gams-indent-on
-      (progn
-        (setq indent-line-function 'gams-indent-line)
-        (define-key gams-mode-map "\t" 'gams-indent-line)
-        (define-key gams-mode-map "\C-m" 'gams-newline-and-indent)
-        (substitute-key-definition
-         'newline-and-indent 'gams-newline-and-indent gams-mode-map))
-    (define-key gams-mode-map "\t" 'gams-insert-tab)
-    (define-key gams-mode-map "\C-m" 'newline))
+      (setq indent-line-function 'gams-indent-line))
   ;; Make `gams-comment-prefix' a buffer-local variable.
   (let (temp)
     (if (setq temp (gams-search-dollar-comment))
@@ -2776,9 +2988,6 @@ If COM is non-nil, create alist from command name."
     (setq gams-dollar-control-alist
           (gams-statement-to-alist gams-dollar-control-up gams-dollar-control-upcase)))
 
-  ;; Replace `fill-paragraph' with `gams-fill-paragraph'.
-  (define-key gams-mode-map "\M-q" 'gams-fill-paragraph)
-
   ;; Update statements and dollar control options.
   (gams-statement-update)
   ;; Update options.
@@ -2786,11 +2995,20 @@ If COM is non-nil, create alist from command name."
   ;; Update commands.
   (gams-opt-make-alist t))
 
-(defvar gams-temp-window nil)
-(defvar gams-ol-buffer-point nil)
-(defvar gams-lxi-buffer nil)
-(defvar gams-master-file nil)
-(defvar gams-mode-line-displayed-p nil)
+(defvar gams-temp-window nil
+  "The window configuration saved before the template mode is started.")
+(defvar gams-ol-buffer-point nil
+  "The point in the GAMS-OUTLINE buffer, kept in the GMS buffer.
+`gams-lst-kill-buffer' copies `gams-lst-ol-buffer-point' of the LST
+buffer to this variable of the GMS buffer, so that the point is kept
+after the LST buffer is killed.  `gams-from-gms-to-outline' uses it
+to open the GAMS-OUTLINE buffer at that point again.")
+(defvar gams-lxi-buffer nil
+  "The GAMS-LXI buffer associated with the current buffer.")
+(defvar gams-master-file nil
+  "The name of the master file of the current file.")
+(defvar gams-mode-line-displayed-p nil
+  "Non-nil means that the GAMS mode icon is displayed in the mode line.")
 
 (setq-default gams-temp-window nil)
 (setq-default gams-ol-buffer-point nil)
@@ -2803,7 +3021,9 @@ If COM is non-nil, create alist from command name."
   (setq gams-master-file (gams-get-master-file)))
 
 ;; This is a local variable for gams-mode.  It stores the structure of identifiers.
-(defvar gams-id-structure nil)
+(defvar gams-id-structure nil
+  "The structure of identifiers in the current GMS buffer.
+This is a buffer local variable for GAMS mode.")
 (setq-default gams-id-structure nil)
 
 ;; gams-id-structure
@@ -2846,7 +3066,9 @@ If COM is non-nil, create alist from command name."
 ;;  (eof 1 0 43 "e:/bta_main_20100607.gms" #<marker at 43 in bta_main_20100607.gms>))
 
 ;; This is a local variable for gams-mode.  It stores the file structure.
-(defvar gams-file-structure nil)
+(defvar gams-file-structure nil
+  "The structure of the files included in the current GMS buffer.
+This is a buffer local variable for GAMS mode.")
 (setq-default gams-file-structure nil)
 
 ;; The element of gams-file-structure
@@ -2871,49 +3093,70 @@ If COM is non-nil, create alist from command name."
 
 ;; This is a local variable for gams-sil-mode.  It stores the name of gms
 ;; buffer.
-(defvar gams-sil-gms-buffer nil)
+(defvar gams-sil-gms-buffer nil
+  "The name of the GMS buffer associated with the GAMS-SIL buffer.
+This is a buffer local variable for GAMS-SIL mode.")
 (setq-default gams-sil-gms-buffer nil)
 ;; This is a local variable for gams-sil-mode.  It stores the gms buffer.
-(defvar gams-sil-gms-file nil)
+(defvar gams-sil-gms-file nil
+  "The GMS file associated with the GAMS-SIL buffer.
+This is a buffer local variable for GAMS-SIL mode.")
 (setq-default gams-sil-gms-file nil)
 
 ;; Buffer local variable of the GAMS-SIL mode buffer. It has the list of viewable items in the SIL
 ;; mode.
-(defvar gams-sil-id-str nil)
-(defvar gams-sil-id-str-old nil)
-(defvar gams-sil-id-str-type nil)
+(defvar gams-sil-id-str nil
+  "The list of viewable items in the GAMS-SIL buffer.
+This is a buffer local variable for GAMS-SIL mode.")
+(defvar gams-sil-id-str-old nil
+  "The previous value of `gams-sil-id-str'.")
+(defvar gams-sil-id-str-type nil
+  "The list of viewable items in the GAMS-SIL buffer sorted by type.")
 (setq-default gams-sil-id-str nil)
 (setq-default gams-sil-id-str-old nil)
 (setq-default gams-sil-id-str-type nil)
 
-(defvar gams-id-list-for-completion nil)
+(defvar gams-id-list-for-completion nil
+  "The list of identifiers used for completion.")
 (setq-default gams-id-list-for-completion nil)
 
 ;; This is a local variable for gams-mode.  It stores the original point in GMS buffer.
-(defvar gams-gms-original-point nil)
+(defvar gams-gms-original-point nil
+  "The original point in the GMS buffer.
+This is a buffer local variable for GAMS mode.")
 (setq-default gams-gms-original-point nil)
 
 ;; This is a local variable for gams-mode.  It stores the window configuration in GMS buffer.
-(defvar gams-gms-window-configuration nil)
+(defvar gams-gms-window-configuration nil
+  "The window configuration of the GMS buffer.
+This is a buffer local variable for GAMS mode.")
 (setq-default gams-gms-window-configuration nil)
 
-(defvar gams-sil-item-sil-buffer nil)
-(defvar gams-sil-item-flag nil)
+(defvar gams-sil-item-sil-buffer nil
+  "The GAMS-SIL buffer from which the item selection buffer is called.")
+(defvar gams-sil-item-selection nil
+  "The viewable item combination in the GAMS-SIL item selection buffer.
+This is a buffer local copy of `gams-sil-view-item' that is modified
+while selecting items.")
 (setq-default gams-sil-item-sil-buffer nil)
-(setq-default gams-sil-item-flag nil)
+(setq-default gams-sil-item-selection nil)
 
 ;; This is the local variable for gams-mode.
-(defvar gams-file-list nil)
+(defvar gams-file-list nil
+  "The list of the files included in the current GMS buffer.
+This is a buffer local variable for GAMS mode.")
 (setq-default gams-file-list nil)
 
-(defvar gams-sil-view-item-default nil)
+(defvar gams-sil-view-item-default nil
+  "The default viewable item combination in GAMS-SIL mode.")
 
 (defvar gams-sil-list-style nil
-  "Non-nil -> order by type.
-nil -> sequential order.")
+  "The order of items in the GAMS-SIL buffer.
+Non-nil means order by type.  Nil means sequential order.")
 
 ;; We keep a vector with several different overlays to do our highlighting.
-(defvar gams-highlight-overlays [nil nil nil])
+(defvar gams-highlight-overlays [nil nil nil]
+  "A vector of overlays used for highlighting.")
 
 ;; Initialize the overlays
 (aset gams-highlight-overlays 0 (make-overlay 1 1))
@@ -2925,8 +3168,6 @@ nil -> sequential order.")
 (aset gams-highlight-overlays 2 (make-overlay 1 1))
 (overlay-put (aref gams-highlight-overlays 2)
              'face gams-lst-warning-face)
-
-(defvar gams-sil-list-style-default nil)
 
 (defvar gams-sil-view-item
       '((set . t)
@@ -2942,27 +3183,33 @@ nil -> sequential order.")
         (dol . t)
         (tit . t)
         (fil . t)
-        (com . t)))
+        (com . t))
+  "The alist of viewable item types in GAMS-SIL mode.
+Each element has the form (TYPE . FLAG).  Non-nil FLAG means that
+items of TYPE are displayed.")
 
 (defvar gams-sil-view-type-order
-      '(set par var mps equ mod fun mac def sol dol tit fil com))
+      '(set par var mps equ mod fun mac def sol dol tit fil com)
+  "The order of identifier types in the GAMS-SIL buffer.")
 
-(defvar gams-st-solve-model-default nil)
+(defvar gams-st-solve-model-default nil
+  "The default model name inserted with the solve statement.")
 (setq-default gams-st-solve-model-default nil)
 
 
 
 ;;;###autoload
 (define-derived-mode gams-mode prog-mode "GAMS"
-  "Major mode for editing ‘GAMS’ program file.
+  "Major mode for editing GAMS program files.
 
-The following commands are available in the ‘GAMS’ mode:
+The following commands are available in GAMS mode:
 
 \\{gams-mode-map}"
   :group 'gams
   (setq major-mode 'gams-mode)
   (setq mode-name "GAMS")
-  (gams-mode-key-update)
+  ;; Reflect user options that were changed after loading.
+  (gams--update-mode-option-keys)
   (use-local-map gams-mode-map)
   (setq fill-prefix "\t\t")
   (mapc
@@ -3031,11 +3278,9 @@ The following commands are available in the ‘GAMS’ mode:
   (setq font-lock-mark-block-function 'gams-font-lock-mark-block-function)
   ;; Local variables to store window configurations.
   (make-local-variable 'gams-temp-window)
-  (when (and gams-display-small-logo
-             (fboundp 'find-image))
-    (add-hook 'gams-mode-hook 'gams-add-mode-line))
-  ;; Run hook
-  (run-hooks 'gams-mode-hook)
+  (when gams-display-small-logo
+    (gams-add-mode-line))
+  ;; `gams-mode-hook' is run by `define-derived-mode' after the body.
   (setq buffer-invisibility-spec '((gams . t) (outline . t)))
   (if (and (not (equal gams-font-lock-keywords nil))
            font-lock-mode)
@@ -3045,9 +3290,7 @@ The following commands are available in the ‘GAMS’ mode:
 
 ;;; Autoload setting.
 ;;;###autoload
-(add-to-list 'auto-mode-alist '("\\.\\(GMS\\|gms\\)$" . gams-mode))
-
-(autoload 'gams-mode "gams" "Enter GAMS mode" t)
+(add-to-list 'auto-mode-alist '("\\.\\(GMS\\|gms\\)\\'" . gams-mode))
 
 (defun gams-unlogged-message (&rest args)
   "Display ARGS as a message, but avoid logging it in the *Messages* buffer."
@@ -3088,10 +3331,13 @@ results."
 	       (funcall outline-level)))))
       (and level (outline-hide-sublevels level)))))
 
-(defvar-local gams-orglike-cycle-status nil)
+(defvar-local gams-orglike-cycle-status nil
+  "The current status of `gams-orglike-cycle'.")
 
 (defun gams-orglike-cycle ()
-  "Do the cycling action."
+  "Cycle the visibility of the current outline subtree.
+Cycle through hiding the subtree, showing its branches and showing
+all of it, like `org-cycle'."
   (interactive)
   (cond
    ((eq gams-orglike-cycle-status 'hide-subtree)
@@ -3109,11 +3355,14 @@ results."
     (gams-unlogged-message "Hide subtree.")
     (setq gams-orglike-cycle-status 'hide-subtree))))
 
-(defvar-local gams-orglike-cycle-global-status nil)
+(defvar-local gams-orglike-cycle-global-status nil
+  "The current status of `gams-orglike-global-cycle'.")
 
 ;;; From `org-cycle-internal-global' in org.el (version 9.1.9)
 (defun gams-orglike-global-cycle ()
-  "Do the global cycling action."
+  "Cycle the visibility of all outline headings in the buffer.
+Cycle through overview, contents and showing all, like
+`org-global-cycle'."
   ;; Hack to avoid display of messages for .org  attachments in Gnus
   (interactive)
   (cond
@@ -3138,19 +3387,16 @@ results."
     (setq gams-orglike-cycle-global-status 'overview))))
 
 (defsubst gams-list-to-alist (list)
-  "Trasform a LIST to an ALIST."
+  "Transform a LIST to an ALIST."
   (mapcar #'(lambda (x) (list x)) list))
 
 (defsubst gams-alist-to-list (alist)
-  "Trasform an ALIST to a LIST."
+  "Transform an ALIST to a LIST."
   (mapcar #'(lambda (x) (car x)) alist))
 
 ;; `gams-comment-or-uncomment-region' is aliased as `comment-or-uncomment-region'.
-(if (fboundp 'comment-or-uncomment-region)
-    (fset 'gams-comment-or-uncomment-region 'comment-or-uncomment-region))
+(fset 'gams-comment-or-uncomment-region 'comment-or-uncomment-region)
 
-(defvar gams-statement-alist-temp nil)
-(defvar gams-dollar-alist-temp nil)
 (defun gams-statement-update ()
   "Update `gams-statement-alist' and `gams-dollar-control-alist'."
   ;; Update `gams-statement-alist'.
@@ -3168,7 +3414,7 @@ results."
          gams-dollar-control-upcase)))
 
 (defvar gams-statement-completion-map nil
-  "*Key map used at gams completion of statements in the minibuffer.")
+  "Keymap for completing GAMS statements in the minibuffer.")
 (if gams-statement-completion-map nil
   (setq gams-statement-completion-map
         (copy-keymap minibuffer-local-completion-map))
@@ -3178,97 +3424,32 @@ results."
     "\C-i" 'minibuffer-complete-word))
 
 ;;; ???
-(defvar gams-read-statement-history nil "Holds history of statement.")
+(defvar gams-read-statement-history nil
+  "History of statements read in the minibuffer.")
 (put 'gams-read-statement-history 'no-default t)
 (defun gams-read-statement (prompt)
-  "Read a GAMS statements with completion.
-PROMPT is the message for prompt."
+  "Read a GAMS statement in the minibuffer with completion.
+PROMPT is the prompt string."
   (completing-read
    prompt gams-statement-alist nil nil nil
    'gams-read-statement-history))
 
 (defun gams-register (name &optional flag)
-  "Register a new statement or dollar-control.
-
-NAME is the name of a new statement or dollar-control registered.  If FLAG is
-non-nil, it is a dollar-control."
-  (interactive)
-  (let* ((curr-buff (current-buffer))
-         (temp-buff " *gams-register*")
-         (temp-file gams-statement-file)
-         (temp-list (if flag
-                        gams-user-dollar-control-list
-                      gams-user-statement-list))
-         (list-name
-          (if flag
-              "gams-user-dollar-control-list"
-            "gams-user-statement-list"))
-         temp-cont  new-list)
-    (save-excursion
-      ;; Make a new list.
-      (setq new-list (append (list name) temp-list))
-      ;; Switch to the temporary buffer.
-      (get-buffer-create temp-buff)
-      (set-buffer temp-buff)
-      (erase-buffer)
-      ;; Write the content of the list.
-      (gams-stat-write-list new-list flag)
-      ;; Check whether the variable is defined correctly.
-      (eval-buffer)
-      ;; Store the content of buffer
-      (setq temp-cont (gams-buffer-substring (point-min) (point-max)))
-      ;; Delete the list-name part.
-      (set-buffer (find-file-noselect temp-file))
-      (goto-char (point-min))
-      ;; Check whether the list-name part exists or not.
-      (if (not (re-search-forward
-                 (concat
-                  "\\(setq\\) " list-name)
-                 nil t))
-          ;; If it doesn't exists, do nothing.
-          nil
-        ;; If it exists, delete it.
-        (let (point-beg point-en)
-          (goto-char (match-beginning 1))
-          (beginning-of-line)
-          (setq point-beg (point))
-          (forward-sexp 1)
-          (forward-line 1)
-          (setq point-en (point))
-          (delete-region point-beg point-en)))
-      ;; Insert the content.
-      (goto-char (point-min))
-      (insert temp-cont)
-      (eval-buffer)
-      ;; Save buffer of gams-statement-file.
-      (save-buffer (find-buffer-visiting temp-file))
-      (kill-buffer (find-buffer-visiting temp-file))
-      ;; kill the temporary buffer.
-      (kill-buffer temp-buff)
-      (gams-statement-update)
-      (set-buffer curr-buff))))
-
-(defun gams-stat-write-list (list &optional flag)
-  "Write the content of LIST in a buffer.
-If FLAG is non-nil, the list of dollar control."
-  (let ((list-name
-         (if flag
-             "gams-user-dollar-control-list"
-           "gams-user-statement-list")))
-    (erase-buffer)
-    (insert (concat "(setq " list-name " '(\n"))
-    (goto-char (point-max))
-    ;; Repeat.
-    (while list
-      (insert (concat "\"" (car list) "\"\n"))
-      (goto-char (point-max))
-      (setq list (cdr list)))
-    ;; Last.
-    (insert "))\n")))
+  "Register NAME as a new statement or dollar control option.
+NAME is saved into `gams-user-data-file'.  If FLAG is non-nil, NAME is
+a dollar control option.  Otherwise, it is a statement."
+  (let* ((key (if flag :dollar-controls :statements))
+         (variable (cdr (assq key gams--user-data-variables)))
+         (previous (symbol-value variable))
+         (value (cons name previous)))
+    (gams--save-user-data key value previous)
+    (set variable value)
+    (gams-statement-update)))
 
 (defun gams-insert-statement-get-name (&optional replace)
-  "Get the name of satement inserted.
-If REPLACE is non-nil, replace the existing name (not insert)."
+  "Read the name of the statement to be inserted and return it.
+If REPLACE is non-nil, it is the existing statement name to be
+replaced, and it is shown in the prompt."
   (let ((mess
          (if replace
              (concat "Replace `" replace "' with ")
@@ -3298,7 +3479,6 @@ and `gams-user-statement-list'."
   (unwind-protect
       (let*
           ((completion-ignore-case t)
-           key1
            (statement (gams-insert-statement-get-name))) ;; let
         (if gams-statement-upcase
             (setq statement (upcase statement))
@@ -3306,14 +3486,11 @@ and `gams-user-statement-list'."
         (setq gams-statement-name statement)
         ;; Register or not?
         (if (not (member (list statement) gams-statement-alist))
-            (progn
-              (message "Store `%s' for future use?  Type `y' if yes: " statement)
-              (setq key1 (read-char))
-              (if (equal key1 ?y)
-                  (progn
-                    (setq statement (upcase statement))
-                    (gams-register statement))
-                nil))
+            (if (y-or-n-p (format "Store `%s' for future use? " statement))
+                (progn
+                  (setq statement (upcase statement))
+                  (gams-register statement))
+              nil)
           nil)
         ;; Insert.
         (if gams-statement-upcase
@@ -3324,7 +3501,7 @@ and `gams-user-statement-list'."
     (insert "")))
 
 (defvar gams-dollar-completion-map nil
-  "*Key map used at gams completion of dollar operation in the minibuffer.")
+  "Keymap for completing dollar control options in the minibuffer.")
 (if gams-dollar-completion-map nil
    (setq gams-dollar-completion-map
          (copy-keymap minibuffer-local-completion-map))
@@ -3337,25 +3514,31 @@ and `gams-user-statement-list'."
    (define-key gams-dollar-completion-map
      "@" 'gams-minibuffer-insert-dollar))
 
-(defvar gams-flag-dollar nil)
+(defvar gams-flag-dollar nil
+  "Non-nil means that a dollar control option is being inserted.")
 (defun gams-minibuffer-insert-dollar ()
-  "???"
+  "Exit the minibuffer so that only a dollar sign is inserted.
+This command is bound to $ and @ while reading a dollar control
+option with `gams-insert-dollar-control'."
   (interactive)
   (setq gams-flag-dollar t)
   (exit-minibuffer))
 
-(defvar gams-read-dollar-history nil "Holds history of dollar control.")
+(defvar gams-read-dollar-history nil
+  "History of dollar control options read in the minibuffer.")
 (put 'gams-read-dollar-history 'no-default t)
 (defun gams-read-dollar-control (prompt)
-  "Read a GAMS dollar control operation with completion.
-PROMPT is the message for prompt."
+  "Read a GAMS dollar control option in the minibuffer with completion.
+PROMPT is the prompt string."
   (completing-read
    prompt gams-dollar-control-alist nil nil nil
    'gams-read-dollar-history))
 
 (defun gams-insert-dollar-control-get-name (&optional replace)
-  "Get the name of dollar-control inserted.
-If REPLACE is non-nil, replace the existing dollar-control."
+  "Read the name of the dollar control option to be inserted and return it.
+If REPLACE is non-nil, it is the existing dollar control option to be
+replaced, and it is shown in the prompt.  Return an empty string if
+only a dollar sign should be inserted."
   (let ((mess (if replace
                   (concat "Replace `$" replace "' with ")
                 "Insert dollar control "))
@@ -3374,7 +3557,7 @@ If REPLACE is non-nil, replace the existing dollar-control."
 
 (defun gams-insert-dollar-control (&optional arg)
   "Insert GAMS dollar control option with completion.
-IF ARG is non-nil, replace the existing dollar control.  List of
+If ARG is non-nil, replace the existing dollar control.  List of
 candidates is created from elements of `gams-dollar-control-up'
 and `gams-user-dollar-control-list' (and `gams-statement-mpsge'
 if `gams-use-mpsge' is non-nil)."
@@ -3392,7 +3575,6 @@ if `gams-use-mpsge' is non-nil)."
   (unwind-protect
       (let*
           ((completion-ignore-case t)
-           key1
            (statement (gams-insert-dollar-control-get-name)));; let
         (if (not (equal statement ""))
             (setq gams-dollar-control-name statement))
@@ -3402,13 +3584,10 @@ if `gams-use-mpsge' is non-nil)."
         ;; Register or not?
         (if (not (or (member (list statement) gams-dollar-control-alist)
                       (equal statement "")))
-            (progn
-              (message "Store `%s' for future use?  Type `y' if yes: " statement)
-              (setq key1 (read-char))
-              (if (equal key1 ?y)
-                  (progn (setq statement (upcase statement))
-                         (gams-register statement t))
-                nil))
+            (if (y-or-n-p (format "Store `%s' for future use? " statement))
+                (progn (setq statement (upcase statement))
+                       (gams-register statement t))
+              nil)
           nil)
         ;; Insert.
         (if gams-dollar-control-upcase
@@ -3439,31 +3618,11 @@ universal argument ARG, always prompt for a filename."
       ;; Open the default GDX file if it exists
       (browse-url (expand-file-name default-gdx-file)))))
 
-(defun gams-clean-files-and-folders ()
-  "Delete GAMS-created files in the current directory.
-
-Delete files matching *.g00, *.gdx, *.lst, *.log, *.lxi, *.ref, and folders
-named 225*."
-  (interactive)
-  (let* ((current-dir default-directory)
-         (file-patterns '( "*.g00" "*.gdx" "*.lst" "*.log" "*.lxi" "*.ref"))
-         (folder-pattern "225*")
-         (files-to-delete (apply 'append (mapcar (lambda (pattern)
-                                                   (file-expand-wildcards (concat current-dir pattern)))
-                                                 file-patterns)))
-         (folders-to-delete (file-expand-wildcards (concat current-dir folder-pattern) t)))
-    ;; Delete files
-    (dolist (file files-to-delete)
-      (when (file-exists-p file)
-        (delete-file file)))
-    ;; Delete folders
-    (dolist (folder folders-to-delete)
-      (when (and (file-directory-p folder) (not (string-match "/\\.\\.?$" folder)))
-        (delete-directory folder t)))
-    (message "Clean folder from GAMS-created files and folders.")))
-
 (defun gams-set-lst-filename ()
-  "Set LST file name."
+  "Set `gams-lst-file' and `gams-lst-file-full' for the current buffer.
+The LST file name is taken from the buffer (see
+`gams-search-lst-file') or from `gams-lst-dir-default'.  If neither
+specifies it, both variables are set to nil."
   (let (fname)
     (setq fname (gams-search-lst-file))
     (setq gams-lst-file nil
@@ -3482,7 +3641,8 @@ named 225*."
       (setq gams-lst-file-full (expand-file-name gams-lst-file))))))
 
 (defsubst gams-get-lst-filename ()
-  "Get lst file name."
+  "Return the name of the LST file for the current buffer.
+Return nil if the LST file specified for the buffer does not exist."
   (let (lst-file)
     (gams-set-lst-filename)
     (if gams-lst-file-full
@@ -3491,16 +3651,54 @@ named 225*."
       (setq lst-file (gams-get-lst-filename-sub)))
     lst-file))
 
+(defun gams-command-lst-file (command)
+  "Return the literal filename for the o or output option in COMMAND."
+  (let* ((case-fold-search t)
+         (dos-shell (gams-command-dos-shell-p))
+         (part (if dos-shell
+                   "\\(?:\\^\"\\(?:\\^[^\"\n]\\|[^\"\n^]\\)*\\^\"\\|\"[^\n\"]*\"\\|[^ \t\n\"^]+\\|\\^[^\"\n]\\|\\^\\)"
+                 "\\(?:'[^'\n]*'\\|\"[^\"\n]*\"\\|\\\\[^\n]\\|[^ \t\n'\"\\\\]+\\)"))
+         (token (concat "\\(?:" part "\\)+"))
+         (pos 0)
+         expect-file file)
+    (while (and (not file) (string-match token command pos))
+      (let ((arg (match-string 0 command))
+            (offset 0))
+        (setq pos (match-end 0))
+        (with-temp-buffer
+          (while (string-match part arg offset)
+            (let ((piece (match-string 0 arg)))
+              (setq offset (match-end 0))
+              (insert
+               (cond
+                ((and dos-shell (string-prefix-p "^\"" piece))
+                 (replace-regexp-in-string "\\^\\(.\\)" "\\1"
+                                           (substring piece 2 -2)))
+                ((or (string-prefix-p "\"" piece)
+                     (and (not dos-shell) (string-prefix-p "'" piece)))
+                 (substring piece 1 -1))
+                ((and (not dos-shell) (string-prefix-p "\\" piece))
+                 (substring piece 1))
+                (t piece)))))
+          (let ((value (buffer-string)))
+            (cond
+             (expect-file (setq file value))
+             ((string-match-p "\\`\\(?:o\\|output\\)\\'" value)
+              (setq expect-file t))
+             ((string-match "\\`\\(?:o\\|output\\)=\\(.+\\)\\'" value)
+              (setq file (match-string 1 value))))))))
+    file))
+
 (defun gams-search-lst-file ()
-  "Search lst file name."
+  "Return the LST file name specified in the current buffer, or nil.
+The name is taken from the output option in the \"#!\" line, from a
+\"gams-lst-file:\" comment line, or from a \"gams-lst-dir:\" comment
+line, in this order."
   (let (reg val qstr beg end)
     (save-excursion
       (goto-char (point-min))
-      (if (and (looking-at "^*#!")
-               (re-search-forward "[ \t]+\\(o\\|output\\)=\\([^ \n]+\\)"
-                                  (line-end-position) t))
-          (setq val (gams-buffer-substring (match-beginning 2)
-                                           (match-end 2)))
+      (if (setq val (gams-command-lst-file (or (gams-get-builtin "#!") "")))
+          val
         ;;
         (setq reg (concat "^"
                           (gams-regexp-opt (list gams-comment-prefix))
@@ -3546,7 +3744,8 @@ named 225*."
     val))
 
 (defun gams-get-master-file ()
-  "Get master file name."
+  "Return the master file name specified in the current buffer, or nil.
+The name is taken from a \"gams-master-file:\" comment line."
   (let ((case-fold-search t)
         (reg
          (concat "^"
@@ -3610,14 +3809,16 @@ named 225*."
     file-lst))
 
 (defsubst gams-get-lst-modified-time (lst)
-  "Get the modified time of LST file."
-  (format-time-string "%x %H:%M:%S" (nth 5 (file-attributes lst t))))
+  "Get the modified time of LST file.
+Return nil if LST is nil or the file does not exist."
+  (let ((attrs (and lst (file-attributes lst t))))
+    (when attrs
+      (format-time-string "%x %H:%M:%S" (nth 5 attrs)))))
 
 (defun gams-jump-to-lst-sub (&optional pop err)
   "Switch the buffer to the LST file buffer (and show the error message).
-If POP is non-nil, this command split the windows and displays the LST
-file buffer in the other windows.  IF ERR is non-nil, it shows the place
-of errors."
+If POP is non-nil, split the window and display the LST file buffer
+in the other window.  If ERR is non-nil, show the place of errors."
   (interactive "P")
   (let ((cur-buff (current-buffer))
         (file-lst (gams-get-lst-filename)))
@@ -3638,18 +3839,24 @@ of errors."
                     (pop-to-buffer (find-buffer-visiting file-lst))
                   (switch-to-buffer (find-buffer-visiting file-lst)))
                 (when err (gams-lst-view-error)))
-            ;; If modified.
-            (set-buffer-modified-p nil)
+            ;; If modified.  Do not clear the modified flag of the
+            ;; current (GMS) buffer.
+            (with-current-buffer (find-buffer-visiting file-lst)
+              (set-buffer-modified-p nil))
             (kill-buffer (find-buffer-visiting file-lst))
             (find-file file-lst)
-            (gams-lst-mode)
+            ;; `find-file' has usually turned on `gams-lst-mode' already.
+            (unless (eq major-mode 'gams-lst-mode)
+              (gams-lst-mode))
             (when pop
               (switch-to-buffer cur-buff)
               (pop-to-buffer (find-buffer-visiting file-lst)))
             (when err (gams-lst-view-error)))
         ;; Not: not yet opened
         (find-file file-lst)
-        (gams-lst-mode)
+        ;; `find-file' has usually turned on `gams-lst-mode' already.
+        (unless (eq major-mode 'gams-lst-mode)
+          (gams-lst-mode))
         (when pop
           (switch-to-buffer cur-buff)
           (pop-to-buffer (find-buffer-visiting file-lst)))
@@ -3724,7 +3931,6 @@ and initial *.  JUSTIFY."
         comment-fill-prefix)
     ;; Figure out what kind of comment we are looking at.
     (setq paragraph-start gams-paragraph-start)
-    (message paragraph-start)
     (save-excursion
       (beginning-of-line)
       (cond
@@ -3817,7 +4023,7 @@ and initial *.  JUSTIFY."
     wlist))
 
 (defun gams-smart-split-window (height)
-  "Split current window wight specified HEIGHT.
+  "Split the current window with the specified HEIGHT.
 If HEIGHT is number, make a new window that has HEIGHT lines.
 If HEIGHT is string, make a new window that occupies HEIGT % of screen height.
 Otherwise split window conventionally."
@@ -3864,10 +4070,14 @@ Otherwise split window conventionally."
   :type 'string
   :group 'gams)
 
-(defvar gams-ps-gms-buffer nil)
-(defvar gams-ps-compile-start-time nil)
-(defvar gams-ps-frame nil)
-(defvar gams-ps-orig-frame-title nil)
+(defvar gams-ps-gms-buffer nil
+  "The GMS buffer associated with the GAMS process.")
+(defvar gams-ps-compile-start-time nil
+  "The time when the GAMS process started.")
+(defvar gams-ps-frame nil
+  "The frame from which the GAMS process is started.")
+(defvar gams-ps-orig-frame-title nil
+  "The original title of the frame `gams-ps-frame'.")
 
 (setq-default gams-ps-gms-buffer nil)
 (setq-default gams-ps-compile-start-time nil)
@@ -3875,32 +4085,31 @@ Otherwise split window conventionally."
 (setq-default gams-ps-orig-frame-title nil)
 
 (defun gams-process--refresh-compilation-highlighting (buffer)
-  "Refresh compilation highlighting in BUFFER."
-  ;; Disable and re-enable compilation-minor-mode (unclear why, but directly enabling this mode is not enough)
+  "Reparse the completed GAMS output in BUFFER for `next-error'."
   (with-current-buffer buffer
-
+    ;; Discard the partial parse made while output was arriving.
     (compilation-minor-mode -1)
     (compilation-minor-mode 1)
-    ;; Force complete reparsing
     (font-lock-ensure)
-    ;; Ensure compilation parsing is updated
     (compilation--ensure-parse (point-max))))
-
 
 ;;; From epop.el
 (defun gams-process-sentinel (proc state)
-  "Display the end of process buffer.
-PROC is the process name and STATE is the process state."
-  (let ((state-mess state))
+  "Report the result of PROC using its exit status and GAMS log.
+STATE is the event description supplied to the process sentinel."
+  (let ((status (process-status proc))
+        (state-mess state))
     (when (string-match "\\([^\n]+\\)\n" state-mess)
       (setq state-mess
             (substring state-mess
                        0 (string-match "\n" state-mess))))
     (cond
      ;; If process-status is exit or signal.
-     ((memq (process-status proc) '(signal exit))
+     ;; Do nothing if the process buffer has been killed.
+     ((and (memq status '(signal exit))
+           (buffer-live-p (process-buffer proc)))
       (save-excursion
-        (let ((sw (selected-window)) w err temp)
+        (let (w err temp)
           (set-buffer (process-buffer proc))
           (goto-char (point-max))
           (insert
@@ -3917,67 +4126,73 @@ PROC is the process name and STATE is the process state."
           (setq gams-ps-compile-start-time 0)
           ;; log file.
           (when gams-process-log-to-file
-            (let* ((gms-file (buffer-file-name gams-ps-gms-buffer))
-                   (log-file
-                    (concat (expand-file-name (file-name-sans-extension gms-file)) "." gams-log-file-extension)))
-              (write-region (point-min) (point-max) log-file)))
-          (modify-frame-parameters
-           gams-ps-frame (list (cons 'name gams-ps-orig-frame-title)))
+            (let ((gms-file (and (bufferp gams-ps-gms-buffer)
+                                 (buffer-file-name gams-ps-gms-buffer))))
+              (when gms-file
+                (write-region (point-min) (point-max)
+                              (concat (expand-file-name
+                                       (file-name-sans-extension gms-file))
+                                      "." gams-log-file-extension)))))
+          (when (frame-live-p gams-ps-frame)
+            (modify-frame-parameters
+             gams-ps-frame (list (cons 'name gams-ps-orig-frame-title))))
           (setq err (gams-process-error-exist-p))
-          (cond
-           ((and gams-frame-feature-p
-                 (setq w (get-buffer-window (current-buffer) t)))
-            (select-frame (window-frame w))
-            (select-window w)
-            (goto-char (point-max))
-            (recenter -1))
-           ((setq w (get-buffer-window (current-buffer)))
-            (select-window w)
-            (goto-char (point-max))
-            (recenter -1)))
+          ;; Scroll the process window to the end without changing the
+          ;; selected window and frame.
+          (when (setq w (get-buffer-window (current-buffer)
+                                           (and gams-frame-feature-p t)))
+            (with-selected-window w
+              (goto-char (point-max))
+              (recenter -1)))
           ;; Enable `view-mode` to prevent further editing
           (view-mode 1)
-          ;; Ensure only the desired error regexps are active.
-          ;; In GAMS process buffers, matchers like `cucumber` from other
-          ;; modes can incorrectly highlight lines such as “v:2”.  We set
-          ;; `compilation-error-regexp-alist` buffer‑locally and remove
-          ;; the cucumber entry to avoid these false positives.
-          (setq-local compilation-error-regexp-alist
-                      (remove 'cucumber compilation-error-regexp-alist))
-	  ;; Enable compilation minor mode to be able to jump to errors
           (gams-process--refresh-compilation-highlighting (current-buffer))
-	  ;; Ensures that next-error jumps to errors in this buffer and not to the last compile buffer
-	  ;; Emacs 25.1 compatibility: next-error-select-buffer was added in Emacs 27.1
-	  ;; Remove the fboundp check when minimum Emacs version is 27.1+
-	  (when (fboundp 'next-error-select-buffer)
-	    (next-error-select-buffer (current-buffer)))
-          (select-window sw)
-          (if err
+          ;; Jump to errors here rather than in the last compilation buffer.
+          (next-error-select-buffer (current-buffer))
+          (let* ((code (process-exit-status proc))
+                 (failure (cond ((eq status 'signal)
+                                 (format "terminated by signal %d" code))
+                                ((not (zerop code))
+                                 (format "exited with code %d" code)))))
+            (cond
+             (err
+              (message "GAMS ended with `%s' errors%s!  C-cC-v or [F10]= LST file."
+                       err (if failure (format " (%s)" failure) "")))
+             (failure
+              (message "GAMS process %s.  See the process buffer." failure))
+             (t
               (message (concat
-                        (format "GAMS ended with `%s' errors!  " err)
-                        "C-cC-v or [F10]= LST file."))
-            (message (concat
-                      "GAMS process has finished.  "
-                      "C-cC-v or [F10]= LST file, [F11]= OUTLINE.")))))))))
+                        "GAMS process has finished.  "
+                        "C-cC-v or [F10]= LST file, [F11]= OUTLINE.")))))))))))
 
 ;; Error detection in process buffer using compile mode
-(defvar gams-process-error-regexp
-  '("^--- \\(?:>* \\)?\\(?:\\.\\{1,\\} +\\)*\\([^ ]+\\)(\\([0-9]+\\)) [0-9]+ Mb [0-9]+ Error\\(s?\\)$" 1 2)
-  "Regexp to detect errors in GAMS process using compile mode.")
-(defvar gams-process-note-regexp
-  '("^--- \\(?:>* \\)?\\(?:\\.\\{1,\\} +\\)*\\([^ ]+\\)(\\([0-9]+\\)) +[0-9]+ Mb\\(?: +[0-9]+ secs\\)?$" 1 2 nil 0)
-  "Regexp to detect performance-related messages in GAMS process using compile mode as notes.")
+(defun gams-process--message-regexp (message-regexp)
+  "Match a GAMS log line whose message matches MESSAGE-REGEXP.
+Skip nesting markers and the optional IDE=1 suffix.  Groups 1 and 2
+capture the file name (which may contain spaces) and line number."
+  (concat "^--- +\\(?:>+ +\\)?\\(?:\\.+ +\\)*"
+          "\\(.+\\)(\\([0-9]+\\)) +" message-regexp
+          "\\(?:\\[FIL:.*\\]\\)?$"))
 
+(defvar gams-process-error-regexp
+  (list (gams-process--message-regexp ".*Errors?") 1 2)
+  "Compilation matcher for errors in the GAMS process buffer.")
+
+(defvar gams-process-note-regexp
+  (list (gams-process--message-regexp "[0-9]+ Mb\\(?: +[0-9]+ secs\\)?") 1 2 nil 0)
+  "Compilation matcher for GAMS memory and timing notes.")
+
+;; Keep `gams' available for users who opt in to it in `compilation-mode'.
+(add-to-list 'compilation-error-regexp-alist-alist
+             (cons 'gams gams-process-error-regexp))
 (add-to-list 'compilation-error-regexp-alist-alist
              (cons 'gams-error gams-process-error-regexp))
 (add-to-list 'compilation-error-regexp-alist-alist
              (cons 'gams-note gams-process-note-regexp))
 
-(dolist (entry '(gams-error gams-note))
-  (add-to-list 'compilation-error-regexp-alist entry))
-
 (defun gams-process-error-exist-p ()
-  "Judge whether GAMS process ends with errors."
+  "Return non-nil if the GAMS process in the current buffer ended with errors.
+The return value is the error type in the \"*** Status:\" line."
   (let (flag)
     (save-excursion
       (goto-char (point-min))
@@ -3992,10 +4207,9 @@ PROC is the process name and STATE is the process state."
   (concat gams-command-process-buffer " on " (buffer-name) "*"))
 
 (defun gams-popup-process-buffer (&optional select)
-  "Popup the GAMS process buffer.
-Moreover, If you attach the universal argument SELECT or if the
-process buffer is already popped up, then move to the process
-buffer."
+  "Pop up the GAMS process buffer.
+If SELECT (the prefix argument) is non-nil, or if the process buffer
+is already shown, move to the process buffer."
   (interactive "P")
   (let ((pbuff (gams-get-process-buffer)))
     (if (get-buffer pbuff)
@@ -4031,7 +4245,6 @@ Non-nil for optional argument SELECT keeps selection to the target window."
 ;;; New variable.
 (defvar gams-use-process-filter nil
   "Non-nil means use the process output filter.")
-(setq gams-use-process-filter nil)
 
 (defun gams-start-process-other-window (command)
   "Start command line (via shell) in the next window.
@@ -4059,15 +4272,27 @@ COMMAND is command line string."
     (goto-char (point-max))
     (set (make-local-variable 'gams-process-command-name) "execute")
     (set-process-sentinel
-     (setq p (start-process "execute" pbuff-name shell-file-name
-                            gams-shell-c command))
+     (setq p
+           ;; cmd.exe parses its command string itself after /c.
+           ;; cmdproxy.exe uses only the argument after -c, so the
+           ;; command must be passed to it as one quoted argument.
+           (if (and (eq system-type 'windows-nt)
+                    (gams-command-dos-shell-p)
+                    (not (string-match-p
+                          "\\`cmdproxy\\(?:\\.exe\\)?\\'"
+                          (downcase (file-name-nondirectory shell-file-name)))))
+               (let ((w32-quote-process-args nil))
+                 (start-process "execute" pbuff-name shell-file-name
+                                gams-shell-c command))
+             (start-process "execute" pbuff-name shell-file-name
+                            gams-shell-c command)))
      'gams-process-sentinel)
     (set-process-filter p 'compilation-filter)
     (message "Running GAMS.  Type C-cC-l to popup the GAMS process buffer.")
     (set-marker (process-mark p) (1- (point)))
     (select-window sw)))
 
-(defvar gams-ps-mode-map (make-keymap) "Keymap used in gams ps mode.")
+(defvar gams-ps-mode-map (make-keymap) "Keymap used in GAMS process buffers.")
 (define-key gams-ps-mode-map "\C-c\C-l" 'gams-ps-back-to-gms)
 
 ;; ;;; New variable.
@@ -4095,9 +4320,6 @@ COMMAND is command line string."
 
 (define-derived-mode gams-ps-mode fundamental-mode "GAMS-PS"
   "Mode for GAMS process buffer."
-  (kill-all-local-variables)
-  (setq major-mode 'gams-ps-mode)
-  (setq mode-name "GAMS-PS")
   (mapc
    'make-local-variable
    '(gams-ps-compile-start-time
@@ -4107,7 +4329,17 @@ COMMAND is command line string."
   (setq gams-ps-orig-frame-title (frame-parameter nil 'name))
   (make-local-variable 'gams-ps-frame)
   (setq gams-ps-frame (selected-frame))
-  (setq font-lock-mode nil))
+  ;; Set up parsing before `compilation-filter' receives the first output.
+  ;; The `cucumber' matcher would treat lines such as "v:2" as errors.
+  (setq-local compilation-error-regexp-alist
+              (append '(gams-error gams-note)
+                      (cl-remove-if (lambda (rule)
+                                      (memq rule '(gams gams-error gams-note cucumber)))
+                                    compilation-error-regexp-alist)))
+  (compilation-minor-mode 1)
+  ;; Compilation marks notes and errors with `font-lock-face'.
+  (when global-font-lock-mode
+    (font-lock-mode 1)))
 
 (defun gams-ps-back-to-gms ()
   "Jump back to gms buffer from GAMS process buffer."
@@ -4119,59 +4351,74 @@ COMMAND is command line string."
       (gams-smart-split-window gams-default-pop-window-height)
       (switch-to-buffer gams-ps-gms-buffer))))
 
+(defun gams--builtin-bounds (keyword)
+  "Return the bounds of KEYWORD's value in the leading comment lines.
+If absent, return nil and leave point just after the leading comments."
+  (goto-char (point-min))
+  (let* ((prefix (concat "[ \t]*" (regexp-quote comment-start)))
+         (directive (concat prefix (regexp-quote keyword) "[ \t]*")))
+    (while (and (not (eobp)) (looking-at prefix) (not (looking-at directive)))
+      (forward-line 1))
+    (when (looking-at directive)
+      (goto-char (match-end 0))
+      (let ((beg (point))
+            (end (line-end-position)))
+        (when (and (stringp comment-end) (not (string= comment-end ""))
+                   (search-forward comment-end end t))
+          (setq end (match-beginning 0)))
+        (cons beg end)))))
+
 (defun gams-get-builtin (keyword)
-  "Get built-in string specified by KEYWORD in current buffer."
+  "Get the value of KEYWORD from the leading comments in the current buffer."
   (save-excursion
     (save-restriction
       (widen)
-      (goto-char (point-min))
-      (if (re-search-forward
-           (concat
-            "^" (regexp-quote (concat comment-start keyword)))
-            (line-end-position) t)
-          (let ((peol (progn (end-of-line) (point))))
-            (gams-buffer-substring
-             (progn
-               (goto-char (match-end 0))
-               (skip-chars-forward " \t")
-               (point))
-             (if (and comment-end
-                      (stringp comment-end)
-                      (string< "" comment-end)
-                      (re-search-forward
-                       (concat (regexp-quote comment-end)
-                               "\\|$")
-                       peol 1))
-                 (match-beginning 0)
-               peol)))))))
+      (let ((bounds (gams--builtin-bounds keyword)))
+        (when bounds
+          (gams-buffer-substring (car bounds) (cdr bounds)))))))
 
 (defun gams-update-builtin (keyword newdef)
-  "Update built-in KEYWORD to NEWDEF."
+  "Set KEYWORD to NEWDEF in the leading comments of the current buffer."
   (save-excursion
     (save-restriction
       (widen)
-      (goto-char (point-min))
-      (if (re-search-forward
-           (concat "^"
-                   (regexp-quote (concat comment-start keyword)))
-                   (line-end-position) t)
-          (let ((peol (progn (end-of-line) (point))))
-            (goto-char (match-end 0))
-            (skip-chars-forward " \t")
-            (delete-region
-             (point)
-             (if (and comment-end (stringp comment-end)
-                      (string< "" comment-end)
-                      (search-forward comment-end peol t))
-                 (progn (goto-char (match-beginning 0)) (point))
-               peol))
-            (insert newdef))
-        (while (and (progn (skip-chars-forward " \t")
-                           (looking-at (regexp-quote comment-start)))
-                    (not (eobp)))
-          (forward-line 1))
-        (open-line 1)
-        (insert comment-start keyword newdef comment-end)))))
+      (let ((bounds (gams--builtin-bounds keyword)))
+        (if bounds
+            (progn
+              (goto-char (car bounds))
+              (delete-region (point) (cdr bounds))
+              (insert newdef))
+          (unless (bolp) (insert "\n"))
+          (insert comment-start keyword newdef comment-end "\n"))))))
+
+(defun gams-command-dos-shell-p ()
+  "Return non-nil when the command shell uses DOS quoting."
+  (or (and (fboundp 'w32-shell-dos-semantics)
+           (w32-shell-dos-semantics))
+      (and shell-file-name
+           (let ((case-fold-search t))
+             (string-match-p (concat "\\`\\(?:" gams-w32-system-shells "\\)\\'")
+                             (file-name-nondirectory shell-file-name))))))
+
+(defun gams-quote-command-argument (argument)
+  "Quote the literal ARGUMENT for the current command shell."
+  (if (gams-command-dos-shell-p)
+      (shell-quote-argument argument)
+    (concat "'" (replace-regexp-in-string "'" "'\"'\"'" argument t t) "'")))
+
+(defun gams--confirm-kill-running-process ()
+  "Kill the running GAMS process of the current buffer after confirmation.
+Signal `user-error' if the user does not want to kill it."
+  (let* ((pbuff (get-buffer (gams-get-process-buffer)))
+         (proc (and pbuff (get-buffer-process pbuff))))
+    (when (process-live-p proc)
+      (unless (yes-or-no-p
+               "A GAMS process is running for this file.  Kill it and start a new one? ")
+        (user-error "GAMS process is still running"))
+      ;; Prevent the sentinel of the old process from writing into the
+      ;; buffer that the new process will use.
+      (set-process-sentinel proc #'ignore)
+      (delete-process proc))))
 
 (defun gams-start-processor (&optional ask)
   "Start GAMS on the current file.
@@ -4179,16 +4426,19 @@ If ASK is non-nil, you can edit command line."
   (interactive)
   (if (not (buffer-file-name))
       (message "Save this buffer before executing GAMS.")
+    (gams--confirm-kill-running-process)
     (gams-set-lst-filename)
     (let* ((builtin "#!")
-           (fname (file-name-nondirectory buffer-file-name))
+           (fname (gams-quote-command-argument
+                   (file-name-nondirectory buffer-file-name)))
            arg newarg out-opt)
-      (when (string-match " " fname)
-        (if (string-match gams-w32-system-shells shell-file-name)
-            (setq fname (concat "\"" fname "\""))
-          (setq fname (concat "'" fname "'"))))
       (when gams-lst-file
-        (setq out-opt (concat " o=" gams-lst-file "")))
+        ;; A POSIX shell on Windows re-quotes arguments for native GAMS.
+        ;; Pass o and its value separately so only the filename is quoted.
+        (setq out-opt (concat (if (and gams-win32
+                                      (not (gams-command-dos-shell-p)))
+                                 " o " " o=")
+                             (gams-quote-command-argument gams-lst-file))))
       (setq arg
             (or
              ;; if built-in processor specified, use it
@@ -4208,7 +4458,7 @@ If ASK is non-nil, you can edit command line."
                       (y-or-n-p "Use this command line also in the future? "))
 		 (progn
 		   (gams-update-builtin builtin newarg)
-		   (message "The command line is inserted in the fisrt line in this file!")))
+		   (message "Updated the command line in the file header")))
              newarg)
          arg)))))
 
@@ -4222,9 +4472,10 @@ If ASK is non-nil, you can edit command line."
       (message "GAMS process has already exited."))))
 
 (defun gams-start-menu (&optional ask char)
-  "Evoke the GAMS process menu.
-ASK is universal argument.  Optional second argument CHAR is for
-non-interactive call from menu."
+  "Show the GAMS process menu and run the selected action.
+ASK is the prefix argument; if non-nil, you can edit the command line
+when you run GAMS.  If CHAR is non-nil, use it as the selected key
+instead of reading one; this is for calls from the menu bar."
   (interactive "P")
   (message (format "Start GAMS (%c), Kill GAMS process (%c), Change GAMS command (%c), Change options (%c)."
                    gams-run-key gams-kill-key gams-change-command-key gams-option-key))
@@ -4240,7 +4491,8 @@ non-interactive call from menu."
           (t (message "No such choice `%c'" c)))))
 
 (defun gams-recenter ()
-  "Recentering."
+  "Recenter the window.
+If `gams-recenter-font-lock' is non-nil, also fontify the current block."
   (interactive)
   (when (and font-lock-mode gams-recenter-font-lock)
     (font-lock-fontify-block))
@@ -4323,19 +4575,27 @@ The directory of the local GAMS documents is determined by the variable
             (funcall gams-browse-url-function
                      (browse-url-file-url (concat docs-dir "index.html")))
           (message
-           (format
-            "\"%s\" does not exist. Check `gams-docs-directory' setting."
-            (concat docs-dir "index.html"))))))
+           "\"%s\" does not exist. Check `gams-docs-directory' setting."
+           (concat docs-dir "index.html")))))
     (setq default-directory def-dir)))
 
 
 ;;; New command.
+(defvar gams-lst-ol-buffer-point)  ; Defined in the GAMS-LST mode part.
+
 (defun gams-from-gms-to-outline ()
   "Jump directly to the OUTLINE buffer from gms file buffer.
-If any errors exists, just move to the LST buffer."
+If any errors exists, just move to the LST buffer.
+If `gams-ol-buffer-point' of the GMS buffer is non-nil and the LST
+buffer has no `gams-lst-ol-buffer-point' yet, pass the point to the
+LST buffer, so that `gams-outline' opens the GAMS-OUTLINE buffer at
+that point."
   (interactive)
-  (when (gams-view-lst)
-    (gams-outline)))
+  (let ((ol-point gams-ol-buffer-point))
+    (when (gams-view-lst)
+      (when (and ol-point (not gams-lst-ol-buffer-point))
+        (setq gams-lst-ol-buffer-point ol-point))
+      (gams-outline))))
 
 ;;;;; Commands for ontext-offtext pair.
 (defun gams-insert-on-off-text (arg)
@@ -4368,13 +4628,12 @@ region with an ontext-offtext pair."
 
 ;;; Jump between ontext and offtext.
 (defun gams-judge-on-off-text ()
-  "Judge whether curson is on ontext or offtext.
+  "Return whether the current line is a $ontext or $offtext line.
 
-ontext => return on and point,
-offtext => return off and point,
-Otherwise => return nil and nil.
-
-If ontext and offtext are commented out, return *on and *off respectively."
+The return value is a cons cell (TYPE . POINT), where POINT is the
+beginning of the line.  TYPE is \"on\" for $ontext, \"off\" for
+$offtext, and nil otherwise (POINT is then also nil).  If $ontext or
+$offtext is commented out, TYPE is \"*on\" or \"*off\"."
 
   (let (point-beg temp-text)
     (save-excursion
@@ -4467,7 +4726,7 @@ removed."
   (gams-modify-on-off-text))
 
 (defun gams-modify-on-off-text (&optional delete)
-  "Modify the ontext-offtext pair.  If DELETE is non-nil, delte the pair.
+  "Modify the ontext-offtext pair.  If DELETE is non-nil, delete the pair.
 Otherwise, comment out or uncomment out the pair."
   (save-excursion
     (let* ((temp (gams-judge-on-off-text))
@@ -4590,8 +4849,8 @@ Otherwise, comment out or uncomment out the pair."
 (defun gams-goto-matched-paren ()
   "Jump to the matched parenthesis.
 
-The similar function as F8 in GAMSIDE.  This command is vaild only if the
-cursor is on the parenthesis."
+This is similar to F8 in GAMSIDE.  This command works only if the
+cursor is on an opening parenthesis or just after a closing parenthesis."
   (interactive)
   (let (po)
     (save-excursion
@@ -4623,8 +4882,10 @@ If you attach the prefix argument ARG, just insert `('."
     (self-insert-command 1)))
 
 (defsubst gams-close-quotation-p (&optional double)
-  "If the single (or double) quotation should be closed, return t.
-Otherwise nil.  If DOUBLE is non-nil, check double quoatation."
+  "Return t if point is inside an unclosed single quotation.
+That is, return t if the number of single quotations before point on
+the current line is odd.  If DOUBLE is non-nil, check double
+quotations instead."
   (let ((cur-po (point))
         (co 0) flag
         (str (if double "\"" "'")))
@@ -4672,29 +4933,31 @@ just insert one single quotation."
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 ;;; initialize.
-(defvar gams-current-command-num "default")
+(defvar gams-current-command-num "default"
+  "The number of the currently selected GAMS command.")
 
 (defvar gams-opt-key-mess
   (concat
    "[*] => the current choice, "
-   "Key: [n]ext, [p]rev, ENT = select, [e]dit, [a]dd, [d]elete, [q]uit."))
+   "Key: [n]ext, [p]rev, ENT = select, [e]dit, [a]dd, [d]elete, [q]uit.")
+  "The key help message displayed in the option selection buffer.")
 
 (defvar gams-opt-key-mess-command
   (concat
    "[*] => the current choice, \n"
-   "Key: [n]ext, [p]rev, ENT = select, [e]dit, [a]dd, [d]elete, [q]uit."))
+   "Key: [n]ext, [p]rev, ENT = select, [e]dit, [a]dd, [d]elete, [q]uit.")
+  "The key help message displayed in the command selection buffer.")
 
 (defvar gams-opt-key-mess-option
   (concat
    "[*] => the current choice, \n"
-   "Key: [n]ext, [p]rev, ENT = select, [e]dit, [a]dd, [d]elete, [q]uit, [m]anual for option."))
+   "Key: [n]ext, [p]rev, ENT = select, [e]dit, [a]dd, [d]elete, [q]uit, [m]anual for option.")
+  "The key help message displayed in the option selection buffer.")
 
 (defun gams-opt-view (&optional com)
-  "Command for viewing gams option.
-COM is non-nil -> gams command
-Otherwise -> option
-
-Display the content of `gams-option-alist' in a buffer."
+  "Display the content of `gams-option-alist' in a selection buffer.
+If COM is non-nil, display the content of `gams-command-alist'
+instead."
   (interactive)
   (let ((buffer-read-only nil)
         temp-buf
@@ -4741,7 +5004,8 @@ The default GAMS command line option is determined by the variable
     ;; Start the mode.
     (gams-opt-select-mode cur-buf)))
 
-(defvar gams-opt-select-mode-map (make-keymap) "Keymap for `gams-mode'.")
+(defvar gams-opt-select-mode-map (make-keymap)
+  "Keymap for the option selection buffer (`gams-opt-select-mode').")
 (let ((map gams-opt-select-mode-map))
   (define-key map "n" 'gams-opt-next)
   (define-key map "p" 'gams-opt-prev)
@@ -4753,32 +5017,33 @@ The default GAMS command line option is determined by the variable
   (define-key map "d" 'gams-opt-delete))
 
 (defun gams-opt-show-key ()
-  "Show keybinding."
+  "Show the key help message `gams-opt-key-mess' in the echo area."
   (message gams-opt-key-mess))
 
 (defun gams-opt-next ()
-  "Next line."
+  "Move to the next line in the option or command selection buffer."
   (interactive)
   (forward-line)
   (gams-opt-show-key))
 
 (defun gams-opt-prev ()
-  "Previous line."
+  "Move to the previous line in the option or command selection buffer."
   (interactive)
   (forward-line -1)
   (gams-opt-show-key))
 
 (defvar gams-manual-option-url
-  "https://www.gams.com/latest/docs/UG_GamsCall.html#UG_GamsCall_ListOfCommandLineParameters")
+  "https://www.gams.com/latest/docs/UG_GamsCall.html#UG_GamsCall_ListOfCommandLineParameters"
+  "The URL of the GAMS manual for command line parameters.")
 
 (defun gams-opt-see-manual ()
-  "See online manual for GAMS commandline options."
+  "Open the online manual for GAMS command line options in a browser."
   (interactive)
   (let ((url gams-manual-option-url))
     (funcall gams-browse-url-function url)))
 
 (defun gams-opt-quit ()
-  "Quit."
+  "Quit the option or command selection buffer and return to the GMS buffer."
   (interactive)
   (let ((cur-buf (current-buffer)))
     (switch-to-buffer
@@ -4807,23 +5072,27 @@ If COM is non-nil, command is added."
     (gams-opt-add-new-option-to-alist opt com)
     (gams-opt-view com)
     (setq mess (if com "Added the new command " "Added the new option "))
-    (message (concat mess (format "\"%s\"" opt)))))
+    (message "%s\"%s\"" mess opt)))
 
 (defun gams-opt-renumber (&optional com)
-  "Change the number of option alist.
-If COM is non-nil, change command."
+  "Renumber user options and keep the surviving selection.
+If COM is non-nil, renumber commands instead."
   (let* ((alist (if com gams-user-command-alist gams-user-option-alist))
+         (current (if com gams-current-command-num gams-current-option-num))
          (num (gams-list-length alist))
+         (new-selection "default")
          new-alist)
-    (while alist
-      (setq new-alist
-            (cons (cons (number-to-string num) (cdr (car alist)))
-                  new-alist))
-      (setq num (1- num))
-      (setq alist (cdr alist)))
+    (dolist (entry alist)
+      (let ((new-num (number-to-string num)))
+        (when (and (not (equal current "default")) (equal (car entry) current))
+          (setq new-selection new-num))
+        (push (cons new-num (cdr entry)) new-alist))
+      (setq num (1- num)))
     (if com
-        (setq gams-user-command-alist (reverse new-alist))
-      (setq gams-user-option-alist (reverse new-alist)))))
+        (setq gams-current-command-num new-selection
+              gams-user-command-alist (nreverse new-alist))
+      (setq gams-current-option-num new-selection
+            gams-user-option-alist (nreverse new-alist)))))
 
 ;;; from alist.el
 (defun gams-del-alist (key alist)
@@ -4843,9 +5112,8 @@ Return the modified ALIST."
       (message "You cannot delete the default combination!"))
      ((equal num nil) nil)
      (t
-      (message (format "Do you really delete \"%s\"?  Type `y' if yes." num))
-      (let ((key (read-char)))
-        (if (not (equal key ?y))
+      (let ((key (y-or-n-p (format "Do you really delete \"%s\"? " num))))
+        (if (not key)
             nil
           (setq gams-user-option-alist
                 (gams-del-alist num gams-user-option-alist))
@@ -4853,14 +5121,12 @@ Return the modified ALIST."
           ;; renumbering.
           (gams-opt-renumber)
           (gams-opt-make-alist)
-          (when (equal num gams-current-option-num)
-            (setq gams-current-option-num "default"))
           (gams-opt-view)))))))
 
 (defun gams-opt-return-option (&optional com num)
-  "Return the option combination of the current line.
-Non-nil of COM -> command
-NUM is ?."
+  "Return the option combination with the number NUM.
+NUM defaults to the currently selected number.  If COM is non-nil,
+return the GAMS command instead."
   (if com
       (cdr (assoc (or num gams-current-command-num) gams-command-alist))
     (cdr (assoc (or num gams-current-option-num) gams-option-alist))))
@@ -4878,8 +5144,8 @@ NUM is ?."
       num)))
 
 (defun gams-opt-change (&optional com)
-  "Set the option combination on the current line to the new option combination.
-Non-nil of COM -> command."
+  "Select the option combination on the current line and quit.
+If COM is non-nil, select the GAMS command on the current line."
   (interactive)
   (let ((num (gams-opt-return-option-num))
         (cur-buf (current-buffer)))
@@ -4887,106 +5153,58 @@ Non-nil of COM -> command."
       (if com
           (setq gams-current-command-num num)
         (setq gams-current-option-num num))
-      (message (format
-                (if com "GAMS command changed to \"%s\""
-                  "GAMS command line option changed to \"%s\"")
-                (gams-opt-return-option com)))
+      (message (if com "GAMS command changed to \"%s\""
+                 "GAMS command line option changed to \"%s\"")
+               (gams-opt-return-option com))
       (switch-to-buffer (if com gams-command-gms-buffer gams-opt-gms-buffer))
       (kill-buffer cur-buf)
       (delete-other-windows))))
 
 (defun gams-opt-select-mode (buff)
-  "Mode for changing command line options.
-BUFF is buffer name."
+  "Mode for selecting a combination of command line options.
+BUFF is the GMS buffer from which this mode is called."
   (kill-all-local-variables)
   (setq mode-name "OPTION"
         major-mode 'gams-opt-select-mode)
   (use-local-map gams-opt-select-mode-map)
   (make-local-variable 'gams-opt-gms-buffer)
   (setq gams-opt-gms-buffer buff)
-  (setq buffer-read-only t))
+  (setq buffer-read-only t)
+  (run-mode-hooks))
 
 (defun gams-register-option ()
   "Save the content of `gams-user-option-alist'.
-Save to the file `gams-statement-file'."
+Save to the file `gams-user-data-file'."
   (gams-register-option-command))
 
 (defun gams-register-command ()
-  "Save the content of `gams-user-option-alist'.
-Save to the file `gams-statement-file'."
+  "Save the content of `gams-user-command-alist'.
+Save to the file `gams-user-data-file'."
   (gams-register-option-command t))
 
 (defun gams-option-updated (&optional com)
-  "Update option.
-If COM is non-nil, update command."
+  "Return non-nil if the user-defined options have been changed.
+If COM is non-nil, check the user-defined commands instead."
   (if com
-      (and gams-user-command-alist
-           (not (equal gams-user-command-alist gams-user-command-alist-initial)))
-    (and gams-user-option-alist
-         (not (equal gams-user-option-alist gams-user-option-alist-initial)))))
+      (not (equal gams-user-command-alist gams-user-command-alist-initial))
+    (not (equal gams-user-option-alist gams-user-option-alist-initial))))
 
 (defun gams-register-option-command (&optional com)
-  "Save the content of `gams-user-option-alist'.
-Save to the file `gams-statement-file'.
-Non-nil of COM -> command."
+  "Save the current options, or commands if COM is non-nil."
   (interactive)
-  (if (gams-option-updated com)
-      (progn
-        (let* ((temp-buff " *gams-option*")
-               (temp-file gams-statement-file)
-               (temp-alist (if com gams-user-command-alist gams-user-option-alist))
-               (alist-name (if com "gams-user-command-alist" "gams-user-option-alist"))
-               temp-cont)
-          (save-excursion
-            ;; Switch to the temporary buffer.
-            (get-buffer-create temp-buff)
-            (switch-to-buffer temp-buff)
-            ;;      (set-buffer temp-buff)
-            (erase-buffer)
-            ;; Write the content of the alist.
-            (insert (concat "(setq " alist-name " '(\n"))
-            (goto-char (point-max))
-            (mapc #'(lambda (x)
-                       (insert
-                        (concat "(\"" (car x) "\" . \"" (cdr x) "\")\n"))
-                       (goto-char (point-max))) temp-alist)
-            (insert "))\n")
-            ;; Check whether the variable is defined correctly.
-            (eval-buffer)
-            ;; Store the content of buffer
-            (setq temp-cont (gams-buffer-substring (point-min) (point-max)))
-            ;; Delete the list-name part.
-            (switch-to-buffer (find-file-noselect temp-file))
-            ;;      (set-buffer (find-file-noselect temp-file))
-            (goto-char (point-min))
-            ;; Check whether the list-name part exists or not.
-            (if (not (re-search-forward
-                       (concat
-                        "\\(setq\\) " alist-name)
-                       nil t))
-                ;; If it doesn't exists, do nothing.
-                nil
-              ;; If it exists, delete it.
-              (let (point-beg point-en)
-                (goto-char (match-beginning 1))
-                (beginning-of-line)
-                (setq point-beg (point))
-                (forward-sexp 1)
-                (forward-line 1)
-                (setq point-en (point))
-                (delete-region point-beg point-en)))
-            ;; Insert the content.
-            (goto-char (point-min))
-            (insert temp-cont)
-            ;; Save buffer of gams-statement-file.
-            (save-buffer (find-buffer-visiting temp-file))
-            (kill-buffer (find-buffer-visiting temp-file))
-            ;; kill the temporary buffer.
-            (kill-buffer temp-buff))))))
+  (when (gams-option-updated com)
+    (if com
+        (progn
+          (gams--save-user-data :commands gams-user-command-alist
+                                gams-user-command-alist-initial)
+          (setq gams-user-command-alist-initial (copy-tree gams-user-command-alist)))
+      (gams--save-user-data :options gams-user-option-alist
+                            gams-user-option-alist-initial)
+      (setq gams-user-option-alist-initial (copy-tree gams-user-option-alist)))))
 
 (defun gams-opt-edit (&optional com)
   "Edit the option combination on the current line.
-Non-nil of COM, edit command."
+If COM is non-nil, edit the GAMS command on the current line."
   (interactive)
   (let ((cur-num (gams-opt-return-option-num))
         (cur-po (point))
@@ -5016,8 +5234,8 @@ Non-nil of COM, edit command."
               (goto-char cur-po))))
 
 (defun gams-opt-edit-sub (alist num new)
-  "Edit option ALIST.
-NUM is number and NEW is ?."
+  "Return a copy of ALIST in which the entry for NUM is replaced with NEW.
+NUM is the number of the entry and NEW is its new content."
   (let (new-alist ele)
     (while alist
       (setq ele (car alist))
@@ -5031,7 +5249,8 @@ NUM is number and NEW is ?."
 ;; Codes for chaging gams command.
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(defvar gams-command-select-mode-map (copy-keymap gams-opt-select-mode-map))
+(defvar gams-command-select-mode-map (copy-keymap gams-opt-select-mode-map)
+  "Keymap for the GAMS command selection mode.")
 (let ((map gams-command-select-mode-map))
   (define-key map "n" 'gams-opt-next)
   (define-key map "p" 'gams-opt-prev)
@@ -5054,18 +5273,19 @@ The default GAMS command is determined by the variable
     (gams-command-select-mode cur-buf)))
 
 (defun gams-command-select-mode (buff)
-  "Mode for changing command line options.
-BUFF is buffer name."
+  "Mode for selecting a GAMS command.
+BUFF is the GMS buffer from which this mode is called."
   (kill-all-local-variables)
   (setq mode-name "GAMS-COMMAND"
         major-mode 'gams-command-select-mode)
   (use-local-map gams-command-select-mode-map)
   (make-local-variable 'gams-command-gms-buffer)
   (setq gams-command-gms-buffer buff)
-  (setq buffer-read-only t))
+  (setq buffer-read-only t)
+  (run-mode-hooks))
 
 (defun gams-command-add-new-command ()
-  "Add a new command entry to the options buffer."
+  "Add a new GAMS command in the command selection buffer."
   (interactive)
   (gams-opt-add-new-option t))
 
@@ -5080,7 +5300,7 @@ BUFF is buffer name."
   (gams-opt-edit t))
 
 (defun gams-command-delete ()
-  "Delete the option combination on the current line."
+  "Delete the GAMS command on the current line."
   (interactive)
   (let ((num (gams-opt-return-option-num)))
     (cond
@@ -5089,9 +5309,8 @@ BUFF is buffer name."
       (message "You cannot delete the default command!"))
      ((equal num nil) nil)
      (t
-      (message (format "Do you really delete \"%s\"?  Type `y' if yes." num))
-      (let ((key (read-char)))
-        (if (not (equal key ?y))
+      (let ((key (y-or-n-p (format "Do you really delete \"%s\"? " num))))
+        (if (not key)
             nil
           (setq gams-user-command-alist
                 (gams-del-alist num gams-user-command-alist))
@@ -5099,8 +5318,6 @@ BUFF is buffer name."
           ;; renumbering.
           (gams-opt-renumber t)
           (gams-opt-make-alist t)
-          (when (equal num gams-current-command-num)
-            (setq gams-current-command-num "default"))
           (gams-opt-view t)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -5160,8 +5377,8 @@ options."
             (setq gams-dollar-control-name new)
           (setq gams-statement-name new))
         (message
-         (if type (concat "Relpaced `$" old "' with `$" new "'.")
-           (concat "Relpaced `" old "' with `" new "'.")))))))
+         (if type "Replaced `$%s' with `$%s'." "Replaced `%s' with `%s'.")
+         old new)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -5186,23 +5403,34 @@ options."
     ;; put type
     ("put" . gams-insert-post-put)
     ;; option type
-    ("option" . gams-insert-post-option)))
+    ("option" . gams-insert-post-option))
+  "The alist of statements that need special treatment on insertion.
+Each element has the form (NAME . FUNCTION).  NAME is the name of
+the statement inserted.  FUNCTION is the function called after
+insertion.")
 
-(defvar gams-statement-name-ext "model")
+(defvar gams-statement-name-ext "model"
+  "The name of the statement inserted last.")
 
 (defvar gams-statement-alist-for-completion
   (gams-list-to-alist
-   (mapcar 'car gams-statement-alist-ext)))
+   (mapcar 'car gams-statement-alist-ext))
+  "The alist of statements used for completion.")
 
 (defvar gams-insert-option-default "decimals"
-  "Def.")
+  "The default option name offered when inserting an option statement.")
 (defvar gams-insert-solver-type-list
-  '(("lp") ("nlp") ("dnlp") ("rmip") ("mip") ("rminlp") ("minlp") ("mpec") ("mcp") ("cns") ("mpsge")))
+  '(("lp") ("nlp") ("dnlp") ("rmip") ("mip") ("rminlp") ("minlp") ("mpec") ("mcp") ("cns") ("mpsge"))
+  "The list of solver types.")
 (defvar gams-insert-solver-optimize-type-list
-  '(("lp") ("nlp") ("dnlp") ("rmip") ("mip") ("rminlp") ("mpec") ("cns")))
-(defvar gams-insert-option-previous nil)
-(defvar gams-insert-solver-type-default "nlp")
-(defvar gams-insert-solver-type-previous nil)
+  '(("lp") ("nlp") ("dnlp") ("rmip") ("mip") ("rminlp") ("mpec") ("cns"))
+  "The list of solver types that require an objective variable.")
+(defvar gams-insert-option-previous nil
+  "The option name inserted last.")
+(defvar gams-insert-solver-type-default "nlp"
+  "The default solver type.")
+(defvar gams-insert-solver-type-previous nil
+  "The solver type inserted last.")
 
 ;;; (OPTION-NAME MESSAGE DEFAULT-VALUE).
 ;;;
@@ -5236,7 +5464,9 @@ options."
         ("rmip" "The default rmip solver (string)" nil)
         ;;
         ("seed" "integer" 3141)
-        ("soveopt" "merge/replace" "merge")))
+        ("soveopt" "merge/replace" "merge"))
+  "The alist of options for the option statement.
+Each element has the form (OPTION-NAME MESSAGE DEFAULT-VALUE).")
 
 (defun gams-remove-spaces-from-string (string)
   "Remove spaces from the beginning of the STRING.
@@ -5245,7 +5475,7 @@ If STRING contains only spaces, return null string."
     (if num (substring string num) "")))
 
 (defun gams-remove-unnecessary-characters-from-string (string)
-  "Remove unnecesarry characters from the beginning of the STRING.
+  "Remove unnecessary characters from the beginning of the STRING.
 If STRING contains only spaces, return null string."
   (let ((num (string-match "[^ \t,.]" string)))
     (if num (substring string num) "")))
@@ -5277,7 +5507,7 @@ HISTORY and INITIAL are forwarded to `completing-read'."
     prompt completion nil nil initial history)))
 
 (defun gams-insert-statement-get-name-ext ()
-  "Get the name of satement inserted."
+  "Get the name of the statement to be inserted."
   (let ((mess "Insert statement ")
         name guess)
     (setq guess
@@ -5335,8 +5565,7 @@ HISTORY and INITIAL are forwarded to `completing-read'."
              ((and (equal arg "") opt-default)
               (insert (concat opt-default ", ")))
              (t nil))))
-        (message "Insert another option?: SPACE = yes, other keys = no.")
-        (unless (equal ? (read-char))
+        (unless (y-or-n-p "Insert another option? ")
           (skip-chars-backward ", ")
           (delete-char 2)
           (insert ";")
@@ -5475,7 +5704,7 @@ HISTORY and INITIAL are forwarded to `completing-read'."
           (setq al (cons (list def) al)))
         (setq alist (cdr alist))
         (unless alist (throw 'flag t))))
-    (nreverse al)))
+    (delete-dups (nreverse al))))
 
 (defun gams-insert-model-components ()
   "Interactively insert equation labels for the current model."
@@ -5515,7 +5744,7 @@ HISTORY and INITIAL are forwarded to `completing-read'."
 
 (defun gams-insert-post-model ()
   "Insert the skeleton of a MODEL statement."
-  (let (m-name m-exp key)
+  (let (m-name m-exp)
     (insert " ")
     (catch 'flag
       (while t
@@ -5534,9 +5763,7 @@ HISTORY and INITIAL are forwarded to `completing-read'."
         ;; Insert equation labels.
         (gams-insert-model-components)
         (end-of-line)
-        (message "Define another model?: Type `y' = yes, other keys = no.")
-        (setq key (read-char))
-        (if (equal key ?y)
+        (if (y-or-n-p "Define another model? ")
             (progn (end-of-line)
                    (skip-chars-backward " \t")
                    (insert ",\n") (gams-indent-line))
@@ -5728,8 +5955,10 @@ Completion of internal file name."
 ;;; The codes below are taken from hideshow.el.
 
 ;; Internal variables.
-(defvar gams-invisible-areas-list nil)
-(defvar gams-invisible-exist-p nil)
+(defvar gams-invisible-areas-list nil
+  "The list of overlays that make areas invisible.")
+(defvar gams-invisible-exist-p nil
+  "Non-nil means that invisible areas exist in the current buffer.")
 (setq-default gams-invisible-areas-list ())
 (setq-default gams-invisible-exist-p nil)
 
@@ -5904,6 +6133,7 @@ onto the `gams-invisible-areas-list' list."
 
   (define-key map " " 'scroll-up)
   (define-key map [delete] 'scroll-down)
+  (define-key map "\d" 'scroll-down)
   (define-key map "1" 'gams-lst-widen-window)
   (define-key map "2" 'gams-lst-split-window)
   (define-key map "m" 'gams-lst-move-frame)
@@ -5962,13 +6192,27 @@ onto the `gams-invisible-areas-list' list."
     ["Choose font-lock level." gams-choose-font-lock-level t]
     ["Fontify block." font-lock-fontify-block t]))
 
-(defvar gams-ol-alist nil)
-(defvar gams-ol-alist-tempo nil)
-(defvar gams-ol-flag nil)
+(defvar gams-ol-alist nil
+  "The alist of all items found in the LST file by `gams-outline'.
+It is buffer-local in each GAMS-LST buffer.")
+(defvar gams-ol-alist-tempo nil
+  "The alist of the items in `gams-ol-alist' that are shown.
+Only the item types selected in GAMS-OUTLINE mode are included.
+It is buffer-local in each GAMS-LST buffer.")
+(defvar gams-ol-flag nil
+  "Non-nil means that `gams-ol-alist' has already been created.
+If it is nil, `gams-outline' creates the GAMS-OUTLINE buffer again.
+It is buffer-local in each GAMS-LST buffer.")
 (setq-default gams-ol-alist nil)
 (setq-default gams-ol-alist-tempo nil)
 (setq-default gams-ol-flag nil)
-(defvar gams-lst-ol-buffer-point nil)
+(defvar gams-lst-ol-buffer-point nil
+  "The point in the GAMS-OUTLINE buffer when it was last quit.
+`gams-ol-view-quit' stores it in the LST buffer, and `gams-outline'
+opens the GAMS-OUTLINE buffer at this point again.
+`gams-lst-kill-buffer' copies it to `gams-ol-buffer-point' of the GMS
+buffer.  A non-nil value also means that the GAMS-OUTLINE buffer has
+been used, and then `gams-lst-kill-buffer' switches to the GMS file.")
 
 ;;;###autoload
 (defun gams-lst-mode ()
@@ -5976,34 +6220,36 @@ onto the `gams-invisible-areas-list' list."
 
 The following commands are available in the GAMS-LST mode:
 
-\\[gams-lst-view-error] Jump to the error and show its number and meaning.
-\\[gams-lst-jump-to-error-file] Jump back to the error place in the program file.
-\\[gams-lst-jump-to-input-file] Jump to the input (GMS) file.
-\\[gams-lst-kill-buffer]        Close the buffer.
-\\[gams-lst-file-summary]       Display Include File Summary.
-\\[gams-lst-help]       Display this help.
+\\<gams-lst-mode-map>\\[gams-lst-view-error]         Jump to the error and show its number and meaning.
+\\[gams-lst-jump-to-error-file]         Jump back to the error place in the program file.
+\\[gams-lst-jump-to-input-file]         Jump to the input (GMS) file.
+\\[gams-lst-kill-buffer]         Close the buffer.
+\\[gams-lst-exit]         Close the buffer without switching to the input file.
+\\[gams-lst-file-summary]         Display Include File Summary.
+\\[gams-lst-help]         Display this help.
 
-\\[gams-outline]        Start the GAMS-OUTLINE mode.
+\\[gams-outline]         Start the GAMS-OUTLINE mode.
 
-\\[gams-lst-solve-summary]/\\[gams-lst-solve-summary-back]      Jump to the next/previous SOLVE SUMMARY.
-\\[gams-lst-report-summary]/\\[gams-lst-report-summary-back]    Jump to the next/previous REPORT SUMMARY.
-\\[gams-lst-next-var]/\\[gams-lst-previous-var] Jump to the next/previous VAR entry.
-\\[gams-lst-next-equ]/\\[gams-lst-previous-equ] Jump to the next/previous EQU entry.
-\\[gams-lst-next-par]/\\[gams-lst-previous-par] Jump to the next/previous PARAMETER entry.
-\\[gams-lst-next-set]/\\[gams-lst-previous-set] Jump to the next/previous SET entry.
-\\[gams-lst-next-elt]/\\[gams-lst-previous-elt] Jump to the next/previous Equation Listing entry.
-\\[gams-lst-next-clt]/\\[gams-lst-previous-clt] Jump to the next/previous Column Listing entry.
+\\[gams-lst-solve-summary]/\\[gams-lst-solve-summary-back]       Jump to the next/previous SOLVE SUMMARY.
+\\[gams-lst-report-summary]/\\[gams-lst-report-summary-back]       Jump to the next/previous REPORT SUMMARY.
+\\[gams-lst-next-var]/\\[gams-lst-previous-var]       Jump to the next/previous VAR entry.
+\\[gams-lst-next-equ]/\\[gams-lst-previous-equ]       Jump to the next/previous EQU entry.
+\\[gams-lst-next-par]/\\[gams-lst-previous-par]       Jump to the next/previous PARAMETER entry.
+\\[gams-lst-next-set]/\\[gams-lst-previous-set]       Jump to the next/previous SET entry.
+\\[gams-lst-next-elt]/\\[gams-lst-previous-elt]       Jump to the next/previous Equation Listing entry.
+\\[gams-lst-next-clt]/\\[gams-lst-previous-clt]       Jump to the next/previous Column Listing entry.
 
-\\[gams-lst-query-jump-to-line] Jump to a line you specify.
-\\[gams-lst-jump-to-line]       Jump to a line.
+\\[gams-lst-query-jump-to-line]         Jump to a line you specify.
+\\[gams-lst-jump-to-line]         Jump to the line referred to by \"at line N\" on the current line.
+\\[gams-lst-jump-to-input-file-2]         Jump to the place in the input file that matches the current line.
 
-\\[scroll-up]   Scroll up.
-\\[scroll-down] or DEL  Scroll down.
-\\[gams-lst-widen-window]       Widen the window.
-\\[gams-lst-split-window]       Split the window.
-\\[gams-lst-move-frame] Move frame.
-\\[gams-lst-resize-frame]       Resize frame.
-\\[gams-lst-move-cursor]        Move a cursor to the other window.
+\\[scroll-up]       Scroll up.
+\\[scroll-down]       Scroll down.
+\\[gams-lst-widen-window]         Widen the window.
+\\[gams-lst-split-window]         Split the window.
+\\[gams-lst-move-frame]         Move frame.
+\\[gams-lst-resize-frame]         Resize frame.
+\\[gams-lst-move-cursor]         Move a cursor to the other window.
 
 [Commands for Scrolling.]
 
@@ -6022,9 +6268,9 @@ Suppose that there are two windows displayed like
    |                  |
     ------------------
 
-\\[gams-lst-scroll-1]/\\[gams-lst-scroll-down-1]                Scroll the current buffer LST-1 up/down one line.
-\\[gams-lst-scroll-2]/\\[gams-lst-scroll-down-2]                Scroll the next buffer LST-2 up/down one line.
-\\[gams-lst-scroll-double]/\\[gams-lst-scroll-down-double]              Scroll two buffers LST-1 and LST-2 up/down one line.
+\\[gams-lst-scroll-1]/\\[gams-lst-scroll-down-1]       Scroll the current buffer LST-1 up/down one line.
+\\[gams-lst-scroll-2]/\\[gams-lst-scroll-down-2]       Scroll the next buffer LST-2 up/down one line.
+\\[gams-lst-scroll-double]/\\[gams-lst-scroll-down-double]       Scroll two buffers LST-1 and LST-2 up/down one line.
 
 Keyboard.
   _____________________________________________________________
@@ -6041,12 +6287,13 @@ Keyboard.
 If only one window exists, the above three commands have the same function
 i.e. scroll up/down the current buffer.
 
-The followings are page scroll commands.  Just changed to upper case letters.
+The following are page scroll commands.  Just changed to upper case letters.
 
-\\[gams-lst-scroll-page-1]/\\[gams-lst-scroll-page-down-1]      Scroll up/down the current buffer LST-1 by a page.
-\\[gams-lst-scroll-page-2]/\\[gams-lst-scroll-page-down-2]      Scroll up/down the next buffer LST-2 by a page.
-\\[gams-lst-scroll-page-double]/\\[gams-lst-scroll-page-down-double]    Scroll up/down two buffers LST-1 and LST-2 by a page."
+\\[gams-lst-scroll-page-1]/\\[gams-lst-scroll-page-down-1]       Scroll up/down the current buffer LST-1 by a page.
+\\[gams-lst-scroll-page-2]/\\[gams-lst-scroll-page-down-2]       Scroll up/down the next buffer LST-2 by a page.
+\\[gams-lst-scroll-page-double]/\\[gams-lst-scroll-page-down-double]       Scroll up/down two buffers LST-1 and LST-2 by a page."
   (interactive)
+  (kill-all-local-variables)
   (setq major-mode 'gams-lst-mode)
   (setq mode-name "GAMS-LST")
   (use-local-map gams-lst-mode-map)
@@ -6067,7 +6314,7 @@ The followings are page scroll commands.  Just changed to upper case letters.
     (make-local-variable 'gams-lst-ol-buffer-point))
   ;;
   (setq truncate-lines t)
-  (run-hooks 'gams-lst-mode-hook)
+  (run-mode-hooks 'gams-lst-mode-hook)
   (if (and (not (equal gams-lst-font-lock-keywords nil))
            font-lock-mode)
         (font-lock-ensure)
@@ -6078,8 +6325,7 @@ The followings are page scroll commands.  Just changed to upper case letters.
 
 ;; For GAMS-LST mode.
 ;;;###autoload
-(add-to-list 'auto-mode-alist '("\\.\\(LST\\|lst\\)$" . gams-lst-mode))
-(autoload 'gams-lst-mode "gams" "Enter GAMS-LST mode" t)
+(add-to-list 'auto-mode-alist '("\\.\\(LST\\|lst\\)\\'" . gams-lst-mode))
 
 (defun gams-lst-help ()
   "Display help for the GAMS-LST mode."
@@ -6087,36 +6333,51 @@ The followings are page scroll commands.  Just changed to upper case letters.
   (describe-function 'gams-lst-mode))
 
 (defun gams-lst-kill-buffer ()
-  "Close the LST buffer and return to the GMS file."
+  "Kill the LST buffer and its GAMS-OUTLINE buffer.
+If `gams-lst-ol-buffer-point' is non-nil, switch to the input file
+first with `gams-lst-jump-to-input-file'."
+  (interactive)
+  (let ((ov-buff (concat "*" (buffer-name) "-OL*"))
+        (cur-buf (current-buffer))
+        (ol-point gams-lst-ol-buffer-point))
+    (if (get-buffer ov-buff)
+        (kill-buffer ov-buff))
+    (when ol-point
+      (gams-lst-jump-to-input-file)
+      (setq gams-ol-buffer-point ol-point))
+    (kill-buffer cur-buf)))
+
+(defun gams-lst-exit ()
+  "Kill the LST buffer without switching to the input file.
+Unlike `gams-lst-kill-buffer', this does not visit the input file, so
+the point in the GAMS-OUTLINE buffer (`gams-lst-ol-buffer-point') is
+not passed to the GMS buffer."
   (interactive)
   (let ((ov-buff (concat "*" (buffer-name) "-OL*"))
         (cur-buf (current-buffer)))
     (if (get-buffer ov-buff)
         (kill-buffer ov-buff))
-    (when gams-lst-ol-buffer-point
-      (gams-lst-jump-to-input-file)
-      (setq gams-ol-buffer-point gams-lst-ol-buffer-point))
-    (kill-buffer cur-buf)))
-
-(defun gams-lst-exit ()
-  "Close the LST buffer."
-  (interactive)
-  (let ((ov-buff (concat "*" (buffer-file-name) "-OL*"))
-        (cur-buf (current-buffer)))
-    (if (get-buffer ov-buff)
-        (kill-buffer ov-buff))
-    (when gams-lst-ol-buffer-point
-      (setq gams-ol-buffer-point gams-lst-ol-buffer-point))
     (kill-buffer cur-buf)))
 
 (defun gams-lst-view-error ()
-  "Move to the error place.
-and show its meaning in another window if error number is displayed."
+  "Jump to the first error in the LST buffer.
+First search for a compilation error, that is, a line that starts
+with \"****\" and contains \"$\" followed by an error number.  If
+the explanation of the error number is found in the \"Error
+Messages\" part, split the window and show it in the other window.
+
+If no compilation error is found, search for another error line that
+starts with \"****\", skipping lines such as SOLVER STATUS and REPORT
+SUMMARY.  If the line contains \"at line N\", tell that
+\\[gams-lst-jump-to-line] jumps to that line.  If no error is found,
+move to the beginning of the buffer.
+
+The message also shows the last modification time of the LST file
+if it is known."
   (interactive)
   (goto-char (point-min))
-  (let ((mess (concat "LastMod "
-               (gams-get-lst-modified-time (buffer-file-name))
-               ": "))
+  (let ((mess (let ((time (gams-get-lst-modified-time (buffer-file-name))))
+                (if time (concat "LastMod " time ": ") "")))
         error-num error-place error-mes-place b-point a-point)
     ;; First search syntax error.
     (if (re-search-forward "^\\*\\*\\*\\* [ ]+\\(\\$\\)\\([0-9]+\\)[$]?" nil t)
@@ -6182,10 +6443,9 @@ and show its meaning in another window if error number is displayed."
             (setq b-point (line-end-position))
             (if (re-search-forward " at line \\([0-9]+\\)" b-point t)
                 (message
-                 (concat mess
-                         (format "Error is found!  Type `%s' if you want to jump to the error line %s."
-                                 gams-lk-5 (gams-buffer-substring (match-beginning 1)
-                                                                  (match-end 1)))))
+                 "%sError is found!  Type `%s' if you want to jump to the error line %s."
+                 mess gams-lk-5 (gams-buffer-substring (match-beginning 1)
+                                                       (match-end 1)))
               (message (concat mess "Error is found!")))
             (goto-char a-point)
             nil)
@@ -6195,7 +6455,9 @@ and show its meaning in another window if error number is displayed."
           (goto-char (point-min)))))))
 
 (defun gams-lst-jump-to-error ()
-  "Jump to the error place and return error number."
+  "Move to the first compilation error and return its error number.
+The error number is returned as a string.  If no compilation error
+is found, do not move and return nil."
   (interactive)
   (let ((current-point (point))
         beg end err-num)
@@ -6210,17 +6472,25 @@ and show its meaning in another window if error number is displayed."
     err-num))
 
 (defun gams-lst-get-gms ()
-  "Return a GMS file name from a the current LST file buffer."
+  "Return the GMS file name that corresponds to the current LST file.
+Look in the directory of the LST file for a file with the same base
+name and the extension `gams-lst-gms-extention'.  The base name and
+the extension are also tried in upper case and lower case.  If no
+such file exists, show a message and return nil.  Also show a message
+and return nil if the current buffer does not visit a file."
   (let ((file-buffer-lst (buffer-file-name))
         (ext-up (concat "." (upcase gams-lst-gms-extention)))
         (ext-down (concat "." (downcase gams-lst-gms-extention)))
         dir-lst file-noext file-gms file-lst)
     ; Store LST file name.
-    (setq dir-lst (file-name-directory file-buffer-lst))
-    (setq file-lst (file-name-nondirectory file-buffer-lst))
-    (setq file-noext (file-name-sans-extension file-lst))
+    (when file-buffer-lst
+      (setq dir-lst (file-name-directory file-buffer-lst))
+      (setq file-lst (file-name-nondirectory file-buffer-lst))
+      (setq file-noext (file-name-sans-extension file-lst)))
     ; Search GMS file name.  GMS file name is stored in file-gms.
     (cond
+     ((not file-buffer-lst)
+      (message "The LST buffer does not visit a file!"))
      ((file-exists-p
        (concat dir-lst file-noext ext-down))
       (setq file-gms (concat dir-lst file-noext ext-down)))
@@ -6244,9 +6514,12 @@ and show its meaning in another window if error number is displayed."
     file-gms))
 
 (defun gams-lst-get-input-filename ()
-  "Get the input file name associated to the current LST file.
+  "Return the name of the input file of the current LST file.
 
-The input file name is extract from FILE SUMMARY field."
+The name is taken from the \"Input\" entry in the FILE SUMMARY part.
+If the LST file has no FILE SUMMARY, use `gams-lst-get-gms' instead.
+If the file does not exist but its name converted by
+`gams-convert-filename-gnupack' does, return the converted name."
   (let ((case-fold-search t)
         temp-file)
     (save-excursion
@@ -6274,14 +6547,20 @@ The input file name is extract from FILE SUMMARY field."
             (message "FILE SUMMARY field does not exits!  The extension is assumed to be gms.")
           (message "No information for the input file."))
         (sleep-for 0.1)))
-    (when (not (file-exists-p temp-file))
+    (when (and temp-file (not (file-exists-p temp-file)))
       (when (file-exists-p (gams-convert-filename-gnupack temp-file))
         (setq temp-file (gams-convert-filename-gnupack temp-file))))
     ;; Return the input file name.
     temp-file))
 
 (defun gams-lst-save-error-string ()
-  "Store programs arount the error place."
+  "Return regexps that match the program lines above point.
+Search backward from the line above point for up to four lines of
+the echo print, that is, lines that start with a line number.
+Convert the text after each line number into a regexp that starts
+with \"^\" and matches the line in the input file.  Return the list
+of regexps, from the top line to the bottom line.  Point is left at
+the top line that was searched."
   (let ((times 4)
         (check 0)
         (regex-alist
@@ -6330,7 +6609,9 @@ The input file name is extract from FILE SUMMARY field."
     list-error))
 
 (defun gams-lst-save-error-string-skip-dollar ()
-  "Skip dollar control option."
+  "Move point forward over lines of dollar control options.
+Lines that start with \"$\" are skipped.  A $ontext ... $offtext
+block is skipped as a whole."
   (catch 'flag
     (while
         (cond
@@ -6342,7 +6623,12 @@ The input file name is extract from FILE SUMMARY field."
          (t (throw 'flag t))))))
 
 (defun gams-lst-search-error-place-in-gms (errlist)
-  "ERRLIST is the list of error places."
+  "Search the current buffer for the lines that match ERRLIST.
+ERRLIST is a list of regexps returned by `gams-lst-save-error-string'.
+Search for consecutive lines that match the regexps in ERRLIST, in
+order.  Lines of dollar control options between them are skipped.
+Return the position in the line that matches the last regexp, or
+nil if no such lines are found.  Point is not moved."
   (let ((error-list errlist)
         (len (length errlist))
         found beg)
@@ -6385,7 +6671,12 @@ The input file name is extract from FILE SUMMARY field."
 
 ;;; New function.
 (defun gams-lst-jump-to-error-file ()
-  "Jump to the error place in GMS buffer."
+  "Jump to the place of the first compilation error in the program file.
+If the LST file has a line such as \"**** LINE 12 IN FILE ...\" after
+the error, open that file and move to that line.  Otherwise, open
+the input file and search for the program lines around the error
+\(see `gams-lst-save-error-string').  The cursor is moved to the
+column of the error."
   (interactive)
   (let (point-b line-num file-name error-column temp-col
                 string col-num err-gms ma3 err-num type)
@@ -6474,7 +6765,7 @@ The input file name is extract from FILE SUMMARY field."
             (setq string (gams-lst-save-error-string))
             (setq file-name (gams-lst-get-input-filename))
             ;; open GMS file.
-            (if (file-exists-p file-name)
+            (if (and file-name (file-exists-p file-name))
                 (progn (if (find-buffer-visiting file-name)
                            (switch-to-buffer (find-buffer-visiting file-name))
                          (find-file file-name))
@@ -6486,11 +6777,17 @@ The input file name is extract from FILE SUMMARY field."
                                     (move-to-column error-column)
                                     (message "Error place is found!"))
                            (message "Error place is not found!"))))
-              (message "The file `%s' does not exist!" file-name))))
+              (if file-name
+                  (message "The file `%s' does not exist!" file-name)
+                (message "No information for the input file.")))))
       (message "No error is found!"))))
 
 (defun gams-lst-jump-to-input-file ()
-  "Switch to the GMS file buffer."
+  "Switch to the buffer of the input file of the LST file.
+The file name is given by `gams-lst-get-input-filename'.  If that
+file does not exist, the file with the same name in
+`default-directory' is tried.  The file is opened if it is not
+visited yet."
   (interactive)
   (let ((file-gms (gams-lst-get-input-filename))
         fl-open)
@@ -6510,7 +6807,12 @@ The input file name is extract from FILE SUMMARY field."
     (recenter)))
 
 (defun gams-lst-jump-to-input-file-2 ()
-  "Jump back to the error place in the input file."
+  "Jump to the place in the input file that matches the current line.
+Take up to four program lines of the echo print that end at the
+current line, and search for them in the input file (see
+`gams-lst-save-error-string').  If they are not found, the point in
+the input file buffer is not changed.  This is useful after
+\\[gams-lst-jump-to-line]."
   (interactive)
   (let ((file-gms (gams-lst-get-input-filename))
         fl-open string point-here err-gms)
@@ -6541,9 +6843,20 @@ The input file name is extract from FILE SUMMARY field."
       (beginning-of-line))))
 
 (defun gams-lst-jump-item (item &optional flag)
-  "Jump to the next (or previous) ITEM (VAR, EQU, SUMMARY etc.)
+  "Jump to the next ITEM in the LST buffer.
+ITEM is one of the following strings:
 
-If FLAG is non-nil, jump to the previous item."
+  \"SUM\"  SOLVE SUMMARY
+  \"REP\"  REPORT SUMMARY
+  \"PAR\"  displayed PARAMETER
+  \"SET\"  displayed SET
+  \"ELT\"  Equation Listing
+  \"CLT\"  Column Listing
+
+Any other string, such as \"VAR\" or \"EQU\", is searched for at the
+beginning of a line after \"---- \".
+
+If FLAG is non-nil, jump to the previous ITEM instead."
   (let ((regex-sum "S O L V E      S U M M A R Y")
         (regex-rep "\\*\\*\\*\\* REPORT SUMMARY")
         (regex-par "[0-9]+ PARAMETER ")
@@ -6627,7 +6940,7 @@ If FLAG is non-nil, jump to the previous item."
   (gams-lst-jump-item "PAR"))
 
 (defun gams-lst-previous-par ()
-  "Jump to the next PARAMETER entry."
+  "Jump to the previous PARAMETER entry."
   (interactive)
   (gams-lst-jump-item "PAR" t))
 
@@ -6637,7 +6950,7 @@ If FLAG is non-nil, jump to the previous item."
   (gams-lst-jump-item "SET"))
 
 (defun gams-lst-previous-set ()
-  "Jump to the next SET entry."
+  "Jump to the previous SET entry."
   (interactive)
   (gams-lst-jump-item "SET" t))
 
@@ -6662,21 +6975,26 @@ If FLAG is non-nil, jump to the previous item."
   (gams-lst-jump-item "CLT" t))
 
 (defun gams-lst-widen-window ()
-  "Make the window fill its frame.  Same as `delete-other-window'."
+  "Make the selected window fill its frame and recenter it.
+This is like `delete-other-windows'."
   (interactive)
   (delete-other-windows)
   (recenter)
   (message "Widen window."))
 
 (defun gams-lst-split-window ()
-  "Split current window into two windows.  Same as `split-window-vertically'."
+  "Split the selected window into two windows and recenter it.
+This is like `split-window-vertically'."
   (interactive)
   (split-window-vertically)
   (recenter)
   (message "Split window."))
 
 (defun gams-lst-query-jump-to-line (line-num)
-  "Jump to the line LINE-NUM."
+  "Jump to the line of the echo print with line number LINE-NUM.
+LINE-NUM is a string.  Move to the first line that starts with
+LINE-NUM, possibly after spaces.  If no such line is found, move to
+the beginning of the buffer."
   (interactive "sInput line number: ")
   (let (temp-num)
     (setq temp-num
@@ -6686,13 +7004,15 @@ If FLAG is non-nil, jump to the previous item."
     (beginning-of-line)))
 
 (defun gams-lst-jump-to-line ()
-  "Jump to the line indicated by the number you are on.
+  "Jump to the line referred to by \"at line N\" on the current line.
 
 If you execute this command on a line like
 
 **** Exec Error 0 at line 32 .. Division by zero
 
-you can jump to line 32."
+you jump to line 32 of the echo print.  Then
+\\[gams-lst-jump-to-input-file-2] jumps to the same place in the
+input file."
   (interactive)
   (let ((cur-point (point))
         (end-point (line-end-position))
@@ -6718,20 +7038,22 @@ you can jump to line 32."
                        "if the cursor is on a line with line number!")))))
 
 (defun gams-lst-move-cursor ()
-  "Jump the cursor to the other window."
+  "Move the cursor to the next window.
+This is the same as `other-window' with argument 1."
   (interactive) (other-window 1))
 
 ;; From the emasc lisp book written by Yuuji Hirose.
 (defun gams-lst-resize-frame ()
-  "Resize the frame by key.
+  "Resize the selected frame with keys.
 
-n - Widen vertically
-p - Narrow vertically
-f - Widen horizontally
-b - Narrow horizontally
+n - Make the frame one line taller
+p - Make the frame one line shorter
+f - Make the frame one column wider
+b - Make the frame one column narrower
 Any other key - quit
 
-To put Control key simultaneously makes movement faster."
+If the Control key is held down with these keys, the size changes
+by 5."
   (interactive)
   (let (key
         (width (frame-width))
@@ -6756,15 +7078,16 @@ To put Control key simultaneously makes movement faster."
 
 ;;; From the emacs lisp book written by Yuuji Hirose.
 (defun gams-lst-move-frame ()
-  "Move the frame by key.
+  "Move the selected frame with keys.
 
-n - Move upward
-p - Move downward
-f - Move rightward
-b - Move leftward
+n - Move down by 10 pixels
+p - Move up by 10 pixels
+f - Move right by 10 pixels
+b - Move left by 10 pixels
 Any other key - quit
 
-To put Control key simultaneously makes movement faster."
+If the Control key is held down with these keys, the frame moves by
+20 pixels.  The top and left positions are kept at 5 or more."
   (interactive)
   (let (key
         (top (cdr (assoc 'top (frame-parameters nil))))
@@ -6796,11 +7119,21 @@ To put Control key simultaneously makes movement faster."
     (message "End...")))
 
 (defun gams-lst-scroll (&optional down num page)
-  "Command for scrolling.
+  "Scroll one or two windows.
+This is the common function of the commands `gams-lst-scroll-1' etc.
 
-If DOWN is non-nil, scroll down.
-NUM mean scroll type (nil, 2, or d).
-If PAGE is non-nil, page scroll."
+If DOWN is non-nil, scroll down; otherwise scroll up.
+If PAGE is non-nil, scroll by a page; otherwise scroll by one line.
+NUM chooses the windows to scroll: nil, \"2\", or \"d\".
+
+In a GAMS-LST or GAMS-LXI-VIEW buffer, nil means the selected
+window, \"2\" means the next window, and \"d\" means both of them.
+If there is only one window, the selected window is scrolled.
+
+In other buffers, such as GAMS-OUTLINE and GAMS-LXI buffers, nil
+means the next window, \"2\" means the window after it, and \"d\"
+means both of them.  If there are only two windows, the next window
+is scrolled.  Then the key help is shown in the echo area."
   (interactive)
   (let ((cur-win (selected-window))
         (win-num (gams-count-win))
@@ -6910,75 +7243,96 @@ If PAGE is non-nil, page scroll."
 
 ;;; line scroll.
 (defun gams-lst-scroll-1 ()
-  "Scroll the LST buffer by one unit."
+  "Scroll the first LST window up one line.
+In a GAMS-LST buffer, this is the selected window.  In a
+GAMS-OUTLINE buffer, this is the next window.  See `gams-lst-scroll'."
   (interactive)
   (gams-lst-scroll))
 
 (defun gams-lst-scroll-down-1 ()
-  "Scroll the LST buffer downward by one unit."
+  "Scroll the first LST window down one line.
+In a GAMS-LST buffer, this is the selected window.  In a
+GAMS-OUTLINE buffer, this is the next window.  See `gams-lst-scroll'."
   (interactive)
   (gams-lst-scroll t))
 
 (defun gams-lst-scroll-2 ()
-  "Scroll the LST buffer by two units."
+  "Scroll the second LST window up one line.
+In a GAMS-LST buffer, this is the next window.  In a GAMS-OUTLINE
+buffer, this is the window after the next.  See `gams-lst-scroll'."
   (interactive)
   (gams-lst-scroll nil "2"))
 
 (defun gams-lst-scroll-down-2 ()
-  "Scroll the LST buffer downward by two units."
+  "Scroll the second LST window down one line.
+In a GAMS-LST buffer, this is the next window.  In a GAMS-OUTLINE
+buffer, this is the window after the next.  See `gams-lst-scroll'."
   (interactive)
   (gams-lst-scroll t "2"))
 
 (defun gams-lst-scroll-double ()
-  "Scroll the LST buffer by the \"double\" amount."
+  "Scroll both the first and the second LST windows up one line.
+See `gams-lst-scroll-1', `gams-lst-scroll-2', and `gams-lst-scroll'."
   (interactive)
   (gams-lst-scroll nil "d"))
 
 (defun gams-lst-scroll-down-double ()
-  "Scroll the LST buffer downward by the \"double\" amount."
+  "Scroll both the first and the second LST windows down one line.
+See `gams-lst-scroll-1', `gams-lst-scroll-2', and `gams-lst-scroll'."
   (interactive)
   (gams-lst-scroll t "d"))
 
 ;;; Page scroll
 (defun gams-lst-scroll-page-1 ()
-  "Scroll one page upward in the LST buffer."
+  "Scroll the first LST window up a page.
+This is the page version of `gams-lst-scroll-1'."
   (interactive)
   (gams-lst-scroll nil nil t))
 
 (defun gams-lst-scroll-page-down-1 ()
-  "Scroll one page downward in the LST buffer."
+  "Scroll the first LST window down a page.
+This is the page version of `gams-lst-scroll-down-1'."
   (interactive)
   (gams-lst-scroll t nil t))
 
 (defun gams-lst-scroll-page-2 ()
-  "Scroll two pages upward in the LST buffer."
+  "Scroll the second LST window up a page.
+This is the page version of `gams-lst-scroll-2'."
   (interactive)
   (gams-lst-scroll nil "2" t))
 
 (defun gams-lst-scroll-page-down-2 ()
-  "Scroll two pages downward in the LST buffer."
+  "Scroll the second LST window down a page.
+This is the page version of `gams-lst-scroll-down-2'."
   (interactive)
   (gams-lst-scroll t "2" t))
 
 (defun gams-lst-scroll-page-double ()
-  "Scroll the \"double\" page amount upward in the LST buffer."
+  "Scroll both the first and the second LST windows up a page.
+This is the page version of `gams-lst-scroll-double'."
   (interactive)
   (gams-lst-scroll nil "d" t))
 
 (defun gams-lst-scroll-page-down-double ()
-  "Scroll the \"double\" page amount downward in the LST buffer."
+  "Scroll both the first and the second LST windows down a page.
+This is the page version of `gams-lst-scroll-down-double'."
   (interactive)
   (gams-lst-scroll t "d" t))
 
 (defvar gams-ifs-lst-buffer nil
-  "GAMS LST buffer associated with the Include File Summary window.")
+  "The name of the LST buffer of the Include File Summary buffer.
+It is buffer-local in each Include File Summary buffer.")
 (setq-default gams-ifs-lst-buffer nil)
 
 ;; Added `gams-lst-file-summary' command to GAMS-LST mode. This command shows
 ;; the include file summary.
 
 (defun gams-lst-file-summary-display-list (buf falist)
-  "Display FALIST for BUF in the Include File Summary buffer."
+  "Insert the include file list FALIST into the current buffer.
+BUF is the name of the LST buffer.  FALIST is the list returned by
+`gams-lst-create-file-list'.  Each entry is inserted as a line, and
+the entry itself is stored in the text property `:data' of the line.
+Then turn on `gams-ifs-mode' and set `gams-ifs-lst-buffer' to BUF."
   (setq buffer-read-only nil)
   (erase-buffer)
   (goto-char (point-min))
@@ -7019,7 +7373,8 @@ If PAGE is non-nil, page scroll."
   (setq gams-ifs-lst-buffer buf))
 
 (defun gams-ifs-quit ()
-  "Quit the Include File Summary mode."
+  "Kill the Include File Summary buffer and return to the LST buffer.
+Other windows are deleted."
   (interactive)
   (let ((ifs-buf (current-buffer))
         (lst-buf gams-ifs-lst-buffer))
@@ -7028,13 +7383,18 @@ If PAGE is non-nil, page scroll."
     (delete-other-windows)))
 
 (defun gams-ifs-return-to-lst ()
-  "Back to the gms file from the Include File Summary mode."
+  "Switch to the LST buffer from the Include File Summary buffer.
+The Include File Summary buffer is not killed."
   (interactive)
   (let ((lst-buf gams-ifs-lst-buffer))
     (switch-to-buffer lst-buf)))
 
 (defun gams-lst-file-summary ()
-  "Display the Include File Summary."
+  "Show the Include File Summary of the LST file in another window.
+The list of include files is made from the \"Include File Summary\"
+parts of the LST file.  In the summary buffer, RET opens the file on
+the current line.  If the summary buffer already exists, it is shown
+again without being updated."
   (interactive)
   (let* ((cur-buf (buffer-name))
          (buf-name (concat "*Include File Summary of " cur-buf "*"))
@@ -7050,7 +7410,9 @@ If PAGE is non-nil, page scroll."
       (gams-lst-file-summary-display-list cur-buf f-alist))))
 
 (defun gams-ifs-open-file ()
-  "Open the file under the cursor."
+  "Open the include file on the current line.
+Leading dots, which show the nesting level, are removed from the
+file name."
   (interactive)
   (let (data fname)
     (setq data (get-text-property (point) :data))
@@ -7065,9 +7427,9 @@ If PAGE is non-nil, page scroll."
 
       (if (file-exists-p fname)
           (find-file fname)
-        (message (format "%s does not exist!" fname))))))
+        (message "%s does not exist!" fname)))))
 
-(defvar gams-ifs-mode-map (make-keymap) "Keymap.")
+(defvar gams-ifs-mode-map (make-keymap) "Keymap for `gams-ifs-mode'.")
 (let ((map gams-ifs-mode-map))
   (define-key map "\r" 'gams-ifs-open-file)
   (define-key map "q" 'gams-ifs-quit)
@@ -7076,16 +7438,27 @@ If PAGE is non-nil, page scroll."
   (define-key map "p" 'previous-line))
 
 (defun gams-ifs-mode ()
-  "GAMS Include File Summary mode."
+  "Major mode for the Include File Summary buffer of an LST file.
+The buffer is made by `gams-lst-file-summary'.
+
+\\{gams-ifs-mode-map}"
   (kill-all-local-variables)
   (setq major-mode 'gams-ifs-mode)
   (setq mode-name "GAMS-IFS")
   (use-local-map gams-ifs-mode-map)
   (make-local-variable 'gams-ifs-lst-buffer)
-  (setq truncate-lines t))
+  (setq truncate-lines t)
+  (run-mode-hooks))
 
 (defun gams-lst-create-file-list ()
-  "Return an alist describing include files in the current buffer."
+  "Return the list of include files in the current LST buffer.
+The list is made from the \"Include File Summary\" parts of the LST
+file.  Each element is a list of strings
+
+  (SEQ GLOBAL TYPE PARENT LOCAL FILENAME)
+
+that holds the columns of the summary.  A file name that continues
+on the following lines is joined."
   (let (f-alist
         col-fn v-seq
         v-gol v-type v-pare
@@ -7137,10 +7510,22 @@ If PAGE is non-nil, page scroll."
               (forward-line 1))))))
     (reverse f-alist)))
 
-(defvar gams-align-dummy-heading-item "xyz0abc1")
+(defvar gams-align-dummy-heading-item "xyz0abc1"
+  "A dummy string temporarily inserted for aligning tables.
+`gams-align-table-block' inserts it at the beginning of the heading
+line, so that the column headings are aligned with the data columns.
+It is replaced with spaces after aligning.")
 
 (defun gams-align-block (beg end)
-  "Align the region between BEG and END according to GAMS syntax."
+  "Align the region between BEG and END.
+Ask for the type of the block:
+
+  t  A TABLE block.  See `gams-align-table-block'.
+  o  Another block.  See `gams-align-other-block'.
+
+For a TABLE block (and for an MPSGE block, type m), also ask for the
+amount of spacing between columns, and store it in
+`gams-align-default-spacing'."
   (interactive
    (append
     (list (region-beginning) (region-end))))
@@ -7159,7 +7544,7 @@ If PAGE is non-nil, page scroll."
                      (format "Amount of spacing (default value = %s): "
                              gams-align-default-spacing)
                      nil nil (number-to-string gams-align-default-spacing)))))
-        (when sp
+        (unless (equal type ?o)
           (setq gams-align-default-spacing sp))
         (cond
          ((equal type ?m)
@@ -7170,8 +7555,11 @@ If PAGE is non-nil, page scroll."
           (gams-align-other-block beg end)))))))
 
 (defun gams-align-table-block (beg end sp)
-  "Align a GAMS TABLE block between BEG and END.
-SP is the spacing used between columns."
+  "Align the columns of a GAMS TABLE block between BEG and END.
+If the block starts with \"table\", that line is not changed.  In the
+other lines, indentation is removed, and each run of spaces and tabs
+is replaced with one space.  Then the columns are right-justified,
+and SP is the spacing between columns."
   (let (rule)
     (unwind-protect
         (progn
@@ -7209,21 +7597,12 @@ SP is the spacing used between columns."
           (goto-char (point-min)))
       (widen))))
 
-(defun gams-align-return-point-mpsge (limit)
-  "Return the spacing region before \\=\"!\\=\" up to LIMIT.
-This is used when aligning MPSGE blocks."
-  (let (beg end flag)
-    (when (re-search-forward "\\([ \t]+\\)!" limit t)
-      (throw 'found t)
-      (setq flag t)
-      (setq beg (match-beginning 1)
-            end (match-end 1))
-      (store-match-data (list beg end))
-      (goto-char end))
-    flag))
-
 (defun gams-align-mpsge-block (beg end sp)
-  "Align an MPSGE block bounded by BEG and END using spacing SP."
+  "Align an MPSGE block between BEG and END.
+Each run of spaces and tabs is replaced with one space, except right
+after \"+\".  Then fields such as \"O:\" and
+\"I:\", and the fields of continuation lines that start with \"+\",
+are aligned with spacing SP.  Finally the block is indented again."
   (let (rule rule2)
     (setq rule
           (list (list nil
@@ -7260,7 +7639,10 @@ This is used when aligning MPSGE blocks."
       (widen))))
 
 (defun gams-align-other-block (beg end)
-  "Align a non-table, non-MPSGE block between BEG and END."
+  "Align a block other than a TABLE block between BEG and END.
+Each run of spaces and tabs is replaced with one space, except in
+comment lines, and indentation is removed.  Then the first \"=\" in
+each line is aligned, and the block is indented again."
   (let (rule)
     (unwind-protect
         (progn
@@ -7301,10 +7683,14 @@ This is used when aligning MPSGE blocks."
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (defvar gams-template-file-already-loaded nil
-  "Non-nil if the template file was already loaded.")
+  "Non-nil means that the template file has already been loaded.
+The templates in `gams-template-file' are then stored in
+`gams-user-template-alist'.")
 
 (defvar gams-user-template-alist nil
-  "Alist describing the registered GAMS templates.")
+  "The alist of the registered templates.
+Each element is (NAME . CONTENT), where NAME and CONTENT are strings.
+It is read from and saved to `gams-template-file'.")
 (defconst gams-temp-buffer "*GAMS Template List*"
   "Name of the buffer showing template entries.")
 (defconst gams-temp-edit-buffer "*GAMS Template Edit*"
@@ -7312,58 +7698,100 @@ This is used when aligning MPSGE blocks."
 (defconst gams-temp-cont-buffer "*GAMS Template Content*"
   "Name of the buffer displaying template contents.")
 (defvar gams-prog-file-buff nil
-  "Buffer containing the originating GAMS program file.")
+  "The buffer from which GAMS-TEMPLATE mode was started.
+A template is inserted into this buffer.  It is buffer-local in the
+template list buffer.")
 (defvar gams-user-template-alist-init nil
-  "Initial value of `gams-user-template-alist'.")
-(defvar gams-user-template-alist-init-alt nil
-  "Alternate initial template alist used for rollback.")
+  "A copy of `gams-user-template-alist' when it was last loaded or saved.
+It is used to tell whether the template list has been changed.")
 
-(defvar gams-add-template-file nil
-  "Path to the template file being added.")
-(setq-default gams-add-template-file nil)
+(defvar gams-temp-edit-name nil
+  "The name of the template edited in the GAMS-TEMPLATE-EDIT buffer.
+It is the default of the name asked for when the template is saved,
+and nil for a new template.  It is buffer-local in the
+GAMS-TEMPLATE-EDIT buffer.")
+(setq-default gams-temp-edit-name nil)
+
+(defvar gams--template-file-hash nil
+  "Digest of the template file at the last successful load or save.")
+
+(defun gams--template-buffer-hash ()
+  "Return a digest of the decoded template text in the current buffer."
+  (secure-hash 'sha256 (encode-coding-string (buffer-string) 'utf-8-unix)))
+
+(defun gams--template-unclosed-line ()
+  "Return the line of the innermost unclosed string or parenthesis.
+The whole current buffer is checked with the current syntax table.
+Return nil if nothing is left open at the end of the buffer."
+  (let* ((state (parse-partial-sexp (point-min) (point-max)))
+         (pos (or (and (nth 3 state) (nth 8 state))
+                  (nth 1 state))))
+    (and pos (line-number-at-pos pos))))
 
 (defun gams-temp-load-template-file (file)
-  "FILE is `gams-template-file'."
-  (condition-case err
-      (progn
-        (set-buffer (get-buffer-create " *gams-temporary*"))
-        (erase-buffer)
-        (insert-file-contents file)
-        (goto-char (point-min))
-        (setq gams-user-template-alist
-              (with-demoted-errors "Error reading gams-template-file: %S"
-                (car (read-from-string
-                      (buffer-substring (point-min) (point-max))))))
-        (setq gams-user-template-alist-init
-              (with-demoted-errors "Error reading gams-template-file: %S"
-                (car (read-from-string
-                      (buffer-substring (point-min) (point-max))))))
-        (setq gams-template-file-already-loaded t))
-    (error
-     (message "Error(s) in %s!  Need to check; %s"
-              file (error-message-string err))
-     (sleep-for 1))))
+  "Read the template list from FILE and make it the current list.
+FILE must contain one list whose elements are (NAME . CONTENT), where
+NAME and CONTENT are strings.  Otherwise signal an error and do not
+change the current list.  On success, set `gams-user-template-alist'
+and `gams-user-template-alist-init', and mark the template file as
+loaded."
+  (with-temp-buffer
+    (insert-file-contents file)
+    (with-syntax-table emacs-lisp-mode-syntax-table
+      (let* ((templates
+              (condition-case err
+                  ;; Bind `read-circle' only around `read'.  The
+                  ;; validation below may autoload cl-extra, which
+                  ;; cannot be loaded while `read-circle' is nil.
+                  (let ((read-circle nil))
+                    (read (current-buffer)))
+                ;; The data of these read errors do not tell the line.
+                ;; The file is one list, so the line where the list
+                ;; begins is not useful either.
+                (end-of-file
+                 (let ((line (gams--template-unclosed-line)))
+                   (if line
+                       (error "Invalid template file %s: the parenthesis or string at line %d is not closed"
+                              file line)
+                     (error "Invalid template file %s: no template list is found"
+                            file))))
+                (invalid-read-syntax
+                 (error "Invalid template file %s: invalid read syntax %S at line %d"
+                        file (nth 1 err)
+                        (if (natnump (nth 2 err))
+                            (nth 2 err)
+                          (line-number-at-pos))))
+                (error (error "Invalid template file %s: %s"
+                              file (error-message-string err))))))
+        (forward-comment (point-max))
+        (unless (and (eobp) (listp templates)
+                     (ignore-errors (cl-list-length templates))
+                     (cl-every (lambda (entry)
+                                 (and (consp entry) (stringp (car entry))
+                                      (stringp (cdr entry))))
+                               templates))
+          (error "Invalid template data in %s" file))
+        (setq gams--template-file-hash (gams--template-buffer-hash)
+              gams-user-template-alist-init (copy-tree templates)
+              gams-user-template-alist templates
+              gams-template-file-already-loaded t)))))
 
 (defun gams-template ()
-  "Start the GAMS-TEMPLATE mode."
+  "Start GAMS-TEMPLATE mode to insert a registered template.
+If the templates have not been loaded yet, load them from
+`gams-template-file'.  If that file does not exist, ask whether to
+create it.  The current window configuration is restored when
+GAMS-TEMPLATE mode is quit."
   (interactive)
   (let ((file (expand-file-name gams-template-file))
         (cur-buf (current-buffer))
         flag)
-    (if (not (file-exists-p file))
-        (progn
-          (message
-           (format "Template file `%s' does not exist. Create it? type `y' if yes." file))
-          (let (key)
-            (setq key (read-char))
-            (if (not (equal key 121))
-                (setq flag t)
-              (setq gams-user-template-alist nil)
-              (setq gams-user-template-alist-init nil)
-              (setq gams-template-file-already-loaded t)
-              (gams-temp-create-template-file file nil))))
-      (when (not gams-template-file-already-loaded)
-        (gams-temp-load-template-file file)))
+    (unless gams-template-file-already-loaded
+      (cond ((file-exists-p file)
+             (gams-temp-load-template-file file))
+            ((y-or-n-p (format "Template file %s does not exist.  Create it? " file))
+             (gams-temp-create-template-file file nil))
+            (t (setq flag t))))
     (when (not flag)
       (let* ((temp-buffer (get-buffer-create gams-temp-buffer)))
         ;; Store window configuration.
@@ -7390,6 +7818,7 @@ This is used when aligning MPSGE blocks."
   (define-key map "l"     'gams-temp-scdown)
   (define-key map "?"     'gams-temp-help)
   (define-key map "o"     'gams-temp-write-alist-to-file)
+  (define-key map "f"     'gams-temp-change-template-file)
   (define-key map "p"     'gams-temp-prev)
   (define-key map "n"     'gams-temp-next)
   (define-key map [up]     'gams-temp-prev)
@@ -7416,38 +7845,44 @@ This is used when aligning MPSGE blocks."
     "--"
     ["Show help" gams-temp-help t]
     ["Save" gams-temp-write-alist-to-file t]
+    ["Switch to another template file" gams-temp-change-template-file t]
     "--"
     ["Show the previous template" gams-temp-prev t]
     ["Show the next template" gams-temp-next t]))
 
-(defvar gams-temp-window-configuration nil)
+(defvar gams-temp-window-configuration nil
+  "The window configuration saved before a template is added or edited.
+`gams-temp-add' and `gams-temp-reedit' save it, and
+`gams-temp-edit-quit' restores it.")
 
 ;; GAMS-TEMPLATE mode.
 (defun gams-template-mode ()
-  "The GAMS-TEMPLATE mode (a mode for template handling).
-
-BUFF-NAME is the name of the current LST file buffer.
+  "Major mode for selecting and managing templates.
+This mode is started by `gams-template'.  The buffer shows the list
+of the registered templates, and the content of the template on the
+current line is shown in another window.
 
 The following commands are available in this mode.
 
-\\[gams-temp-show-cont]                     Show a content of a template.
-\\[gams-temp-exit]                          Insert a template.
-\\[gams-temp-quit]                          Quit.
-\\[gams-temp-add]                           Add a new template.
+\\<gams-template-mode-map>\\[gams-temp-show-cont]     Show the content of a template.
+\\[gams-temp-exit]     Insert a template into the program file.
+\\[gams-temp-quit]       Quit.
+\\[gams-temp-add]       Add a new template.
 
-\\[gams-temp-delete]                        Delete a template.
-\\[gams-temp-reedit]                        Re-edit a template.
-\\[gams-temp-rename]                        Rename a template.
-\\[gams-temp-up]                            Move a template up.
-\\[gams-temp-down]                          Move a template down.
+\\[gams-temp-delete]       Delete a template.
+\\[gams-temp-reedit]       Re-edit a template.
+\\[gams-temp-rename]       Rename a template.
+\\[gams-temp-up]       Move a template up.
+\\[gams-temp-down]       Move a template down.
 
-\\[gams-temp-gms]                           Back to the gms file buffer.
-\\[gams-temp-scroll](\\[gams-temp-scdown])  Scroll up (down) *Template Content* buffer.
-\\[gams-temp-help]                          Show this help.
-\\[gams-temp-write-alist-to-file]           Save the content of `gams-user-template-alist'.
+\\[gams-temp-gms]       Back to the gms file buffer.
+\\[gams-temp-scroll](\\[gams-temp-scdown])    Scroll up (down) the template content window.
+\\[gams-temp-help]       Show this help.
+\\[gams-temp-write-alist-to-file]       Save the template list to `gams-template-file'.
+\\[gams-temp-change-template-file]       Switch to another template file.
 
-\\[gams-temp-prev]                          Show the previous template.
-\\[gams-temp-next]                          Show the next template."
+\\[gams-temp-prev]       Show the previous template.
+\\[gams-temp-next]       Show the next template."
   (kill-all-local-variables)
   (setq mode-name "GAMS-TEMPLATE"
         major-mode 'gams-template-mode)
@@ -7460,15 +7895,21 @@ The following commands are available in this mode.
   (if gams-user-template-alist
       (gams-temp-select-key)
     (gams-temp-show-message))
-  (setq buffer-read-only t))
+  (setq buffer-read-only t)
+  (run-mode-hooks))
 
 (defun gams-temp-select-key ()
-  "Show key assignments in the GAMS-TEMPLATE mode."
+  "Show the main keys of GAMS-TEMPLATE mode in the echo area."
   (message
    (format "[?]=help,[p]rev,[n]ext,[ ]=show,[g]ms,[q]uit,ENT=insert,[a]dd,[e]dit,[d]elete,[k/l]=scroll")))
 
 (defun gams-temp-show-list ()
-  "Insert template list in the *Template List* buffer."
+  "Insert the list of templates into the current buffer.
+The buffer is erased first.  The first line is the heading
+\"[Template list]\", and each of the following lines shows a number
+and the name of a template.  The buffer is narrowed so that the last
+empty line is hidden.  If no template is registered, show a message
+instead."
   (save-excursion
     (let ((temp-alist gams-user-template-alist)
           (buffer-read-only nil)
@@ -7503,7 +7944,9 @@ The following commands are available in this mode.
            " `a'=add, `q'=quit, `?'=help.")))
 
 (defun gams-temp-show-cont ()
-  "Show the content of a template in the *Template Content* buffer."
+  "Show the content of the template on the current line.
+The content is shown in the buffer `gams-temp-cont-buffer' in
+another window.  The cursor stays in the template list."
   (interactive)
   (let ((curr-buf (current-buffer))
         (temp-buf (get-buffer-create gams-temp-cont-buffer))
@@ -7524,13 +7967,14 @@ The following commands are available in this mode.
               (gams-temp-select-key)))
       (gams-temp-show-message))))
 
-(defvar gams-temp-cont-mode-map (make-keymap))
+(defvar gams-temp-cont-mode-map (make-keymap)
+  "Keymap for GAMS-TEMPLATE-CONTENT mode.")
 ;; Key assignment.
 (let ((map gams-temp-cont-mode-map))
   (define-key map "q" 'gams-temp-cont-back-to-list))
 
 (defun gams-temp-cont-back-to-list ()
-  "Return from the template content buffer to the list buffer."
+  "Switch from the template content buffer to the template list buffer."
   (interactive)
   (switch-to-buffer gams-temp-buffer))
 
@@ -7541,7 +7985,9 @@ The following commands are available in this mode.
     ["Switch back to the TEMPLATE LIST buffer" gams-temp-cont-back-to-list t]))
 
 (defun gams-temp-cont-mode ()
-  "The mode for *Template Content* buffer."
+  "Major mode for the buffer that shows the content of a template.
+The buffer is read-only.  If `gams-template-cont-color' is non-nil,
+the content is fontified as GAMS code."
   (kill-all-local-variables)
   (setq major-mode 'gams-temp-cont-mode)
   (setq mode-name "Content")
@@ -7578,10 +8024,12 @@ The following commands are available in this mode.
         (font-lock-ensure)
       (if (equal gams-font-lock-keywords nil)
           (font-lock-mode -1))))
-  (setq buffer-read-only t)) ;;
+  (setq buffer-read-only t)
+  (run-mode-hooks)) ;;
 
 (defun gams-temp-get-name ()
-  "Get a name of a template on the current line."
+  "Return the name of the template on the current line.
+Return nil if the current line does not show a template."
   (interactive)
   (save-excursion
     (let ((point-a (line-end-position))
@@ -7593,13 +8041,13 @@ The following commands are available in this mode.
       temp-na)))
 
 (defun gams-temp-scroll ()
-  "Scroll up *Template Content* buffer."
+  "Scroll the template content window up one line."
   (interactive)
   (scroll-other-window 1)
   (gams-temp-select-key))
 
 (defun gams-temp-scdown ()
-  "Scroll down *Template Content* buffer."
+  "Scroll the template content window down one line."
   (interactive)
   (scroll-other-window-down 1)
   (gams-temp-select-key))
@@ -7610,7 +8058,10 @@ The following commands are available in this mode.
   (describe-function 'gams-template-mode))
 
 (defun gams-temp-quit ()
-  "Quit the GAMS-TEMPLATE mode."
+  "Quit GAMS-TEMPLATE mode without inserting a template.
+If `gams-save-template-change' is non-nil, save the template list
+first.  Kill the template buffers and restore the window
+configuration saved by `gams-template'."
   (interactive)
   (if gams-save-template-change
       (gams-temp-write-alist-to-file))
@@ -7624,7 +8075,7 @@ The following commands are available in this mode.
   (set-window-configuration gams-temp-window))
 
 (defun gams-temp-next ()
-  "Display the next template."
+  "Move to the next template and show its content."
   (interactive)
   (let ((sig-max-num (length gams-user-template-alist))
         (cline (1- (count-lines (point-min) (+ 1 (point))))))
@@ -7637,7 +8088,7 @@ The following commands are available in this mode.
       (gams-temp-show-message))))
 
 (defun gams-temp-prev ()
-  "Display the previous template."
+  "Move to the previous template and show its content."
   (interactive)
   (if gams-user-template-alist
       (progn
@@ -7648,7 +8099,8 @@ The following commands are available in this mode.
     (gams-temp-show-message)))
 
 (defun gams-temp-gms ()
-  "Show the gms file."
+  "Show the program file buffer in another window.
+The cursor stays in the template list."
   (interactive)
   (let ((temp-buf (current-buffer)))
     (pop-to-buffer gams-prog-file-buff)
@@ -7656,7 +8108,11 @@ The following commands are available in this mode.
     (gams-temp-select-key)))
 
 (defun gams-temp-internal (temp)
-  "Insert TEMP (a template string) into the current buffer."
+  "Insert the template string TEMP at point.
+The first `gams-template-mark' in the inserted text is removed (see
+`gams-temp-replace').  Return the position of the removed mark, or
+the position where TEMP was inserted if TEMP has no mark.  Return
+nil if TEMP is nil or empty."
   (let (point-a point-b)
     (if temp
         (if (string= temp "")
@@ -7671,7 +8127,10 @@ The following commands are available in this mode.
       nil)))
 
 (defun gams-temp-exit ()
-  "Insert a template into a buffer."
+  "Insert the template on the current line into the program file buffer.
+Kill the template buffers and restore the window configuration saved
+by `gams-template'.  If the template contains `gams-template-mark',
+the cursor is moved to the place of the mark."
   (interactive)
   (let* ((temp-name (gams-temp-get-name))
          (temp-cont (cdr (assoc temp-name gams-user-template-alist)))
@@ -7690,14 +8149,19 @@ The following commands are available in this mode.
       (when po (goto-char po)))))
 
 (defun gams-temp-add ()
-  "Add a new template."
+  "Open a GAMS-TEMPLATE-EDIT buffer to write a new template.
+See `gams-template-edit-mode'."
   (interactive)
+  (setq gams-temp-window-configuration (current-window-configuration))
   ;; kill template buffers.
   (kill-buffer gams-temp-cont-buffer)
+  (pop-to-buffer gams-temp-edit-buffer)
   (gams-template-edit-mode))
 
 (defun gams-temp-reedit ()
-  "Re-edit already registered templates."
+  "Edit the template on the current line.
+The content is opened in a GAMS-TEMPLATE-EDIT buffer.  See
+`gams-template-edit-mode'."
   (interactive)
   (let ((temp-name (gams-temp-get-name)))
     (setq gams-temp-window-configuration
@@ -7710,10 +8174,11 @@ The following commands are available in this mode.
     (rename-buffer gams-temp-edit-buffer)
     ;; Switch to gams-template-edit-mode mode.
     (gams-template-edit-mode)
-    (setq gams-add-template-file temp-name)))
+    (setq gams-temp-edit-name temp-name)))
 
 (defun gams-temp-rename ()
-  "Rename already registered templates."
+  "Rename the template on the current line.
+If `gams-save-template-change' is non-nil, save the template list."
   (interactive)
   (let* ((buffer-read-only nil)
          (temp-alist gams-user-template-alist)
@@ -7732,16 +8197,15 @@ The following commands are available in this mode.
       (gams-temp-show-cont))))
 
 (defun gams-temp-delete ()
-  "Delete existing templates."
+  "Delete the template on the current line.
+Ask for confirmation with `y-or-n-p' first.  If
+`gams-save-template-change' is non-nil, save the template list."
   (interactive)
   (when gams-user-template-alist
     (let ((temp-name (gams-temp-get-name))
-          (line-num (count-lines (point-min) (+ 1 (point))))
-          key)
+          (line-num (count-lines (point-min) (+ 1 (point)))))
       ;; Delete.
-      (message (format "Do you really want to delete `%s'?  Type `y' if yes." temp-name))
-      (setq key (read-char))
-      (when (equal key ?y)
+      (when (y-or-n-p (format "Delete the template `%s'? " temp-name))
         (forward-line 1)
         (gams-template-processing "del" temp-name)
         (gams-temp-show-list)
@@ -7750,7 +8214,8 @@ The following commands are available in this mode.
         (gams-temp-show-cont)))))
 
 (defun gams-temp-up ()
-  "Move up a template."
+  "Move the template on the current line up one place in the list.
+If `gams-save-template-change' is non-nil, save the template list."
   (interactive)
   (when gams-user-template-alist
     (let ((temp-name (gams-temp-get-name))
@@ -7760,7 +8225,9 @@ The following commands are available in this mode.
       (if (equal 1 line-num)
           nil
         (setq gams-user-template-alist
-              (gams-temp-alist-change temp-alist temp-name)))
+              (gams-temp-alist-change temp-alist temp-name))
+        (when gams-save-template-change
+          (gams-temp-write-alist-to-file)))
       (gams-temp-show-list)
       (goto-char (point-min))
       (forward-line (- line-num 2))
@@ -7768,7 +8235,8 @@ The following commands are available in this mode.
       (recenter))))
 
 (defun gams-temp-down ()
-  "Move down a template."
+  "Move the template on the current line down one place in the list.
+If `gams-save-template-change' is non-nil, save the template list."
   (interactive)
   (when gams-user-template-alist
     (let ((temp-name (gams-temp-get-name))
@@ -7779,7 +8247,9 @@ The following commands are available in this mode.
       (if (equal sig-max-num line-num)
           nil
         (setq gams-user-template-alist
-              (gams-temp-alist-change temp-alist temp-name t)))
+              (gams-temp-alist-change temp-alist temp-name t))
+        (when gams-save-template-change
+          (gams-temp-write-alist-to-file)))
       (gams-temp-show-list)
       (goto-char (point-min))
       (forward-line (1+ line-num))
@@ -7793,7 +8263,7 @@ The following commands are available in this mode.
    (format "Edit the template: C-cC-s=save and exit, C-xC-s=save, C-xk=quit, C-xh=help")))
 
 ; key assignment.
-(defvar gams-template-edit-map (make-keymap) "Keymap for `gams-template-edit'.")
+(defvar gams-template-edit-map (make-keymap) "Keymap for `gams-template-edit-mode'.")
 (defun gams-temp-edit-key-update ()
   "Populate `gams-template-edit-map' with template editing bindings."
   (let ((map gams-template-edit-map))
@@ -7838,46 +8308,43 @@ The following commands are available in this mode.
 (gams-temp-edit-key-update)
 
 (defun gams-edit-temp-prev (&optional n)
-  "Move to the previous line.
-With optional N, move back N lines."
+  "Move back N lines (default 1) in GAMS-TEMPLATE-EDIT mode.
+Then show the keys of GAMS-TEMPLATE-EDIT mode in the echo area."
   (interactive "p")
   (forward-line (* -1 n))
   (gams-temp-add-key))
 
 (defun gams-edit-temp-next (&optional n)
-  "Move to the next line.
-With optional N, move forward N lines."
+  "Move forward N lines (default 1) in GAMS-TEMPLATE-EDIT mode.
+Then show the keys of GAMS-TEMPLATE-EDIT mode in the echo area."
   (interactive "p")
   (forward-line n)
   (gams-temp-add-key))
 
 (defun gams-edit-temp-forward (&optional n)
-  "Move point right N characters (left if N is negative).
-On reaching end of buffer, stop and signal error."
+  "Move point forward N characters (backward if N is negative).
+Then show the keys of GAMS-TEMPLATE-EDIT mode in the echo area.
+On reaching the end of the buffer, stop and signal an error."
   (interactive "p")
   (forward-char n)
   (gams-temp-add-key))
 
 (defun gams-edit-temp-backward (&optional n)
-  "Move point left N characters (right if N is negative).
-On attempt to pass beginning or end of buffer, stop and signal error."
+  "Move point backward N characters (forward if N is negative).
+Then show the keys of GAMS-TEMPLATE-EDIT mode in the echo area.
+On attempt to pass the beginning or end of the buffer, stop and
+signal an error."
   (interactive "p")
   (forward-char (* -1 n))
   (gams-temp-add-key))
 
 (defun gams-edit-temp-show-gms ()
-  "Display the associated .gms file beside the template list."
+  "Show the program file buffer in another window.
+The cursor stays in the GAMS-TEMPLATE-EDIT buffer."
   (interactive)
   (delete-other-windows)
   (pop-to-buffer gams-temp-buffer)
   (switch-to-buffer gams-prog-file-buff)
-  (other-window 1))
-
-(defun gams-template-show-temp-list ()
-  "Show the template list buffer next to the current buffer."
-  (interactive)
-  (delete-other-windows)
-  (pop-to-buffer gams-temp-buffer)
   (other-window 1))
 
 ;;; Menu for GAMS-TEMPLATE-EDIT mode.
@@ -7898,26 +8365,27 @@ On attempt to pass beginning or end of buffer, stop and signal error."
     ["Insert a comment template" gams-insert-comment t]))
 
 (define-derived-mode gams-template-edit-mode prog-mode "TEMPLATE-EDIT"
-  "Edit a template.
+  "Major mode for editing a template.
+This mode is started by `gams-temp-add' and `gams-temp-reedit'.
+When the template is saved, its name is asked for.  Put
+`gams-template-mark' where the cursor should be after the template
+is inserted.
 
-FILE is a file name.  It is used for `gams-temp-reedit'.
+Key bindings are almost the same as in GAMS mode.
 
-Key-bindings are almost the same as GAMS mode.
+\\[gams-temp-edit-save] - Save a template.
+\\[gams-temp-edit-save-and-exit] - Save a template and exit.
+\\[gams-temp-edit-quit] - Quit without saving.
+\\[gams-edit-temp-show-gms] - Show the program file buffer.
+\\[gams-temp-edit-help] - Show this help.
 
-'\\[gams-temp-edit-save] - Save a template.
-'\\[gams-temp-edit-save-and-exit] - Save a template and exit.
-'\\[gams-temp-edit-quit] - Quit.
-'\\[gams-edit-temp-show-gms] - Back to gms file buffer.
-'\\[gams-temp-edit-help] - Show this help.
+\\[gams-insert-statement] - Insert GAMS statement with completion.
+\\[gams-insert-dollar-control] - Insert GAMS statement (dollar control option).
+\\[gams-insert-parens] - Insert parenthesis.
+\\[gams-insert-double-quotation] - Insert double quotations.
+\\[gams-insert-single-quotation] - Insert single quotations.
 
-'\\[gams-insert-statement] - Insert GAMS statement with completion.
-'\\[gams-insert-dollar-control] - Insert GAMS statement (dollar control option).
-'\\[gams-insert-parens] - Insert parenthesis.
-'\\[gams-insert-double-quotation] - Insert double quotations.
-'\\[gams-insert-single-quotation] - Insert single quotations.
-
-'\\[gams-insert-comment] - Insert comment template."
-  (pop-to-buffer gams-temp-edit-buffer)
+\\[gams-insert-comment] - Insert comment template."
   (setq major-mode 'gams-template-edit-mode)
   (setq mode-name "TEMPLATE-EDIT")
   (use-local-map gams-template-edit-map)
@@ -7942,7 +8410,7 @@ Key-bindings are almost the same as GAMS mode.
   (make-local-variable 'font-lock-defaults)
   (setq font-lock-defaults '(gams-font-lock-keywords t t))
   ;; set file name used for
-  (make-local-variable 'gams-add-template-file)
+  (make-local-variable 'gams-temp-edit-name)
   (setq buffer-read-only nil)
   ;; TEST.
   (set-buffer-modified-p nil)
@@ -7950,14 +8418,17 @@ Key-bindings are almost the same as GAMS mode.
   (gams-temp-add-key)) ;; gams-template-edit-mode ends here.
 
 (defun gams-temp-edit-help ()
-  "Show help."
+  "Display help for GAMS-TEMPLATE-EDIT mode."
   (interactive)
   (describe-function 'gams-template-edit-mode))
 
 (defun gams-temp-edit-save-and-exit ()
-  "Register a template and exit from GAMS-TEMPLATE-EDIT mode."
+  "Register the template in the buffer and return to the template list.
+Ask for the name of the template (see `gams-temp-edit-save-sub').
+The edit buffer becomes the template content buffer."
   (interactive)
-  (let ((flag (gams-temp-edit-save-sub)))
+  (let* ((flag (gams-temp-edit-save-sub))
+         (name gams-temp-edit-name))
     (if flag
         (progn
           (rename-buffer gams-temp-cont-buffer)
@@ -7967,11 +8438,13 @@ Key-bindings are almost the same as GAMS mode.
           (when (equal flag t)
             (gams-temp-show-list)
             (forward-line 1))
-          (gams-temp-show-cont))
+          (gams-temp-show-cont)
+          (gams-temp-edit-saved-message name))
       (message "Not saved."))))
 
 (defun gams-temp-edit-save ()
-  "Register a template."
+  "Register the template in the buffer and continue editing.
+Ask for the name of the template (see `gams-temp-edit-save-sub')."
   (interactive)
   (let ((flag (gams-temp-edit-save-sub)))
     (cond
@@ -7982,13 +8455,31 @@ Key-bindings are almost the same as GAMS mode.
         (gams-temp-show-list)
         (goto-char (point-min))
         (gams-temp-add-key)))
-     (t nil))))
+     (t nil))
+    (when flag
+      (gams-temp-edit-saved-message gams-temp-edit-name))))
+
+(defun gams-temp-edit-saved-message (name)
+  "Show a message that the template NAME has been saved.
+If `gams-save-template-change' is nil, also tell that the template
+file is updated when Emacs exits."
+  (if gams-save-template-change
+      (message "Template `%s' saved to %s." name gams-template-file)
+    (message "Template `%s' saved (the template file is updated when Emacs exits)."
+             name)))
 
 (defun gams-temp-edit-save-sub ()
-  "Register a template."
+  "Ask for a name and register the buffer content as a template.
+The default name is `gams-temp-edit-name'.  If the name is used by
+another template, ask whether to overwrite it.  If the name is
+`gams-temp-edit-name', overwrite the template without asking.
+Return t if a new template is registered, `reedit' if an existing
+template is overwritten, and nil otherwise.  After a template is
+registered or overwritten, set `gams-temp-edit-name' to its name.
+Signal an error if the name is empty."
   (let* ((temp-name (read-string
                      "Enter a name of this template: "
-                     gams-add-template-file))
+                     gams-temp-edit-name))
          (temp-alist gams-user-template-alist)
          list-tmp flag)
     (save-excursion
@@ -8000,24 +8491,29 @@ Key-bindings are almost the same as GAMS mode.
         ;; The same name is already used?
         (if (assoc temp-name temp-alist)
             ;; Already used.
-            ;; Overwrite it?
-            (if (y-or-n-p
-                 "This template name is already exists.  Do you want to override it? ")
+            ;; Overwrite it?  Do not ask if it is the template being
+            ;; edited.
+            (if (or (equal temp-name gams-temp-edit-name)
+                    (y-or-n-p
+                     (format "Template `%s' already exists.  Overwrite it? " temp-name)))
                 ;; Yes
                 (progn (gams-template-processing
                         "red" (car list-tmp) (car (cdr list-tmp)))
+                       (setq gams-temp-edit-name temp-name)
                        (setq flag 'reedit))
               ;; No. Do nothing.
               nil)
           ;; The same name is not registered.
           (gams-template-processing
            "reg" (car list-tmp) (car (cdr list-tmp)))
-          (setq gams-add-template-file temp-name)
+          (setq gams-temp-edit-name temp-name)
           (setq flag t))))
     flag))
 
 (defun gams-temp-edit-quit ()
-  "Kill GAMS-TEMPLATE-EDIT buffer."
+  "Kill the GAMS-TEMPLATE-EDIT buffer without saving the template.
+Ask for confirmation first.  Then restore the window configuration
+saved in `gams-temp-window-configuration'."
   (interactive)
   (when (y-or-n-p (format "Kill this buffer? "))
     (kill-buffer gams-temp-edit-buffer)
@@ -8026,9 +8522,12 @@ Key-bindings are almost the same as GAMS mode.
     (gams-temp-show-cont)))
 
 (defun gams-temp-write-alist (alist)
-  "Update the value of `gams-user-template-alist'.
-ALIST is `gams-user-template-alist'."
+  "Insert ALIST into the current buffer in the template file format.
+The buffer is erased first.  The first line is a coding cookie, and
+ALIST, a template alist like `gams-user-template-alist', follows it."
   (let ((coding-system-for-write 'utf-8)
+        (print-length nil)
+        (print-level nil)
         (standard-output (current-buffer)))
     (erase-buffer)
     (insert (format ";;; -*- coding: %s -*-\n"
@@ -8040,78 +8539,89 @@ ALIST is `gams-user-template-alist'."
 
 TYPE should be the string \"reg\" (register), \"del\" (delete), or
 \"red\" (re-edit).  Optional CONT supplies the template content when
-adding or updating an entry."
-  (let ((cur-buff (current-buffer))
-        (temp-buff " *gams-temporary*"))
-    ;; Cases:
-    (cond
-    ;; register
-     ((equal type "reg")
-      (setq gams-user-template-alist
-            (append (list (cons name cont))
-                    gams-user-template-alist)))
-    ;; delete
-     ((equal type "del")
-      (setq gams-user-template-alist
-            (delete
-             (assoc name gams-user-template-alist)
-             gams-user-template-alist)))
-    ;; red
-     ((equal type "red")
-      (setcdr (assoc name gams-user-template-alist) cont)))
-    ;; reedit. not yet.
-    ;; Write the content of gams-user-template-alist in the temporary
-    ;; buffer.
-    ;; If gams-save-template-change is non-nil, save the temporary buffer
-    ;; as gams-template-file.
-    (when gams-save-template-change
-          ;; Move to the temporary buffer
-          (switch-to-buffer (get-buffer-create temp-buff))
-          (unwind-protect
-              (progn
-                (gams-temp-write-alist gams-user-template-alist)
-                (write-file gams-template-file))
-            (kill-buffer (find-buffer-visiting gams-template-file))
-            (switch-to-buffer cur-buff)))))
+adding or updating an entry.  If `gams-save-template-change' is
+non-nil, save the template list."
+  (cond
+   ((equal type "reg")
+    (push (cons name cont) gams-user-template-alist))
+   ((equal type "del")
+    (setq gams-user-template-alist
+          (delete (assoc name gams-user-template-alist) gams-user-template-alist)))
+   ((equal type "red")
+    (setcdr (assoc name gams-user-template-alist) cont)))
+  (when gams-save-template-change
+    (gams-temp-write-alist-to-file)))
+
+(defun gams--write-template-file (file alist expected-hash)
+  "Write ALIST atomically if FILE matches EXPECTED-HASH, then return its digest.
+A nil EXPECTED-HASH means that FILE must be new."
+  (let* ((target (file-truename file))
+         (visiting (find-buffer-visiting target))
+         temporary)
+    (when (and visiting (buffer-modified-p visiting))
+      (user-error "Save pending edits to %s first" target))
+    (unless (file-writable-p target) (user-error "Cannot write %s" target))
+    (with-temp-buffer
+      (let ((buffer-file-name target))
+        (set-buffer-modified-p t)
+        (lock-buffer)
+        (unwind-protect
+            (progn
+              (gams-temp-write-alist alist)
+              (setq temporary (make-temp-file
+                               (expand-file-name ".gams-" (file-name-directory target))))
+              (let ((coding-system-for-write 'utf-8-unix))
+                (write-region (point-min) (point-max) temporary nil 'silent))
+              (unless (equal expected-hash
+                             (when (file-exists-p target)
+                               (with-temp-buffer
+                                 (insert-file-contents target)
+                                 (gams--template-buffer-hash))))
+                (user-error "Template file %s changed on disk" target))
+              (when expected-hash
+                (set-file-modes temporary (file-modes target)))
+              (let ((digest (gams--template-buffer-hash)))
+                (rename-file temporary target (and expected-hash t))
+                (setq temporary nil)
+                digest))
+          (unlock-buffer)
+          (when temporary (delete-file temporary)))))))
 
 (defun gams-temp-create-template-file (file alist)
-  "Write ALIST of templates to FILE as the template data store."
-  (let ((tfile (expand-file-name file)))
-    (with-current-buffer (get-buffer-create " *gams-temporary*")
-      (unwind-protect
-          (progn
-            (gams-temp-write-alist alist)
-            (write-file tfile)
-            (kill-buffer (find-buffer-visiting tfile)))
-        (when (buffer-live-p (current-buffer))
-          (kill-buffer (current-buffer)))))))
+  "Create FILE containing ALIST and make it the active template list."
+  (setq gams--template-file-hash (gams--write-template-file file alist nil)
+        gams-user-template-alist-init (copy-tree alist)
+        gams-user-template-alist alist
+        gams-template-file-already-loaded t))
 
 (defun gams-temp-write-alist-to-file ()
-  "Persist `gams-user-template-alist' to `gams-template-file'."
+  "Save the template list to `gams-template-file' if it has changed.
+Nothing is done if the template file has not been loaded."
   (interactive)
-  (save-excursion
-    (when gams-user-template-alist
-      (if (equal gams-user-template-alist gams-user-template-alist-init)
-          (message "No change added to the original template list.")
-        (gams-temp-write-alist-to-file-internal)))))
+  (when gams-template-file-already-loaded
+    (if (equal gams-user-template-alist gams-user-template-alist-init)
+        (message "No change added to the original template list.")
+      (gams-temp-write-alist-to-file-internal))))
 
 (defun gams-temp-write-alist-to-file-internal ()
-  "Persist `gams-user-template-alist' to `gams-template-file'."
+  "Save the template list to `gams-template-file'.
+Signal an error if the file was changed on disk after it was loaded
+or saved (see `gams--write-template-file').  Then update
+`gams-user-template-alist-init'."
   (interactive)
-  (let ((file (expand-file-name gams-template-file)))
-    (set-buffer (get-buffer-create " *gams-temporary*"))
-    (unwind-protect
-        (progn
-          (gams-temp-write-alist gams-user-template-alist)
-          (write-file file)
-          (message
-           (format "Saved template to %s" gams-template-file)))
-      (kill-buffer (find-buffer-visiting gams-template-file)))))
+  (when gams-template-file-already-loaded
+    (setq gams--template-file-hash
+          (gams--write-template-file gams-template-file gams-user-template-alist
+                                     gams--template-file-hash)
+          gams-user-template-alist-init (copy-tree gams-user-template-alist))
+    (message "Saved template to %s" gams-template-file)))
 
 (defun gams-temp-alist-change (alist ele &optional flag)
-  "Reorder ALIST (a template alist) by moving ELE up or down.
-If FLAG is non-nil move ELE down, otherwise move it up."
-  (interactive)
+  "Return ALIST with the element named ELE moved up or down by one.
+ALIST is a template alist, and ELE is the name of a template.  If
+FLAG is non-nil, move the element down; otherwise move it up.  If
+the element is already at the top (or the bottom), or ELE is not in
+ALIST, return ALIST unchanged."
   (let ((temp-alist alist)
         (car-p ele)
         alist-a alist-b list-a list-b)
@@ -8144,7 +8654,7 @@ If FLAG is non-nil move ELE down, otherwise move it up."
            ;; If flag is t
            (flag
             ;; If ele is the last element, do nothing.
-            (if (not (equal alist-b (nth (- (length temp-alist) 1) temp-alist)))
+            (if (cdr alist-b)
                 (progn
                   ;; alist-b
                   (setq list-a (car alist-b))
@@ -8162,57 +8672,53 @@ If FLAG is non-nil move ELE down, otherwise move it up."
     temp-alist))
 
 (defun gams-temp-replace (begin end)
-  "Replace a mark with cursor in the inserted template.
-BEGIN and END are points."
-  (interactive)
-  (let ((mark gams-template-mark) po)
-    (goto-char begin)
-    (if (re-search-forward (format "\\(%s\\)" mark) end t)
-        (progn
-          (goto-char (setq po (match-beginning 0)))
-          (replace-match ""))
-      (goto-char end))
-    po))
+  "Remove the first literal template marker between BEGIN and END.
+Leave point at the removed marker and return its position, or move to END
+and return nil if no marker is found."
+  (goto-char begin)
+  (if (search-forward gams-template-mark end t)
+      (progn
+        (delete-region (match-beginning 0) (match-end 0))
+        (point))
+    (goto-char end)
+    nil))
 
 (defun gams-temp-change-template-file ()
-  "Change to other `gams-template-file'."
+  "Switch to another template file and start GAMS-TEMPLATE mode.
+Ask for a template file first; signal an error if a directory is
+given.  Then, if the current template list has unsaved changes, ask
+whether to save it.  If the file does not exist, ask whether to
+create it.  The file is loaded and set to `gams-template-file'."
   (interactive)
-  (let (file key change)
-    ;; Save gams-user-template-alist before switching to other
-    ;; `gams-template-file'.
-    (when gams-user-template-alist
-      (when (not (equal gams-user-template-alist gams-user-template-alist-init))
-        (message
-         (concat "`gams-user-template-alist' has changed."
-                 " Save it? Type `y' if yes"))
-        (setq key (read-char))
-        (when (equal key (string-to-char "y"))
-          (gams-temp-write-alist-to-file-internal)
-          (setq gams-user-template-alist-init
-                gams-user-template-alist))))
+  (let (file change)
     ;; Specify the template file you want to switch to.
     (setq file
-          (read-file-name "Select gams-template-file: "
-                          nil default-directory nil))
-
-    (when file
-      (if (file-exists-p file)
-          (progn (setq change t)
-                 (gams-temp-load-template-file file))
-        (message (format "`%s' does not exist. Create it? Type `y' if yes." file))
-        (setq key (read-char))
-        (when (equal key (string-to-char "y"))
-          (setq gams-user-template-alist nil)
-          (setq gams-user-template-alist-init nil)
-          (setq gams-template-file-already-loaded t)
-          (gams-temp-create-template-file file nil)
-          (setq change t))))
+          (expand-file-name
+           (read-file-name "Template file: "
+                           (file-name-directory
+                            (expand-file-name gams-template-file)))))
+    (when (file-directory-p file)
+      (user-error "%s is a directory" file))
+    ;; Save gams-user-template-alist before switching to other
+    ;; `gams-template-file'.
+    (when gams-template-file-already-loaded
+      (when (and (not (equal gams-user-template-alist gams-user-template-alist-init))
+                 (y-or-n-p "The template list has been changed.  Save it? "))
+        (gams-temp-write-alist-to-file)))
+    (if (file-exists-p file)
+        (progn (gams-temp-load-template-file file)
+               (setq change t))
+      (when (y-or-n-p (format "Template file %s does not exist.  Create it? " file))
+        (gams-temp-create-template-file file nil)
+        (setq change t)))
     (when change
       (setq gams-template-file file)
       (let* ((temp-buffer (get-buffer-create gams-temp-buffer))
-             (cur-buf (current-buffer)))
-        ;; Store window configuration.
-        (setq gams-temp-window (current-window-configuration))
+             (cur-buf (if (eq major-mode 'gams-template-mode)
+                          gams-prog-file-buff
+                        (current-buffer))))
+        (unless (eq major-mode 'gams-template-mode)
+          (setq gams-temp-window (current-window-configuration)))
         (switch-to-buffer temp-buffer)
         (gams-template-mode)
         (setq gams-prog-file-buff cur-buf)))))
@@ -8231,17 +8737,24 @@ Optional BUFFER specifies the buffer to operate on."
                 begin end (or buffer (current-buffer))))
 
 (defun gams-sil-unhighlight (index)
-  "Detach overlay INDEX."
+  "Remove the highlight overlay INDEX from its buffer.
+INDEX is an index into `gams-highlight-overlays'."
   (delete-overlay (aref gams-highlight-overlays index)))
 
 (defun gams-sil-return-buffer (buffer)
-  "Return the buffer name for identifier list.
-BUFFER indicates the current GMS buffer."
+  "Return the name of the GAMS-SIL buffer for BUFFER.
+BUFFER is the buffer of the master file.  The name is \"*NAME-SIL*\",
+where NAME is the name of BUFFER."
   (let ((cur-buff (buffer-name buffer)))
     (concat "*" cur-buff "-SIL*")))
 
 (defun gams-sil-current-line (filenumber point)
-  "Return the SIL line corresponding to FILENUMBER and POINT."
+  "Return the line in the GAMS-SIL buffer that corresponds to POINT.
+FILENUMBER is the number of the file that contains POINT (see
+`gams-file-list').  Search the entries from the fifth line for the
+first entry in that file whose position is POINT or later.  Return
+the number of the line above it, that is, the line of the item that
+contains POINT."
   (let (line data fnum po)
     (save-excursion
       (goto-char (point-min))
@@ -8264,7 +8777,11 @@ BUFFER indicates the current GMS buffer."
     line))
 
 (defun gams-sil-add-explanatory (idlist type)
-  "Augment IDLIST entries of TYPE with explanatory text from definitions."
+  "Return IDLIST with explanatory text added to the entries of TYPE.
+TYPE is `def' or `sol'.  The explanatory text of a `def' entry is
+taken from the declaration of the equation (EQU or MPS entry), and
+that of a `sol' entry from the declaration of the model (MOD entry).
+See `gams-sil-search-explanatory-text'."
   (let* ((temp-al idlist)
          (org-al idlist)
          ele idname expl new-al)
@@ -8286,10 +8803,10 @@ BUFFER indicates the current GMS buffer."
     (reverse new-al)))
 
 (defun gams-sil-search-explanatory-text (id idlist type)
-  "Return the explanatory text for DEF and SOL.
-IDLIST is identifier list.
-ID is the identifier.
-TYPE is the type of identifier (def or sol)."
+  "Return the explanatory text in the declaration of identifier ID.
+IDLIST is the identifier list.  TYPE is `def' or `sol'.  If TYPE is
+`def', search the EQU and MPS entries of IDLIST; if TYPE is `sol',
+search the MOD entries.  Return nil if ID is not found."
   (let ((al idlist)
         ele expl idname str)
     (setq str (cond ((equal type 'def) "EQU\\|MPS")
@@ -8308,7 +8825,10 @@ TYPE is the type of identifier (def or sol)."
     expl))
 
 (defun gams-sil-create-listed-id (idst &optional mbuf)
-  "Build a filtered list from IDST for display in optional buffer MBUF."
+  "Return the entries of IDST whose types are shown in GAMS-SIL mode.
+The types shown are given by `gams-sil-view-item' in buffer MBUF, or
+in the current buffer if MBUF is nil.  The `bof' and `eof' entries
+are always kept."
   (let ((temp-l idst)
         (view gams-sil-view-item)
         ele type nidst)
@@ -8326,7 +8846,10 @@ TYPE is the type of identifier (def or sol)."
     (reverse nidst)))
 
 (defun gams-sil-create-list-by-type (idst &optional mbuf)
-  "Build a type-grouped list from IDST for display in optional buffer MBUF."
+  "Return the entries of IDST grouped by type.
+The types are arranged in the order of `gams-sil-view-type-order' in
+buffer MBUF, or in the current buffer if MBUF is nil.  Each group
+starts with an element (TYPE nil)."
   (let ((temp-l idst)
         (od gams-sil-view-type-order)
         od-type ele type nidst)
@@ -8347,8 +8870,12 @@ TYPE is the type of identifier (def or sol)."
     (reverse nidst)))
 
 (defun gams-sil-create-list (idlist mbuf &optional recreate)
-  "Create the SIL display lists from IDLIST in MBUF.
-If RECREATE is non-nil, rebuild cached structures."
+  "Insert the identifier list made from IDLIST into the current buffer.
+MBUF is the buffer of the master file.  The entries to show are
+stored in `gams-sil-id-str'.  If `gams-sil-list-style' is non-nil,
+they are grouped by type and stored in `gams-sil-id-str-type'.
+These lists are made only if they do not exist yet, unless RECREATE
+is non-nil."
   (when (or recreate
             (not gams-sil-id-str))
     (setq gams-sil-id-str (gams-sil-create-listed-id idlist)))
@@ -8362,7 +8889,10 @@ If RECREATE is non-nil, rebuild cached structures."
     (gams-sil-display-list gams-sil-id-str (buffer-file-name mbuf))))
 
 (defun gams-sid-create-id-list-for-completion (ids)
-  "Create an ID completion list from IDS."
+  "Return a completion list of the identifier names in IDS.
+IDS is the identifier list.  Only SET, PAR, VAR, EQU, MPS, and FUN
+entries are used.  Each element is a list (NAME), where NAME is the
+identifier name without its index."
   (let (ele al id)
     (while ids
       (setq ele (car ids))
@@ -8375,8 +8905,10 @@ If RECREATE is non-nil, rebuild cached structures."
     (reverse al)))
 
 (defun gams-sil-return-file-num (fname &optional mbuf)
-  "Return file number corresponding to file name FNAME.
-MBUF is master file buffer."
+  "Return the file number of file name FNAME.
+The number is looked up in `gams-file-list' of buffer MBUF, the
+buffer of the master file.  If MBUF is nil, the current buffer is
+used."
   (let (fnum)
     (save-excursion
       (when mbuf (set-buffer mbuf))
@@ -8385,24 +8917,27 @@ MBUF is master file buffer."
     fnum))
 
 (defcustom gams-sil-display-style t
-  "Non-nil means horizontally splited style.
-Nil -> split vertically."
+  "Non-nil means that the GAMS-SIL window is placed side by side.
+The window is split horizontally, and the width of the GAMS-SIL
+window is `gams-sil-window-width'.  If nil, the window is split
+vertically, and the height of the GAMS-SIL window is
+`gams-sil-window-height'."
   :type 'boolean
   :group 'gams)
 
 (defun gams-show-identifier-list ()
-  "Show the list of all GAMS identifers existing in the current buffer.
-Identifers are classified as
+  "Show the list of all GAMS identifiers existing in the current buffer.
+Identifiers are classified as
 
-SET = set identifers,
-PAR = parameter and scalar identifers,
-VAR = variables identifers,
-EQU = equations identifers,
-MOD = model identifers,
+SET = set identifiers,
+PAR = parameter and scalar identifiers,
+VAR = variables identifiers,
+EQU = equations identifiers,
+MOD = model identifiers,
 SOL = solve statement,
-MPS = MPSGE variable identifers,
+MPS = MPSGE variable identifiers,
 DEF = equation definition part and $prod block in MPSGE,
-FUN = Function defined by gams-f,
+FUN = Function defined by `gams-f',
 MAC = $macro,
 DOL = Dollar control options,
 FIL = $(bat)include and other file-related command,
@@ -8411,7 +8946,7 @@ COM = Special comment line.
 
 For the details, press ? key.
 
-This command cannot identify aliased set identifer."
+This command cannot identify aliased set identifier."
   (interactive)
   (let* ((cbuf (current-buffer))
          (cfile (buffer-file-name cbuf))
@@ -8428,7 +8963,7 @@ This command cannot identify aliased set identifer."
       (if (file-readable-p mfile)
           (progn (find-file mfile)
                  (setq mbuf (current-buffer)))
-        (error (format "Master file '%s' does not exist." mfile))))
+        (error "Master file '%s' does not exist" mfile)))
 
     (setq silbuf (gams-sil-return-buffer mbuf))
     (setq already-p (get-buffer silbuf))
@@ -8443,7 +8978,7 @@ This command cannot identify aliased set identifer."
                                        gams-id-structure))
                    (get-buffer-create silbuf))
           (error
-           (message (format "%S" err))
+           (message "%S" err)
            (kill-buffer silbuf)))))
     (setq cfnum (gams-sil-return-file-num cfile)
           idlist gams-id-structure)
@@ -8482,7 +9017,10 @@ This command cannot identify aliased set identifer."
     (sit-for 0)))
 
 (defun gams-sil-rescan-internal ()
-  "Return a freshly scanned identifier list for the SIL buffer."
+  "Scan the master file again and return the new identifier list.
+The master file is `gams-sil-gms-buffer', which is visited again from
+`gams-sil-gms-file' if it has been killed.  The new list is also
+stored in `gams-id-structure' of that buffer."
   (let ((cbuf (current-buffer))
         idlist)
     (save-excursion
@@ -8501,7 +9039,8 @@ This command cannot identify aliased set identifer."
     idlist))
 
 (defun gams-sil-rescan ()
-  "Rescan and recreate the GAMS-SIL buffer."
+  "Scan the master file again and recreate the GAMS-SIL buffer.
+The cursor stays on the same line number."
   (interactive)
   (let ((cline
          (count-lines (point-min)
@@ -8523,10 +9062,12 @@ This command cannot identify aliased set identifer."
     (message "Rescan is done.")))
 
 (defsubst gams-ol-create-alist (alist)
-  "Create a alist of car part from ALIST."
+  "Return a list of one-element lists made from the keys of ALIST.
+For example, ((set . t) (par . nil)) gives ((set) (par))."
   (mapcar #'(lambda (x) (list (car x))) alist))
 
-(defvar gams-sil-mode-map (make-keymap))
+(defvar gams-sil-mode-map (make-keymap)
+  "Keymap for GAMS-SIL mode.")
 ;; Key assignment.
 (let ((map gams-sil-mode-map))
   (define-key map " " 'gams-sil-show-other-window)
@@ -8559,11 +9100,24 @@ This command cannot identify aliased set identifer."
   (define-key map "l" 'gams-sil-next-tree)
   (define-key map "x" 'gams-sil-toggle-expand-file-more))
 
-(defvar gams-sil-create-alist-done nil)
-(defvar gams-sil-item-alist nil)
+(defvar gams-sil-create-alist-done nil
+  "Non-nil means that `gams-sil-item-alist' has already been created.")
+(defvar gams-sil-item-alist nil
+  "The list of item types in GAMS-SIL mode.
+Each element is a list (TYPE).  It is made from the keys of
+`gams-sil-view-item' and gives the order of the types in the item
+selection buffers.")
 
-(defvar gams-identifier-item-alist nil)
-(defvar gams-sil-current-item-num "default")
+(defvar gams-identifier-item-alist nil
+  "The alist of viewable item combinations in GAMS-SIL mode.
+Each element is (NAME LIST), where LIST is made by
+`gams-sil-make-list-view-item'.  The first element is named
+\"default\", and the elements of `gams-user-identifier-item-alist'
+follow.")
+(defvar gams-sil-current-item-num "default"
+  "The name of the current viewable item combination in GAMS-SIL mode.
+It is a key of `gams-identifier-item-alist': \"default\" or a number
+as a string.")
 
 (defvar gams-sil-item-alist-2
       '((set . 1)
@@ -8579,13 +9133,18 @@ This command cannot identify aliased set identifer."
         (dol . 11)
         (fil . 12)
         (tit . 13)
-        (com . 14)))
+        (com . 14))
+  "The alist of identifier types and their index numbers in GAMS-SIL mode.")
 
-(defvar gams-sil-fold-all-items-p nil)
+(defvar gams-sil-fold-all-items-p nil
+  "Non-nil means that all items are folded in the GAMS-SIL buffer.")
 (setq-default gams-sil-fold-all-items-p nil)
 
 (defun gams-sil-mode ()
-  "Mode for GAMS Show-Identifier-List (SIL) buffer."
+  "Major mode for the GAMS-SIL (Show Identifier List) buffer.
+The buffer lists the identifiers and other items in a GAMS program.
+It is made by `gams-show-identifier-list'.  Type \\<gams-sil-mode-map>\\[gams-sil-help] in the buffer
+for the list of keys."
   (interactive)
   (kill-all-local-variables)
   (setq major-mode 'gams-sil-mode)
@@ -8606,26 +9165,33 @@ This command cannot identify aliased set identifer."
    (gams-sil-item-make-alist gams-sil-view-item)
    (setq gams-sil-view-item-default (gams-sil-make-list-view-item gams-sil-view-item)))
  (setq truncate-lines t)
- (setq font-lock-mode nil)
- (run-hooks 'gams-sil-mode-hook)
+ ;; The buffer is read-only and its text properties change a lot.
+ (buffer-disable-undo)
+ (font-lock-mode -1)
+ (run-mode-hooks 'gams-sil-mode-hook)
  (setq buffer-read-only t))
 
 (defun gams-sil-item-make-alist (alist)
-  "Populate identifier item structures from ALIST."
+  "Set `gams-identifier-item-alist' from ALIST.
+ALIST is an alist of item types like `gams-sil-view-item'.  The
+combination named \"default\" made from ALIST comes first, and the
+combinations in `gams-user-identifier-item-alist' follow."
   (setq gams-identifier-item-alist
         (append
          (list (cons "default" (list (gams-sil-make-list-view-item alist))))
          gams-user-identifier-item-alist)))
 
 (defun gams-sil-pre-command-hook ()
-  "Hook that clears residual SIL highlighting before a command."
+  "Remove the highlight made by GAMS-SIL mode before each command.
+This function is added to the local `pre-command-hook' of the
+GAMS-SIL buffer."
   (gams-sil-unhighlight 0))
 
 ;;; Menu for GAMS-SIL mode.
 (easy-menu-define
   gams-sil-menu gams-sil-mode-map "Menu keymap for GAMS-SIL mode."
   '("GAMS-SIL"
-    [ "Show the content of the identifer." gams-sil-show-other-window t]
+    [ "Show the content of the identifier." gams-sil-show-other-window t]
     [ "Move to next item." gams-sil-next t]
     [ "Move to previous item" gams-sil-previous t]
     [ "Show the place where GAMS-SIL was called from." gams-sil-show-calling-point t]
@@ -8637,9 +9203,9 @@ This command cannot identify aliased set identifer."
     [ "Kill the SIL buffer and restore the previous window situation." gams-sil-quit-and-restore t]
     [ "Go to the identifier on the current line and hide the SIL buffer." gams-sil-goto-identifier-and-hide t]
     [ "Go to the identifier on the current line and keep the SIL buffer." gams-sil-goto-identifier t]
-    [ "Reparse (refresh) the identifer list." gams-sil-rescan t]
+    [ "Reparse (refresh) the identifier list." gams-sil-rescan t]
     [ "Select viewable items." gams-sil-select-item t]
-    [ "Select the combination of iewable items." gams-sil-item t]
+    [ "Select the combination of viewable items." gams-sil-item t]
     "--"
     [ "Scroll up with one line." gams-sil-scroll-up t]
     [ "Scroll down with one line.." gams-sil-scroll-down t]
@@ -8660,20 +9226,23 @@ This command cannot identify aliased set identifer."
 
 (defconst gams-sil-mess-1
   (concat "[ ]=show,[r]escan,[?]help,[q]uit,[k]=kill")
-  "Default message displayed in the GAMS-SIL buffer.")
+  "The main keys shown in the echo area in GAMS-SIL mode.")
 
 (defsubst gams-sil-show-mess ()
   "Display the default GAMS-SIL key binding message."
   (message gams-sil-mess-1))
 
 (defun gams-sil-show-click (click)
-  "Show the content of an item on the current line selected via CLICK."
+  "Move to the line clicked with the mouse and show its item.
+CLICK is the mouse event.  See `gams-sil-show-other-window'."
   (interactive "e")
   (mouse-set-point click)
   (gams-sil-show-other-window))
 
 (defun gams-sil-toggle-follow ()
-  "Toggle follow (other window follows with context)."
+  "Toggle follow mode in GAMS-SIL mode.
+In follow mode, \\<gams-sil-mode-map>\\[gams-sil-next] and \\[gams-sil-previous] also show the item on the new line
+in the other window.  See `gams-sil-follow-mode'."
   (interactive)
   (setq gams-sil-follow-mode (not gams-sil-follow-mode))
   (if gams-sil-follow-mode
@@ -8681,13 +9250,16 @@ This command cannot identify aliased set identifer."
     (message "Follow-mode is off.")))
 
 (defcustom gams-sil-display-column-num 25
-  "Default column width used in GAMS-SIL mode.
-The number controls where identifier explanations begin."
+  "The column where explanatory text starts in GAMS-SIL mode.
+It is counted from the beginning of the type name and is used in the
+listing by sequential order."
   :type 'integer
   :group 'gams)
 
 (defun gams-sil-toggle-display-style ()
-  "Toggle the display style in the GAMS-SIL mode."
+  "Toggle the value of `gams-sil-display-style'.
+The new style is used the next time the windows are split, for
+example, when an item is shown with \\<gams-sil-mode-map>\\[gams-sil-show-other-window]."
   (interactive)
   (let ((sty gams-sil-display-style))
     (if sty
@@ -8695,7 +9267,9 @@ The number controls where identifier explanations begin."
       (setq gams-sil-display-style t))))
 
 (defun gams-sil-show-other-window ()
-  "Display the identifier referenced on the current line."
+  "Show the place of the item on the current line in the other window.
+On a type heading line such as \"[-] SET\", fold or unfold the items
+of that type instead."
   (interactive)
   (save-excursion
     (beginning-of-line)
@@ -8704,8 +9278,9 @@ The number controls where identifier explanations begin."
       (gams-sil-show-other-window-internal))))
 
 (defun gams-sil-return-file-name (fnum &optional mbuf)
-  "Return file name corresponding to file number FNUM.
-MBUF is master file buffer."
+  "Return the file name of file number FNUM.
+The name is looked up in `gams-file-list' of buffer MBUF, the buffer
+of the master file.  If MBUF is nil, the current buffer is used."
   (let (fname)
     (save-excursion
       (when mbuf (set-buffer mbuf))
@@ -8714,29 +9289,23 @@ MBUF is master file buffer."
 
 (defun gams-sil-get-file-buffer-force (file)
   "Return a buffer visiting FILE.
-Make one, if necessary.  If neither such a buffer nor the file exist,
-return nil.  If MARK-TO-KILL is t and there is no live buffer, visit the
-file with initializations according to
-`reftex-initialize-temporary-buffers', and mark the buffer to be killed
-after use."
+If no buffer visits FILE, visit it with `find-file-noselect'.  If
+FILE cannot be read, return nil."
   (let ((buf (get-file-buffer file)))
     (cond (buf
            ;; We have it already as a buffer - just return it
            buf)
           ((file-readable-p file)
            ;; At least there is such a file and we can read it.
-
-           ;; Visit the file with full magic
            (setq buf (find-file-noselect file)))
-           ;; Else: Visit the file just briefly, without or
-           ;;       with limited Magic
-          ;; Lets see if we got a license to kill :-|
-
           ;; If no such file exists, return nil
           (t nil))))
 
 (defun gams-sil-show-other-window-internal ()
-  "Show the content of the identifer in the other window."
+  "Show the place of the item on the current line in the other window.
+The windows are split again according to `gams-sil-display-style'.
+The file of the item is visited if necessary, and the item is
+highlighted.  The cursor stays in the GAMS-SIL window."
   (let* ((data (get-text-property (point) :data))
          (type (nth 0 data))
          (fnum (nth 1 data))
@@ -8791,16 +9360,13 @@ after use."
       (other-window 1)
       (if (string-match "par\\|var\\|set\\|equ\\|mod\\|def\\|mps"
                         (symbol-name type))
-          (message
-           (concat
-            (format "\"%s\" defined in %s: " id (file-name-nondirectory fname))
-            gams-sil-mess-1))
-        (message (concat
-                  (format "In %s: " (file-name-nondirectory fname))
-                  gams-sil-mess-1))))))
+          (message "\"%s\" defined in %s: %s"
+                   id (file-name-nondirectory fname) gams-sil-mess-1)
+        (message "In %s: %s" (file-name-nondirectory fname) gams-sil-mess-1)))))
 
 (defun gams-sil-show-calling-point ()
-  "Show point where GAMS-SIL was called from."
+  "Show the place where GAMS-SIL mode was started in the other window.
+The cursor stays in the GAMS-SIL window."
   (interactive)
   (let ((this-window (selected-window)))
     (unwind-protect
@@ -8811,22 +9377,27 @@ after use."
       (select-window this-window))))
 
 (defun gams-sil-next ()
-  "Move to next selectable item."
+  "Move to the next line in the GAMS-SIL buffer.
+If `gams-sil-follow-mode' is non-nil, also show the item on the new
+line in the other window."
   (interactive)
   (forward-line 1)
   (when gams-sil-follow-mode
     (gams-sil-show-other-window-internal)))
 
 (defun gams-sil-previous ()
-  "Move to previous selectable item."
+  "Move to the previous line in the GAMS-SIL buffer.
+If `gams-sil-follow-mode' is non-nil, also show the item on the new
+line in the other window."
   (interactive)
   (forward-line -1)
   (when gams-sil-follow-mode
     (gams-sil-show-other-window-internal)))
 
 (defun gams-sil-quit (&optional buffer)
-  "Return to the GMS buffer from the SIL buffer.
-Optional BUFFER specifies a SIL buffer to kill afterward."
+  "Switch to the buffer of the master file and delete other windows.
+The GAMS-SIL buffer is kept, so that it is shown again quickly.  If
+BUFFER is non-nil, kill BUFFER, which is a GAMS-SIL buffer."
   (interactive)
   (switch-to-buffer gams-sil-gms-buffer)
   (delete-other-windows)
@@ -8839,12 +9410,15 @@ Optional BUFFER specifies a SIL buffer to kill afterward."
   (setq gams-gms-original-point nil))
 
 (defun gams-sil-quit-and-kill ()
-  "Kill SIL buffer and return to GMS buffer."
+  "Kill the GAMS-SIL buffer and switch to the buffer of the master file."
   (interactive)
   (gams-sil-quit (current-buffer)))
 
 (defun gams-sil-goto-identifier-and-hide ()
-  "Goto the identifier on the current line and hide the SIL buffer."
+  "Go to the place of the item on the current line and hide GAMS-SIL.
+The GAMS-SIL window is deleted, but the buffer is kept.  On a type
+heading line such as \"[-] SET\", fold or unfold the items of that
+type instead."
   (interactive)
   (save-excursion
     (beginning-of-line)
@@ -8864,7 +9438,9 @@ Optional BUFFER specifies a SIL buffer to kill afterward."
           (delete-other-windows))))))
 
 (defun gams-sil-goto-identifier ()
-  "Goto the identifier on the current line and keep the SIL buffer."
+  "Go to the place of the item on the current line.
+The GAMS-SIL window is kept.  On a type heading line such as
+\"[-] SET\", fold or unfold the items of that type instead."
   (interactive)
   (save-excursion
     (beginning-of-line)
@@ -8883,7 +9459,9 @@ Optional BUFFER specifies a SIL buffer to kill afterward."
           (recenter 2))))))
 
 (defun gams-sil-quit-and-restore ()
-  "Kill GAMS SIL buffer and restore the previous window situation."
+  "Kill the GAMS-SIL buffer and restore the previous windows.
+The window configuration and the point saved when GAMS-SIL mode was
+started are restored."
   (interactive)
   (let ((cur-buff (current-buffer)))
     (switch-to-buffer gams-sil-gms-buffer)
@@ -8898,13 +9476,17 @@ Optional BUFFER specifies a SIL buffer to kill afterward."
     (setq gams-gms-original-point nil)))
 
 (defun gams-sil-scroll-up ()
-  "Scroll the SIL list upward and refresh the status message."
+  "Scroll the other window up one line.
+The other window shows the program file.  Then show the keys in the
+echo area."
   (interactive)
   (gams-sil-scroll)
   (gams-sil-show-mess))
 
 (defun gams-sil-scroll-down ()
-  "Scroll the SIL list downward and refresh the status message."
+  "Scroll the other window down one line.
+The other window shows the program file.  Then show the keys in the
+echo area."
   (interactive)
   (gams-sil-scroll t)
   (gams-sil-show-mess))
@@ -8929,12 +9511,12 @@ j       Toggle list style (sequential order / type).
 TAB     Go to the location and keep the SIL window.
 ENT     Go to the location and hide the SIL window.
 q / k   Hide / Kill the SIL buffer.
-z       Hide the Sil Buffer and restore the initial windows.
+z       Hide the SIL buffer and restore the initial windows.
 w / e   Narrow / widen the SIL buffer.
 r       Reparse the gms file
 .       Show the original position in the other window.
 s       Select viewable items.
-a       Select the combination of iewable items.
+a       Select the combination of viewable items.
 x       Toggle the value of `gams-sil-expand-file-more'.
 ?       Show this help.
 
@@ -8947,15 +9529,15 @@ l       Move to the next item tree.
 If an error arises, try to type `r' to reparse the buffer.
 
 
-SET = set identifers,
-PAR = parameter and scalar identifers,
-VAR = variables identifers,
-EQU = equations identifers,
-MOD = model identifers,
+SET = set identifiers,
+PAR = parameter and scalar identifiers,
+VAR = variable identifiers,
+EQU = equation identifiers,
+MOD = model identifiers,
 SOL = solve statement,
-MPS = MPSGE variable identifers,
+MPS = MPSGE variable identifiers,
 DEF = equation definition part and $prod block in MPSGE,
-FUN = Function defined by gams-f,
+FUN = Function defined by `gams-f',
 MAC = $macro,
 DOL = Dollar control options,
 FIL = $(bat)include and other file-related command,
@@ -8966,9 +9548,10 @@ COM = Special comment line.")
     (select-window (next-window nil 1))))
 
 (defun gams-sil-scroll (&optional down page)
-  "Command for scrolling in GAMS-SIL mode.
-If DOWN is non-nil, scroll down.
-If PAGE is non-nil, page scroll."
+  "Scroll the next window in GAMS-SIL mode.
+If DOWN is non-nil, scroll down; otherwise scroll up.  If PAGE is
+non-nil, scroll by a page; otherwise scroll by one line.  If there
+is only one window, do nothing."
   (interactive)
   (let ((cwin (selected-window))
         (win-num (gams-count-win))
@@ -8983,7 +9566,9 @@ If PAGE is non-nil, page scroll."
         (select-window cwin)))))
 
 (defun gams-sil-text-color (type)
-  "Return colorized TYPE."
+  "Return the name of TYPE in upper case with the face for TYPE.
+TYPE is an item type such as `set' or `par'.  For `bof', `eof', and
+`com', the name has no face."
   (let ((len (length (symbol-name type)))
         (str (upcase (symbol-name type))))
     (cond
@@ -9019,8 +9604,10 @@ If PAGE is non-nil, page scroll."
     str))
 
 (defun gams-sil-text-color-2 (type &optional col)
-  "Color the current line based on TYPE.
-Optional COL indicates whether to offset the highlight."
+  "Put `gams-comment-face' on the rest of the line if TYPE is `com'.
+The face is put from point to the end of the line.  If COL is
+non-nil, start three characters after point.  For other types, do
+nothing."
   (let ((beg (if col (+ 3 (point)) (point)))
         (end (line-end-position)))
     (cond
@@ -9028,7 +9615,10 @@ Optional COL indicates whether to offset the highlight."
       (put-text-property beg end 'face gams-comment-face)))))
 
 (defun gams-sil-text-color-3 (type)
-  "Return a TYPE label with appropriate face properties."
+  "Return the name of TYPE in upper case with the face for TYPE.
+This is used for the heading lines in the listing by type.  Unlike
+`gams-sil-text-color', `com' has a face, and an empty string is
+returned for `bof' and `eof'."
   (let* ((str (upcase (symbol-name type)))
          (len (length str)))
     (cond
@@ -9070,7 +9660,8 @@ Optional COL indicates whether to offset the highlight."
     str))
 
 (defsubst gams-sil-display-list-message (buffer)
-  "Return the header message for BUFFER's identifier list."
+  "Return the header lines of the GAMS-SIL buffer.
+BUFFER is the name of the master file shown in the header."
   (format
    "Identifier list on %s
 SPC=view, TAB=goto, ENT=goto+hide, [q]uit, [r]escan, ?=Help
@@ -9078,7 +9669,11 @@ SPC=view, TAB=goto, ENT=goto+hide, [q]uit, [r]escan, ?=Help
    buffer))
 
 (defun gams-sil-display-list (alist buffer)
-  "Display identifier ALIST for BUFFER in sequential order."
+  "Insert the identifier list ALIST in sequential order.
+BUFFER is the name of the master file shown in the header.  The
+items in an included file are indented, and the beginning and end of
+the file are shown as \">> FILE\" and \"<< FILE\".  Each entry is
+stored in the text property `:data' of its line."
   (let* ((idlist alist)
          (coln gams-sil-display-column-num)
          (col -3)
@@ -9155,10 +9750,11 @@ SPC=view, TAB=goto, ENT=goto+hide, [q]uit, [r]escan, ?=Help
     (setq buffer-read-only t)))
 
 (defun gams-sil-toggle-list-style ()
-  "Toggle the item listing style.
-There are 2 types:
+  "Toggle the listing style and show the list again.
+There are two styles:
 + Sequential order (default).
-+ Order by identifier typy."
++ Order by identifier type.
+The style is stored in `gams-sil-list-style'."
   (interactive)
   (let ((style gams-sil-list-style)
         (mbuf gams-sil-gms-buffer)
@@ -9180,7 +9776,12 @@ There are 2 types:
     (setq buffer-read-only t)))
 
 (defun gams-sil-display-list-by-type (alist buffer)
-  "Display identifier ALIST for BUFFER grouped by type."
+  "Insert the identifier list ALIST grouped by type.
+ALIST is the list made by `gams-sil-create-list-by-type'.  BUFFER is
+the name of the master file shown in the header.  Each type starts
+with a heading line such as \"[-] SET\", and types without items are
+omitted.  The items are folded if `gams-sil-fold-all-items-p' is
+non-nil."
   (let* ((idlist alist)
          (type-pre nil)
          (sign "-")
@@ -9248,9 +9849,15 @@ There are 2 types:
     (setq buffer-read-only t)))
 
 (defvar gams-sil-regexp-declaration-light nil
-  "Cached regexp matching identifier declarations for SIL.")
+  "The regexp for the items scanned in GAMS-SIL mode in light mode.
+It is set by the function `gams-sil-regexp-declaration-light'.")
 (defsubst gams-sil-regexp-declaration-light ()
-  "Return the regexp that matches basic identifier declarations."
+  "Set the variable `gams-sil-regexp-declaration-light' and return it.
+The regexp matches $include and $batinclude (depending on
+`gams-sil-expand-file-more' and `gams-sil-expand-batinclude'), the
+\"gams-include-file:\" comment, function definitions with \"==\",
+$macro, declaration statements such as SET and PARAMETER, and
+$model: in MPSGE."
   (setq gams-sil-regexp-declaration-light
         (concat
          "\\("
@@ -9264,9 +9871,16 @@ There are 2 types:
          "\\(^$model:\\)[a-zA-Z]+")))      ; 7
 
 (defvar gams-sil-regexp-declaration-temp nil
-  "Cached regexp that includes temporary SIL declaration patterns.")
+  "The regexp for the items scanned in GAMS-SIL mode, except comments.
+It is set by the function `gams-sil-regexp-declaration-temp'.")
 (defsubst gams-sil-regexp-declaration-temp ()
-  "Return the extended regexp used when scanning declarations."
+  "Set the variable `gams-sil-regexp-declaration-temp' and return it.
+The regexp adds the following to `gams-sil-regexp-declaration-light':
+$title and $label, other dollar control options such as $set and
+$goto, SOLVE statements, equation definitions with \"..\", $exit,
+$gdxin and similar options, and execute_load and execute_unload.
+The function `gams-sil-regexp-declaration-light' must be called
+first."
   (setq gams-sil-regexp-declaration-temp
         (concat gams-sil-regexp-declaration-light "\\|"
                 "\\(^$[ ]*[s]?title[ \t]+\\|^$[ ]*label[ \t]+\\)\\|"                                  ; 8
@@ -9278,29 +9892,36 @@ There are 2 types:
                 "\\(execute_unload\\|execute_load\\)")))                     ; 14
 
 (defvar gams-sil-regexp-declaration nil
-  "Cached regexp covering all SIL declaration patterns.")
+  "The regexp for all items scanned in GAMS-SIL mode.
+It adds special comments to `gams-sil-regexp-declaration-temp' and
+is set by `gams-sil-regexp-update'.")
 
 (defvar gams-sil-key-on "j"
-  "Key binding for toggling the current SIL item on.")
+  "The key to turn on the item type on the current line.
+It is used in the select-item mode, and moves to the next line.")
 (defvar gams-sil-key-on-prev "i"
-  "Key binding for toggling the previous SIL item on.")
+  "The key to turn on the item type and move to the previous line.
+It is used in the select-item mode.")
 (defvar gams-sil-key-off "h"
-  "Key binding for toggling the current SIL item off.")
+  "The key to turn off the item type on the current line.
+It is used in the select-item mode, and moves to the next line.")
 (defvar gams-sil-key-off-prev "u"
-  "Key binding for toggling the previous SIL item off.")
+  "The key to turn off the item type and move to the previous line.
+It is used in the select-item mode.")
 (defvar gams-sil-key-on-all "d"
-  "Key binding for toggling all SIL items on.")
+  "The key to turn on all item types in the select-item mode.")
 (defvar gams-sil-key-off-all "f"
-  "Key binding for toggling all SIL items off.")
+  "The key to turn off all item types in the select-item mode.")
 (defvar gams-sil-key-quit "q"
-  "Key binding for leaving the SIL selection buffer.")
+  "The key to quit the select-item mode.")
 (defvar gams-sil-key-add "a"
-  "Key binding for adding a new SIL item configuration.")
+  "The key to register the selection as a new item combination.
+It is used in the select-item mode.")
 (defvar gams-sil-key-select "\r"
-  "Key binding for selecting the highlighted SIL entry.")
+  "The key to apply the selection in the select-item mode.")
 
 (defvar gams-sil-select-mode-map (make-keymap)
-  "Keymap used while selecting SIL view items.")
+  "Keymap for `gams-sil-select-mode'.")
 (let ((map gams-sil-select-mode-map))
   (define-key map " " 'gams-sil-toggle)
   (define-key map gams-sil-key-on 'gams-sil-toggle-on)
@@ -9314,7 +9935,10 @@ There are 2 types:
   (define-key map gams-sil-key-off-all 'gams-sil-toggle-all-off))
 
 (defsubst gams-sil-regexp-update ()
-  "Refresh cached regular expressions for SIL parsing."
+  "Update the regexps used for scanning in GAMS-SIL mode.
+Set `gams-sil-regexp-declaration-light',
+`gams-sil-regexp-declaration-temp', and `gams-sil-regexp-declaration'
+from the current values of the related user options."
   (gams-sil-regexp-declaration-light)
   (gams-sil-regexp-declaration-temp)
   (setq gams-sil-regexp-declaration
@@ -9325,7 +9949,8 @@ There are 2 types:
          gams-sil-regexp-declaration-temp)))
 
 (defun gams-sil-toggle-expand-file-more ()
-  "Toggle the value of `gams-sil-expand-file-more'."
+  "Toggle the value of `gams-sil-expand-file-more' and rescan.
+The GAMS-SIL buffer is recreated with `gams-sil-rescan'."
   (interactive)
   (if gams-sil-expand-file-more
       (progn (setq gams-sil-expand-file-more nil)
@@ -9337,8 +9962,8 @@ There are 2 types:
     (message "Set nil to `gams-sil-expand-file-more'.")))
 
 (defsubst gams-sil-add-file-to-list (file)
-  "Add FILE to `gams-file-list'.
-Return the new file number."
+  "Add FILE to `gams-file-list' with a new file number.
+The true name of FILE is stored.  Return the new file number."
   (let ((fl gams-file-list)
         num)
     (setq num (1+ (length fl)))
@@ -9346,7 +9971,8 @@ Return the new file number."
     num))
 
 (defsubst gams-sil-get-alist-title (fnum)
-  "Return an entry describing a title in file FNUM."
+  "Return a TIT entry for the title text at point in file FNUM.
+The text from point to the end of the line is the explanatory text."
   (let ((cont
          (gams-buffer-substring
           (point) (line-end-position))))
@@ -9355,7 +9981,8 @@ Return the new file number."
      (set-marker (make-marker) (point)))))
 
 (defsubst gams-sil-get-alist-exit (fnum)
-  "Return an entry describing an $exit statement in file FNUM."
+  "Return a DOL entry for the $exit at point in file FNUM.
+The explanatory text is \"EXIT !!!\" with `gams-lst-warning-face'."
   (let* ((con (copy-sequence "EXIT !!!"))
          (len (length con)))
     (put-text-property 0 len 'face gams-lst-warning-face con)
@@ -9364,14 +9991,17 @@ Return the new file number."
      (set-marker (make-marker) (point)))))
 
 (defsubst gams-sil-get-alist-dollar (fnum dollar beg)
-  "Return an entry for a dollar control DOLLAR in file FNUM at BEG."
+  "Return a DOL entry for the dollar control option DOLLAR.
+FNUM is the file number, and BEG is the position of the option.
+The explanatory text is taken from point to the end of the line,
+without the spaces and tabs at the end of the line."
   (let ((cpo (point))
         (line-epo (line-end-position))
         epo cont)
     (save-excursion
       (setq epo
-            (if (re-search-forward " \t" line-epo t)
-                (point)
+            (if (re-search-forward "[ \t]*$" line-epo t)
+                (match-beginning 0)
               line-epo)))
     (setq cont (gams-buffer-substring cpo epo))
     (list 'dol fnum beg dollar
@@ -9379,7 +10009,11 @@ Return the new file number."
           (set-marker (make-marker) beg))))
 
 (defsubst gams-sil-get-alist-fil (fnum dollar beg)
-  "Return an entry for a FILE include DOLLAR in file FNUM at BEG."
+  "Return a FIL entry for the file-related command DOLLAR.
+DOLLAR is a string such as \"$include\" or \"execute_load\".  FNUM is
+the file number, and BEG is the position of the command.  The file
+name is read from point up to \";\", a space, or a tab, and quotes
+around it are removed.  It is stored as the explanatory text."
   (let ((cpo (point))
         (line-epo (line-end-position))
         epo cont)
@@ -9396,7 +10030,10 @@ Return the new file number."
           (set-marker (make-marker) beg))))
 
 (defsubst gams-sil-get-alist-fil-alt (fnum beg)
-  "Return an entry for a $ginclude directive in file FNUM at BEG."
+  "Return a FIL entry for a \"gams-include-file:\" comment.
+FNUM is the file number, and BEG is the position of the comment.
+The file name is read as in `gams-sil-get-alist-fil', and the entry
+is named \"$ginclude\"."
   (let ((cpo (point))
         (line-epo (line-end-position))
         epo cont)
@@ -9413,7 +10050,10 @@ Return the new file number."
           (set-marker (make-marker) beg))))
 
 (defsubst gams-sil-get-alist-special-comment (fnum)
-  "Return an entry for a special comment in file FNUM."
+  "Return a COM entry for the special comment at point in file FNUM.
+A special comment is a DISPLAY statement whose text starts with
+`gams-special-comment-symbol'.  The text from point to the next
+double quote is the explanatory text."
   (let ((cpo (point))
         cont)
     (setq cont
@@ -9424,7 +10064,9 @@ Return the new file number."
           (set-marker (make-marker) cpo))))
 
 (defsubst gams-sil-get-alist-solve (fnum)
-  "Return an entry describing a SOLVE statement in file FNUM."
+  "Return a SOL entry for the SOLVE statement in file FNUM.
+Point must be at the model name after \"solve\".  The model name is
+the name of the entry."
   (let ((cpo (point))
         name)
     (skip-chars-forward "a-zA-Z0-9_")
@@ -9433,7 +10075,9 @@ Return the new file number."
           (set-marker (make-marker) cpo))))
 
 (defsubst gams-sil-get-alist-func (fnum)
-  "Return an entry describing a function definition in file FNUM."
+  "Return a FUN entry for the function defined with \"==\" in file FNUM.
+Point must be after \"==\".  The text from the beginning of the line
+to \"==\" is the name of the entry."
   (let (end name)
     (save-excursion
       (skip-chars-backward "= \t")
@@ -9445,7 +10089,9 @@ Return the new file number."
             (set-marker (make-marker) (point))))))
 
 (defsubst gams-sil-get-alist-macro (fnum)
-  "Return an entry describing a macro definition in file FNUM."
+  "Return a MAC entry for the macro defined by $macro in file FNUM.
+Point must be at the macro name.  The name up to the next space or
+tab is the name of the entry."
   (let (beg end name)
     (save-excursion
       (setq beg (point))
@@ -9456,7 +10102,10 @@ Return the new file number."
             (set-marker (make-marker) beg)))))
 
 (defsubst gams-sil-get-alist-def (fnum)
-  "Return an entry describing a DEFINE block in file FNUM."
+  "Return a DEF entry for the equation definition in file FNUM.
+Point must be after \"..\".  The text from the beginning of the line
+to \"..\", or to a \"$\" condition before it, is the name of the
+entry."
   (let (cpo beg end name)
     (save-excursion
       (skip-chars-backward " \t[.]")
@@ -9471,11 +10120,11 @@ Return the new file number."
       (list 'def fnum beg name nil
             (set-marker (make-marker) beg)))))
 
-(defvar gams-sil-buffers-to-kill nil
-  "Internal list of buffers created while building the SIL table.")
-
 (defsubst gams-sil-get-filename (file &optional dir)
-  "Return FILE resolved relative to DIR, adding .gms extensions as needed."
+  "Return the absolute name of the file FILE.
+FILE is expanded relative to DIR.  If it does not exist, FILE with
+the extension \".gms\" or \".GMS\" is tried.  Return nil if no such
+file exists."
   (let ((ofname (expand-file-name file dir))
         fname)
     (if (file-exists-p ofname)
@@ -9487,12 +10136,22 @@ Return the new file number."
     fname))
 
 (defun gams-sil-get-identifier ()
-  "Return the identifier list."
+  "Scan the current buffer and its include files and return the list.
+The returned identifier list is in the order of appearance.  Each
+element is (TYPE FNUM POS NAME EXPL MARKER), where TYPE is a symbol
+such as `set' or `par', FNUM is the file number in `gams-file-list',
+POS is the position, NAME is the name, EXPL is the explanatory text,
+and MARKER is a marker at the position.  The beginning and end of
+each file are shown by `bof' and `eof' elements, whose fifth element
+is the file name.
+
+If an error occurs, `gams-sil-expand-file-more' is set to nil and the
+buffer is scanned again."
   (let ((mfile (buffer-file-name))
         idstr)
     (save-excursion
       (if (not (file-readable-p mfile))
-          (message (format "File \"%s\" is not readable." mfile))
+          (message "File \"%s\" is not readable." mfile)
         (when (not (equal mode-name "GAMS"))
           (gams-mode))
         (when (not (rassoc mfile gams-file-list))
@@ -9518,7 +10177,9 @@ Return the new file number."
     idstr))
 
 (defsubst gams-sil-counter (co)
-  "Return a small counter glyph derived from CO."
+  "Return a progress indicator string for the count CO.
+The string is a row of \"-\" that grows every 50 counts, followed by
+a rotating character."
   (let ((co- (% (/ co 50) 4)))
     (concat
      (make-string (min (/ co 50) (- fill-column 20)) ?-)
@@ -9529,11 +10190,13 @@ Return the new file number."
       ((equal co- 3) "\\")))))
 
 (defun gams-sil-get-identifier-alist (idstruct mbuf &optional light)
-  "Create identifier list.
-FILE is the file name to be parsed.
-IDSTRUCT is the identifier list.
-MBUF is the master file buffer.
-LIGHT is t if in light mode."
+  "Scan the current buffer and add the found items to IDSTRUCT.
+IDSTRUCT is the identifier list in reverse order, and the new items
+are pushed onto it.  Included files are scanned recursively, with
+`bof' and `eof' elements around their items.  MBUF is the buffer of
+the master file, which holds `gams-file-list'.  If LIGHT is non-nil,
+use `gams-sil-regexp-declaration-light' and scan only the items it
+matches.  Return the new list."
   (gams-sil-regexp-update)
   (let ((regexp (if light gams-sil-regexp-declaration-light
                   gams-sil-regexp-declaration))
@@ -9753,18 +10416,23 @@ LIGHT is t if in light mode."
     idstruct))
 
 (defsubst gams-return-mpsge-end ()
-  "Return the point where MPSGE block ends."
+  "Return the position where the MPSGE block ends.
+This is the beginning of the next line that starts with \"$offtext\",
+or nil if there is no such line."
   (save-excursion
     (when (re-search-forward "^$offtext" nil t)
       (match-beginning 0))))
 
 (defsubst gams-sil-make-alist (type fnum po name &optional exp)
-  "Return a standard SIL entry for TYPE at position PO in file FNUM.
-NAME is the identifier and optional EXP stores explanatory text."
+  "Return the entry (TYPE FNUM PO NAME EXP MARKER) of an identifier list.
+TYPE is the item type, FNUM is the file number, PO is the position,
+NAME is the name, and EXP is the explanatory text.  MARKER is a new
+marker at PO."
   (list type fnum po name (or exp nil) (set-marker (make-marker) po)))
 
 (defsubst gams-sil-get-mpsge-model-name (fnum)
-  "Extract an MPSGE model name from file FNUM."
+  "Return a MOD entry for the MPSGE model name at point in file FNUM.
+Return nil if there is no name at point."
   (skip-chars-forward " \t")
   (when (looking-at "[0-9a-zA-Z_]+")
     (let ((beg (match-beginning 0))
@@ -9772,7 +10440,10 @@ NAME is the identifier and optional EXP stores explanatory text."
       (gams-sil-make-alist 'mod fnum beg (gams-buffer-substring beg end) nil))))
 
 (defsubst gams-sil-get-mpsge-variable (fnum)
-  "Return an entry describing an MPSGE variable in file FNUM."
+  "Return an MPS entry for the MPSGE variable on the current line.
+FNUM is the file number.  The variable is declared in a block such
+as $sectors:.  The text after \"!\" is the explanatory text.  Return
+nil if no variable is found on the line."
   (let ((lend (line-end-position))
         beg end id exp)
     (when (re-search-forward "^[ \t]*\\([0-9a-zA-Z_]+\\)" lend t)
@@ -9788,7 +10459,10 @@ NAME is the identifier and optional EXP stores explanatory text."
       (gams-sil-make-alist 'mps fnum beg id exp))))
 
 (defsubst gams-sil-get-mpsge-report-variable (fnum)
-  "Return an entry describing an MPSGE report variable in file FNUM."
+  "Return an MPS entry for the MPSGE report variable on the current line.
+FNUM is the file number.  The variable is declared as \"v:NAME\" in
+the $report: block.  The text after \"!\" is the explanatory text.
+Return nil if no variable is found on the line."
   (let ((lend (line-end-position))
         beg end id exp)
     (when (re-search-forward "^[ \t]*v:\\([0-9a-zA-Z_]+\\)" lend t)
@@ -9804,7 +10478,9 @@ NAME is the identifier and optional EXP stores explanatory text."
       (gams-sil-make-alist 'mps fnum beg id exp))))
 
 (defsubst gams-sil-get-mpsge-variable-definition (fnum)
-  "Return an entry describing an MPSGE variable definition in file FNUM."
+  "Return a DEF entry for the MPSGE block name at point in file FNUM.
+Point must be after $prod:, $demand:, or $constraint:.  The name and
+its index in parentheses are the name of the entry."
   (let ((beg (point))
         end id)
     (skip-chars-forward "a-zA-Z0-9_")
@@ -9815,7 +10491,11 @@ NAME is the identifier and optional EXP stores explanatory text."
     (gams-sil-make-alist 'def fnum beg id "")))
 
 (defun gams-sil-get-alist-mpsge (fnum)
-  "Return SIL entries for the MPSGE block found in file FNUM."
+  "Return the entries for the MPSGE model at point in file FNUM.
+Point must be after $model:.  The entries are the model name, the
+variables declared in blocks such as $sectors: and $report:, and the
+$prod:, $demand:, and $constraint: blocks, up to the next $offtext.
+The list is in reverse order."
   (let ((end (gams-return-mpsge-end))
         alist rep block-begin block-end m-string)
     ;; Extract MPSGE model name.
@@ -9823,14 +10503,15 @@ NAME is the identifier and optional EXP stores explanatory text."
     (catch 'found
       (while t
         (if (re-search-forward
-             (concat "^$\\(sector[s]*\\|commodities\\|commodity"
+             (concat "^$\\(sector[s]*\\|commodities\\|commodity\\|"
                      "consumer\\|consumers\\|auxiliary\\|auxiliaries\\|report\\|prod\\|demand\\|constraint\\):")
              end t)
             (progn (setq block-begin (match-end 0))
                    (setq m-string (gams-buffer-substring
                                    (match-beginning 0) (match-end 0)))
-                   (when (string-match "report" m-string)
-                     (setq rep t))
+                   ;; Set for each block, so that the blocks after
+                   ;; $report: are not read as report blocks.
+                   (setq rep (string-match "report" m-string))
                    (if (string-match "^$\\(prod\\|demand\\|constraint\\):" m-string)
                        (progn
                          (skip-chars-forward " ")
@@ -9848,13 +10529,16 @@ NAME is the identifier and optional EXP stores explanatory text."
                            (forward-line 1)
                            (when (eobp)
                              (throw 'flag t)))
-                         (if rep
-                             ;; report block.
-                             (setq alist
-                                   (cons (gams-sil-get-mpsge-report-variable fnum) alist))
-                           ;; not report block.
-                           (setq alist
-                                 (cons (gams-sil-get-mpsge-variable fnum) alist)))
+                         (let ((entry
+                                (if rep
+                                    ;; report block.
+                                    (gams-sil-get-mpsge-report-variable fnum)
+                                  ;; not report block.
+                                  (gams-sil-get-mpsge-variable fnum))))
+                           ;; A line without a variable, such as a
+                           ;; continued line, returns nil.
+                           (when entry
+                             (setq alist (cons entry alist))))
                          (forward-line 1)))
                      (goto-char (point-max))
                      (widen)))
@@ -9862,7 +10546,12 @@ NAME is the identifier and optional EXP stores explanatory text."
     alist))
 
 (defun gams-sil-get-alist (fnum type)
-  "Return entries of TYPE found in file FNUM."
+  "Return the entries for the identifiers declared in a statement.
+The buffer must be narrowed to the declaration statement, with point
+after the keyword.  FNUM is the file number, and TYPE is the type of
+the statement, such as `set' or `par'.  For `tbl' (TABLE), only the
+first identifier is taken, and its type is `par'.  The list is in
+reverse order."
   (let ((f-tbl nil)
         alist po-beg ex-beg ex-end po id exp f-id)
     (when (equal type 'tbl)
@@ -9937,8 +10626,10 @@ NAME is the identifier and optional EXP stores explanatory text."
     alist))
 
 (defun gams-sil-get-alist-exp (&optional sil)
-  "Return the end position of an explanatory text.
-Optional SIL non-nil adjusts handling for SIL blocks."
+  "Return the end position of the explanatory text at point.
+The text ends at the end of the line, an end-of-line comment, \"/\",
+or \",\".  If SIL is non-nil, it also ends at \";\".  Quoted strings
+and inline comments are skipped.  Point is not moved."
   (let (po-end)
     (save-excursion
       (catch 'found
@@ -9976,18 +10667,24 @@ Optional SIL non-nil adjusts handling for SIL blocks."
     po-end))
 
 (defun gams-sil-widen-one-line ()
-  "Widen the GAMS-SIL mode buffer by one line."
+  "Make the GAMS-SIL window larger by one column or line.
+See `gams-sil-change-window-one-line'."
   (interactive)
   (gams-sil-change-window-one-line))
 
 (defun gams-sil-narrow-one-line ()
-  "Narrow the GAMS-SIL mode buffer by one line."
+  "Make the GAMS-SIL window smaller by one column or line.
+See `gams-sil-change-window-one-line'."
   (interactive)
   (gams-sil-change-window-one-line t))
 
 (defun gams-sil-change-window-one-line (&optional narrow)
-  "Widen (narrow) GAMS-SIL mode buffer one line.
-If NARROW is non-nil, narrow the window."
+  "Make the GAMS-SIL window larger by one column or line.
+If `gams-sil-display-style' is non-nil, change the width
+`gams-sil-window-width'; otherwise change the height
+`gams-sil-window-height'.  If NARROW is non-nil, make the window
+smaller instead, but not below 10 columns or 5 lines.  Then show the
+item on the current line with `gams-sil-show-other-window'."
   (interactive)
   (let ((style gams-sil-display-style))
     (if narrow
@@ -10004,10 +10701,10 @@ If NARROW is non-nil, narrow the window."
 (defconst gams-sil-item-buffer "*gams-sil-item*")
 
 (defun gams-sil-select-item ()
-  "Evoke the select-item mode.
+  "Start the select-item mode to select the item types to show.
 In select-item mode, you can select the viewable items.  For example, if
 you don't want to see VARIABLEs, then you can make them disappear from
-SIL buffer."
+SIL buffer.  See `gams-sil-select-mode'."
   (interactive)
   (let ((cur-buf (current-buffer))
         (temp-buf gams-sil-item-buffer)
@@ -10044,7 +10741,7 @@ SIL buffer."
       (setq buffer-read-only t))))
 
 (defun gams-sil-select-key ()
-  "Insert the help text showing SIL selection key bindings."
+  "Insert the keys of the select-item mode at point."
     (insert (concat "\n"
                     (format "[spc]    = toggle\n")
                     (format "[%s/%s]    = toggle on\n"
@@ -10058,39 +10755,48 @@ SIL buffer."
                     (format "[%s]      = quit.\n\n" gams-sil-key-quit))))
 
 (defun gams-sil-check-included (item &optional flag)
-  "Judge whether ITEM is checked or not.
-If the FLAG is non-nil, use `gams-sil-view-item'."
+  "Return t if the item type ITEM is checked, that is, shown.
+Look up `gams-sil-item-selection', the working copy in the
+select-item buffer.  If FLAG is non-nil, look up
+`gams-sil-view-item' instead."
   (let ((temp-alist
-         (if flag gams-sil-view-item gams-sil-item-flag)))
+         (if flag gams-sil-view-item gams-sil-item-selection)))
     (if (cdr (assoc item temp-alist))
         t
       nil)))
 
 (defvar gams-sil-silbuff nil
-  "Buffer associated with the current SIL selection window.")
+  "The GAMS-SIL buffer from which the select-item mode was started.
+It is buffer-local in the select-item buffer.")
 (setq-default gams-sil-silbuff nil)
 
 (defun gams-sil-select-mode (buffname)
-  "Start the select-item mode.
-BUFFNAME is the SIL buffer name."
-  (interactive)
+  "Major mode for selecting the item types shown in GAMS-SIL mode.
+BUFFNAME is the GAMS-SIL buffer.  The selection is made on
+`gams-sil-item-selection', a buffer-local copy of
+`gams-sil-view-item'."
+  (kill-all-local-variables)
   (setq major-mode 'gams-sil-select-mode)
   (setq mode-name "gams-select-item")
   (use-local-map gams-sil-select-mode-map)
   (setq buffer-read-only t)
   (make-local-variable 'gams-sil-silbuff)
   (setq gams-sil-silbuff buffname)
-  ;; make local variable.  `gams-sil-item-flag' is a buffer local
-  ;; variable. when the select buffer is created, `gams-sil-item-flag' is
+  ;; make local variable.  `gams-sil-item-selection' is a buffer local
+  ;; variable. when the select buffer is created, `gams-sil-item-selection' is
   ;; given the same content as `gams-sil-view-item'.
-  ;; `gams-sil-item-flag' may be modified but `gams-sil-view-item'
+  ;; `gams-sil-item-selection' may be modified but `gams-sil-view-item'
   ;; reserve its initial value.
-  (make-local-variable 'gams-sil-item-flag)
-  (setq gams-sil-item-flag
-        (gams-ol-check-func gams-sil-view-item)))
+  (make-local-variable 'gams-sil-item-selection)
+  (setq gams-sil-item-selection
+        (gams-ol-check-func gams-sil-view-item))
+  (run-mode-hooks))
 
 (defun gams-sil-make-list-view-item (alist)
-  "Return a normalized copy of ALIST for use as a view-item choice."
+  "Return a list of 1 and 0 that shows which item types ALIST shows.
+ALIST is an alist like `gams-sil-view-item'.  The list has one
+element for each type in the order of `gams-sil-item-alist-2': 1 if
+the type is shown, and 0 if not."
   (let ((temp-alist-2 alist)
         (temp-alist-3 gams-sil-item-alist-2)
         list-1 temp-ele)
@@ -10105,7 +10811,11 @@ BUFFNAME is the SIL buffer name."
 ;;; initialize.
 
 (defun gams-sil-item-insert (alist num)
-  "Insert ALIST into the view matrix; mark it if NUM is non-nil."
+  "Insert a line for the item combination ALIST.
+ALIST is an element (NAME LIST) of `gams-identifier-item-alist'.  An
+\"o\" is shown under each item type that the combination shows.  If
+NUM is non-nil, the line starts with \"*\" to mark the current
+combination."
   (let ((item-num (car alist))
         (item-cont (car (cdr alist)))
         (temp-alist1 gams-sil-item-alist)
@@ -10125,7 +10835,9 @@ BUFFNAME is the SIL buffer name."
     (insert "\n")))
 
 (defun gams-sil-item-view ()
-  "Display the content of item on the current line in the next buffer."
+  "Show the registered item combinations in another window.
+The combinations in `gams-identifier-item-alist' are listed in the
+buffer \"*Select item*\", and the current one is marked with \"*\"."
   (interactive)
   (let ((temp-alist gams-identifier-item-alist)
         (temp-alist-3 gams-sil-item-alist)
@@ -10170,12 +10882,12 @@ BUFFNAME is the SIL buffer name."
      (concat "\n\n"
              "To register the viewable item combinations,\n"
              "use `gams-sil-select-item'"
-             (format " binded to `s' by default.\n\n")))
+             (format " bound to `s' by default.\n\n")))
     (goto-char (point-min))
     (setq buffer-read-only t)))
 
 (defsubst gams-sil-item-show-key ()
-  "Display the key bindings available in SIL item selection."
+  "Show the keys for selecting an item combination in the echo area."
   (message
    (concat
     "* => the current choice, "
@@ -10200,7 +10912,7 @@ To register the viewable item combinations, use `gams-sil-select-item'."
     ;;
     (forward-line 1)))
 
-(defvar gams-sil-item-mode-map (make-keymap) "Keymap for `gams-sil-mode'.")
+(defvar gams-sil-item-mode-map (make-keymap) "Keymap for `gams-sil-item-mode'.")
 (let ((map gams-sil-item-mode-map))
   (define-key map "n" 'gams-sil-item-next)
   (define-key map "p" 'gams-sil-item-prev)
@@ -10209,29 +10921,33 @@ To register the viewable item combinations, use `gams-sil-select-item'."
   (define-key map "d" 'gams-sil-item-delete))
 
 (defun gams-sil-item-mode (buff)
-  "Major mode used when selecting SIL item combinations from BUFF."
+  "Major mode for selecting a registered item combination.
+BUFF is the GAMS-SIL buffer from which this mode was started.  See
+`gams-sil-item'."
   (kill-all-local-variables)
   (setq mode-name "item"
-        major-mode 'gams-sil-item-select-mode)
+        major-mode 'gams-sil-item-mode)
   (use-local-map gams-sil-item-mode-map)
   (make-local-variable 'gams-sil-item-sil-buffer)
   (setq gams-sil-item-sil-buffer buff)
-  (setq buffer-read-only t))
+  (setq buffer-read-only t)
+  (run-mode-hooks))
 
 (defun gams-sil-item-next ()
-  "Next line."
+  "Move to the next item combination and show the keys."
   (interactive)
   (forward-line 1)
   (gams-sil-item-show-key))
 
 (defun gams-sil-item-prev ()
-  "Previous line."
+  "Move to the previous item combination and show the keys."
   (interactive)
   (forward-line -1)
   (gams-sil-item-show-key))
 
 (defun gams-sil-item-quit ()
-  "Quit."
+  "Kill the item combination buffer and return to the GAMS-SIL buffer.
+The current item combination is not changed."
   (interactive)
   (let ((cur-buf (current-buffer)))
     (switch-to-buffer gams-sil-item-sil-buffer)
@@ -10239,12 +10955,16 @@ To register the viewable item combinations, use `gams-sil-select-item'."
     (delete-other-windows)))
 
 (defun gams-sil-item-return-item ()
-  "Return the option combination of the current line."
+  "Apply the current item combination to `gams-sil-view-item'.
+The combination is named by `gams-sil-current-item-num'.  See
+`gams-sil-change-view-item'."
   (gams-sil-change-view-item
    (car (cdr (assoc gams-sil-current-item-num gams-identifier-item-alist)))))
 
 (defun gams-sil-item-change ()
-  "Set the option combination on the current line to the new option combination."
+  "Use the item combination on the current line.
+Kill the item combination buffer and return to the GAMS-SIL buffer.
+If the combination has changed, the GAMS-SIL buffer is recreated."
   (interactive)
   (let ((cur-buff (current-buffer))
         (silbuf gams-sil-item-sil-buffer)
@@ -10286,9 +11006,36 @@ To register the viewable item combinations, use `gams-sil-select-item'."
         (sleep-for 0.5)
         (kill-buffer cur-buff)))))
 
+(defun gams-item-sort-by-number (alist)
+  "Return a copy of ALIST sorted in descending order of the numbers.
+The car of each element of ALIST is a number string such as \"1\".
+This is used to renumber the registered item combinations of GAMS-SIL
+and GAMS-OUTLINE modes."
+  (sort (copy-sequence alist)
+        (lambda (a b)
+          (> (string-to-number (car a)) (string-to-number (car b))))))
+
+(defun gams-item-number-after-delete (cur-num num)
+  "Return the name of the current combination after NUM is deleted.
+CUR-NUM is the name of the current combination, \"default\" or a number
+string such as \"1\", and NUM is the number string of the deleted
+combination.  If CUR-NUM is NUM, return \"default\".  If CUR-NUM is a
+larger number, return the number one smaller, because the combinations
+are renumbered.  Otherwise, return CUR-NUM."
+  (cond
+   ((equal cur-num num) "default")
+   ((and (stringp cur-num)
+         (string-match "\\`[0-9]+\\'" cur-num)
+         (> (string-to-number cur-num) (string-to-number num)))
+    (number-to-string (1- (string-to-number cur-num))))
+   (t cur-num)))
+
 (defun gams-sil-item-renumber ()
-  "Change the number of option alist."
-  (let* ((alist gams-user-identifier-item-alist)
+  "Renumber the elements of `gams-user-identifier-item-alist'.
+The elements keep the order of their old numbers and are named \"1\",
+\"2\", ... in that order.  The list is sorted in descending order of
+the numbers, as a new element is added at the beginning."
+  (let* ((alist (gams-item-sort-by-number gams-user-identifier-item-alist))
          (num (gams-list-length alist))
          new-alist)
     (while alist
@@ -10297,10 +11044,12 @@ To register the viewable item combinations, use `gams-sil-select-item'."
                   new-alist))
       (setq num (1- num))
       (setq alist (cdr alist)))
-    (setq gams-user-identifier-item-alist new-alist)))
+    (setq gams-user-identifier-item-alist (nreverse new-alist))))
 
 (defun gams-sil-item-delete ()
-  "Delete the option combination on the current line."
+  "Delete the item combination on the current line.
+Ask for confirmation first.  The \"default\" combination cannot be
+deleted.  The remaining combinations are renumbered."
   (interactive)
   (let ((num (gams-sil-item-return-item-num))
         (cur-num gams-sil-current-item-num))
@@ -10310,27 +11059,26 @@ To register the viewable item combinations, use `gams-sil-select-item'."
      ((equal num nil)
       (message "??"))
      (t
-      (message (format "Do you really delete \"%s\"?  Type `y' if yes." num))
-      (let ((key (read-char)))
-        (if (not (equal key ?y))
+      (let ((key (y-or-n-p (format "Do you really delete \"%s\"? " num))))
+        (if (not key)
             nil
           (setq gams-user-identifier-item-alist
                 (gams-del-alist num gams-user-identifier-item-alist))
           (message (format "Remove \"%s\" from the registered alist." num))
           ;; renumbering.
           (gams-sil-item-renumber)
-          (when (equal num cur-num)
-              (setq  gams-sil-current-item-num "default"))
+          (setq gams-sil-current-item-num
+                (gams-item-number-after-delete cur-num num))
           (setq gams-identifier-item-alist
                 (append
                  (list (cons "default" (list gams-sil-view-item-default)))
                  gams-user-identifier-item-alist))
-          (when (equal num gams-sil-current-item-num)
-            (setq gams-sil-current-item-num "default"))
           (gams-sil-item-view)))))))
 
 (defun gams-sil-change-view-item (list)
-  "Apply LIST (a vector of ones/zeros) to `gams-sil-view-item'."
+  "Set `gams-sil-view-item' from LIST.
+LIST is a list of 1 and 0 made by `gams-sil-make-list-view-item'.
+`gams-sil-item-selection' is set to the same alist."
   (let ((alist gams-sil-item-alist)
         (alist2 gams-sil-item-alist-2)
         new-alist)
@@ -10342,11 +11090,13 @@ To register the viewable item combinations, use `gams-sil-select-item'."
               (cons (cons (car (car alist)) nil) new-alist)))
       (setq alist (cdr alist)))
     (setq new-alist (reverse new-alist))
-    (setq gams-sil-item-flag new-alist)
+    (setq gams-sil-item-selection new-alist)
     (setq gams-sil-view-item new-alist)))
 
 (defun gams-sil-item-return-item-num ()
-  "Return the number of the option combination on the current line."
+  "Return the name of the item combination on the current line.
+The name is \"default\" or a number as a string.  Return nil on the
+first line, which shows the item types."
   (interactive)
   (save-excursion
     (if (equal 1 (count-lines (point-min) (+ 1 (point))))
@@ -10359,96 +11109,27 @@ To register the viewable item combinations, use `gams-sil-select-item'."
        ((looking-at "^\\*?[ \t]+\\(default\\)[ \t]+")
         "default")))))
 
-(defun gams-sil-item-make-number-list (num-list)
-  "Return a normalized numeric string describing NUM-LIST."
-  (let* ((co (length gams-sil-item-alist-2))
-         (old-list (reverse num-list))
-         (diff (- (length gams-sil-item-alist-2) (length old-list)))
-         new-list)
-    (when (not (equal 0 diff))
-      (setq old-list (append (make-list diff 0) old-list)))
-    (while (<= 1 co)
-      (setq new-list (concat
-                      (if (equal 1 (car old-list))
-                          " 1"
-                        " 0")
-                      new-list))
-      (setq co (- co 1))
-      (setq old-list (cdr old-list)))
-    (setq new-list (substring new-list 1))
-    new-list))
-
 (defun gams-register-sil-item ()
-  "Persist `gams-user-identifier-item-alist' into `gams-statement-file'."
+  "Save the registered item combinations of GAMS-SIL mode.
+If `gams-user-identifier-item-alist' has changed, save it to
+`gams-user-data-file'."
   (interactive)
-  (if (and gams-user-identifier-item-alist
-           (not (equal gams-user-identifier-item-alist gams-user-identifier-item-alist-initial)))
-      (progn
-        (let* ((temp-buff " *gams-item*")
-               (temp-file gams-statement-file)
-               (temp-alist gams-user-identifier-item-alist)
-               (alist-name "gams-user-identifier-item-alist")
-               temp-cont)
-          (save-excursion
-            ;; Switch to the temporary buffer.
-            (get-buffer-create temp-buff)
-            (switch-to-buffer temp-buff)
-            ;;      (set-buffer temp-buff)
-            (erase-buffer)
-            ;; Write the content of the alist.
-            (insert (concat "(setq " alist-name " '(\n"))
-            (goto-char (point-max))
-            (while temp-alist
-              (insert
-               (concat
-                "(\"" (car (car temp-alist)) "\" ("
-                (gams-sil-item-make-number-list (car (cdr (car temp-alist))))
-                "))\n"))
-              (goto-char (point-max))
-              (setq temp-alist (cdr temp-alist)))
-            (insert "))\n")
-            ;; Check whether the variable is defined correctly.
-            (eval-buffer)
-            ;; Store the content of buffer
-            (setq temp-cont (gams-buffer-substring (point-min) (point-max)))
-            ;; Delete the list-name part.
-            (switch-to-buffer (find-file-noselect temp-file))
-            (goto-char (point-min))
-            ;; Check whether the list-name part exists or not.
-            (if (not (re-search-forward
-                      (concat
-                       "\\(setq\\) " alist-name)
-                      nil t))
-                ;; If it doesn't exists, do nothing.
-                nil
-              ;; If it exists, delete it.
-              (let (point-beg point-en)
-                (goto-char (match-beginning 1))
-                (beginning-of-line)
-                (setq point-beg (point))
-                (forward-sexp 1)
-                (forward-line 1)
-                (setq point-en (point))
-                (delete-region point-beg point-en)))
-            ;; Insert the content.
-            (goto-char (point-min))
-            (insert temp-cont)
-            ;; Save buffer of gams-statement-file.
-            (save-buffer (find-buffer-visiting temp-file))
-            (kill-buffer (find-buffer-visiting temp-file))
-            ;; kill the temporary buffer.
-            (kill-buffer temp-buff))))))
+  (unless (equal gams-user-identifier-item-alist gams-user-identifier-item-alist-initial)
+    (gams--save-user-data :identifier-items gams-user-identifier-item-alist
+                          gams-user-identifier-item-alist-initial)
+    (setq gams-user-identifier-item-alist-initial (copy-tree gams-user-identifier-item-alist))))
 
 (defun gams-sil-item-add ()
-  "Add the current SIL view combination to the saved list."
+  "Register the item types selected in the buffer as a new combination.
+Ask for confirmation first.  The combination is added to
+`gams-user-identifier-item-alist'."
   (interactive)
-  (message "Do you really register this item combination?  Type `y' if yes.")
-  (if (equal ?y (read-char))
+  (if (y-or-n-p "Do you really register this item combination? ")
       (let ((num (+ 1 (length gams-user-identifier-item-alist))))
         (setq gams-user-identifier-item-alist
               (append
                (list (cons (number-to-string num)
-                           (list (gams-sil-make-list-view-item gams-sil-item-flag))))
+                           (list (gams-sil-make-list-view-item gams-sil-item-selection))))
                gams-user-identifier-item-alist))
         (setq gams-identifier-item-alist
               (append
@@ -10457,49 +11138,27 @@ To register the viewable item combinations, use `gams-sil-select-item'."
         (message "Added this viewable item combination to item list."))))
 
 (defun gams-sil-select-quit ()
-  "Quit the select-item mode, syncing the SIL buffer if needed."
+  "Quit the select-item mode without applying the selection.
+The select-item buffer is killed, and the GAMS-SIL buffer is shown
+as it was.  Use `gams-sil-select-select' to apply the selection."
   (interactive)
   (let ((cur-buff (current-buffer))
-        (silbuf gams-sil-silbuff)
-        (item gams-sil-item-flag)
-        mbuf idlist)
+        (silbuf gams-sil-silbuff))
     (if (buffer-live-p silbuf)
         ;; if identifier buffer exits.
         (progn
           (switch-to-buffer silbuf)
           (kill-buffer cur-buff)
-          (delete-other-windows)
-          (if (equal item gams-sil-view-item)
-              ;; if no change has been made to gams-sil-view-item.
-              nil
-            ;; if any change has been made.
-
-            (set-buffer silbuf)
-            (setq mbuf  gams-sil-gms-buffer)
-
-            (set-buffer mbuf)
-            (setq idlist gams-id-structure)
-
-            (switch-to-buffer silbuf)
-            (setq gams-sil-view-item item)
-            (setq buffer-read-only nil)
-            (erase-buffer)
-            (setq gams-sil-id-str-old gams-sil-id-str)
-
-            (gams-sil-create-list idlist mbuf t)
-
-            (sit-for 0)
-            (setq buffer-read-only t)
-
-            ;; give lst buffer name.
-            ))
+          (delete-other-windows))
       ;; if identifier buffer does not exists.
       (message "No identifier buffer exists!")
       (sleep-for 0.5)
       (kill-buffer cur-buff))))
 
 (defsubst gams-sil-select-judge ()
-  "Return the symbol describing the item on the current line."
+  "Return the item type on the current line of the select-item buffer.
+The type is returned as a symbol such as `set'.  Return nil if the
+line does not show an item type."
   (save-excursion
     (let (str)
       (beginning-of-line)
@@ -10523,10 +11182,10 @@ To register the viewable item combinations, use `gams-sil-select-item'."
          ((equal str "COM") 'com))))))
 
 (defun gams-sil-toggle (&optional on off prev)
-  "Toggle check.
-
-If ON in non-nil, toggle on.  If OFF is non-nil, toggle off.
-If PREV is non-nil, move up after toggle."
+  "Toggle whether the item type on the current line is shown.
+If ON is non-nil, only turn it on.  If OFF is non-nil, only turn it
+off.  Then move to the next line, or to the previous line if PREV is
+non-nil."
   (interactive)
   (let* ((buffer-read-only nil)
         (item (gams-sil-select-judge))
@@ -10570,17 +11229,17 @@ If PREV is non-nil, move up after toggle."
       (forward-line 1))))
 
 (defun gams-sil-toggle-on ()
-  "Toggle on the item on the current line."
+  "Turn on the item on the current line and move to the next line."
   (interactive)
   (gams-sil-toggle t))
 
 (defun gams-sil-toggle-on-prev ()
-  "Toggle on the previous item and move up one line."
+  "Turn on the item on the current line and move to the previous line."
   (interactive)
   (gams-sil-toggle t nil t))
 
 (defun gams-sil-toggle-all-on ()
-  "Toggle on all items."
+  "Turn on all item types."
   (interactive)
   (let ((times (length gams-sil-item-alist-2)))
     (save-excursion
@@ -10590,7 +11249,7 @@ If PREV is non-nil, move up after toggle."
         (setq times (- times 1))))))
 
 (defun gams-sil-toggle-all-off ()
-  "Toggle off all the items."
+  "Turn off all item types."
   (interactive)
   (let ((times (length gams-sil-item-alist-2)))
     (save-excursion
@@ -10600,21 +11259,24 @@ If PREV is non-nil, move up after toggle."
         (setq times (- times 1))))))
 
 (defun gams-sil-toggle-off ()
-  "Toggle off the item on the current line."
+  "Turn off the item on the current line and move to the next line."
   (interactive)
   (gams-sil-toggle nil t))
 
 (defun gams-sil-toggle-off-prev ()
-  "Toggle off the item on the current line."
+  "Turn off the item on the current line and move to the previous line."
   (interactive)
   (gams-sil-toggle nil t t))
 
 (defun gams-sil-select-select ()
-  "Quit the select-item mode."
+  "Apply the selection and return to the GAMS-SIL buffer.
+The select-item buffer is killed.  If the selection has changed,
+`gams-sil-view-item' is updated and the GAMS-SIL buffer is
+recreated."
   (interactive)
   (let ((cur-buff (current-buffer))
         (silbuf gams-sil-silbuff)
-        (item gams-sil-item-flag)
+        (item gams-sil-item-selection)
         mbuf idlist)
     (if (buffer-live-p silbuf)
         ;; if SIL buffer exits.
@@ -10653,21 +11315,23 @@ If PREV is non-nil, move up after toggle."
       (kill-buffer cur-buff))))
 
 (defun gams-sil-check-toggle (item)
-  "Toggle the check of the ITEM."
-  (let ((temp-alist gams-sil-item-flag))
+  "Toggle whether the item type ITEM is shown.
+The change is made on `gams-sil-item-selection', which is returned."
+  (let ((temp-alist gams-sil-item-selection))
     (if (gams-sil-check-included item)
         ;; if checked.
         (setcdr (assoc item temp-alist) nil)
       ;; if not checked.
       (setcdr (assoc item temp-alist) t))
     gams-sil-view-item
-    gams-sil-item-flag))
+    gams-sil-item-selection))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;; overlay
 
 (defsubst gams-sil-overlay-at (position)
-  "Return gams overlay at POSITION, or nil if none to be found."
+  "Return the folding overlay of GAMS-SIL mode at POSITION.
+Return nil if there is none."
   (let ((overlays (overlays-at position))
         ov found)
     (while (and (not found) (setq ov (car overlays)))
@@ -10676,19 +11340,21 @@ If PREV is non-nil, move up after toggle."
     found))
 
 (defsubst gams-sil-invisible-item (beg end)
-  "Hide the region between BEG and END using a SIL overlay."
+  "Hide the text between BEG and END with a folding overlay."
   (let ((ov (make-overlay beg end)))
     (overlay-put ov 'evaporate t)
     (overlay-put ov 'invisible 'gams-sil)
     (overlay-put ov 'gams-sil t)))
 
 (defun gams-sil-visible-item (beg)
-  "Remove the SIL overlay that begins near BEG."
+  "Show the text hidden by the folding overlay at BEG.
+The overlay found just after BEG is deleted."
   (let ((ov (gams-sil-overlay-at (1+ beg))))
     (when ov (delete-overlay ov))))
 
 (defun gams-sil-toggle-fold-all-items ()
-  "Toggle fold/unfold all items."
+  "Fold or unfold the items of all types.
+This works only in the listing by type."
   (interactive)
   (when gams-sil-list-style
     (if gams-sil-fold-all-items-p
@@ -10696,7 +11362,8 @@ If PREV is non-nil, move up after toggle."
       (gams-sil-fold-all-items))))
 
 (defun gams-sil-toggle-fold-all-items-nonint (&optional fold)
-  "Internal helper to fold/unfold all items when FOLD is non-nil."
+  "Fold the items of all types if FOLD is non-nil, otherwise unfold them.
+`gams-sil-fold-all-items-p' is set accordingly."
   (if fold
       (progn (gams-sil-fold-all-items)
              (setq gams-sil-fold-all-items-p t))
@@ -10704,7 +11371,10 @@ If PREV is non-nil, move up after toggle."
     (setq gams-sil-fold-all-items-p nil)))
 
 (defun gams-sil-fold-all-items-first ()
-  "Mark the initial fold regions for SIL list display."
+  "Record the folding region of each type in the listing by type.
+The text property `:region' of each group is set to (FOLDED BEG
+END), where BEG is the end of the heading line, END is the end of
+the last item, and FOLDED is `gams-sil-fold-all-items-p'."
   (let ((buffer-read-only nil)
         beg end po)
     (save-excursion
@@ -10724,7 +11394,7 @@ If PREV is non-nil, move up after toggle."
               (setq po (point)))
           (setq po (line-beginning-position)))
         (forward-line 1)
-        (setq buffer-undo-list nil))
+        (buffer-disable-undo))
 
       (when po
         (goto-char po)
@@ -10737,7 +11407,7 @@ If PREV is non-nil, move up after toggle."
            po (1- (point-max)) :region (list gams-sil-fold-all-items-p beg end)))))))
 
 (defun gams-sil-fold-all-items ()
-  "Fold all items."
+  "Fold the items of all types in the listing by type."
   (let ((buffer-read-only nil)
         reg beg end)
     (save-excursion
@@ -10753,11 +11423,11 @@ If PREV is non-nil, move up after toggle."
          (line-beginning-position) end :region (list t beg end))
         (gams-sil-invisible-item beg end)
         (goto-char end)))
-    (message "Foled all items.")
+    (message "Folded all items.")
     (setq gams-sil-fold-all-items-p t)))
 
 (defun gams-sil-unfold-all-items ()
-  "Unfold every folded item in the SIL buffer."
+  "Unfold the items of all types in the listing by type."
   (let ((buffer-read-only nil)
         reg beg end)
     (save-excursion
@@ -10773,11 +11443,13 @@ If PREV is non-nil, move up after toggle."
         (put-text-property
          (line-beginning-position) end :region (list nil beg end))
         (goto-char end)))
-    (message "Unfoled all items.")
+    (message "Unfolded all items.")
     (setq gams-sil-fold-all-items-p nil)))
 
 (defun gams-sil-toggle-fold-item ()
-  "Toggle fold/unfold items in the current tree."
+  "Fold or unfold the items of the type at point.
+On an item line, the items of its type are folded.  This works only
+in the listing by type."
   (interactive)
   (when gams-sil-list-style
     (when (not (equal (point) (line-beginning-position)))
@@ -10817,7 +11489,10 @@ If PREV is non-nil, move up after toggle."
         (beginning-of-line)))))
 
 (defun gams-sil-toggle-fold-item-internal (&optional po)
-  "Helper that folds/unfolds the tree at optional position PO."
+  "Fold or unfold the items of the type on the current heading line.
+The folding region is taken from the text property `:region' at
+point.  If PO is non-nil, the heading line at PO is changed.  Do
+nothing if that line is not a heading line."
   (interactive)
   (let* ((reg (get-text-property (point) :region))
          (beg (nth 1 reg))
@@ -10843,7 +11518,7 @@ If PREV is non-nil, move up after toggle."
            (line-beginning-position) (1+ end) :region (list t beg end)))))))
 
 (defun gams-sil-next-tree ()
-  "Move to next tree."
+  "Move to the next type heading line in the listing by type."
   (interactive)
   (let ((cpo (point)))
     (forward-char 1)
@@ -10852,7 +11527,7 @@ If PREV is non-nil, move up after toggle."
       (goto-char cpo))))
 
 (defun gams-sil-previous-tree ()
-  "Move to previous tree."
+  "Move to the previous type heading line in the listing by type."
   (interactive)
   (let ((cpo (point)))
     (forward-char -1)
@@ -10873,11 +11548,6 @@ If PREV is non-nil, move up after toggle."
    "[ ]restore,[ENT]jump,[TAB]jump+keep")
   "Status message displayed while browsing SID results.")
 
-(defvar gams-regexp-declaration-sub
-  "\\(parameter[s]?\\)[
-(]+"
-  "Regexp used to locate parameter subsections.")
-
 (defvar gams-regexp-declaration-3
   (concat
    "^[ \t]*\\("
@@ -10886,13 +11556,19 @@ If PREV is non-nil, move up after toggle."
    "\\|negative\\|binary\\|integer\\|nonnegative\\)*[ ]*variable[s]?"
    "\\|equation[s]?\\|model[s]?\\|$model:"
    "\\)[ \t\n(]*")
-  "Comprehensive regexp matching declaration starters.")
+  "A regexp that matches the keyword at the start of a declaration.
+It matches keywords such as SET, PARAMETER, VARIABLE, EQUATION, and
+MODEL, and $model: in MPSGE.")
 
 (defconst gams-sid-tree-buffer "*GAMS-TREE*"
   "Name of the buffer holding the SID tree view.")
 
 (defun gams-sid-return-block-end (beg)
-  "Return the point where the block starting at BEG ends."
+  "Return the end of the statement that starts at BEG.
+The statement ends at \";\", or just before the next dollar control
+option, declaration statement, loop statement, or put statement.
+Matches in comments, quoted text, and between slashes are skipped.
+Return `point-max' if no end is found."
   (let (temp flag mstr)
     (save-excursion
       (goto-char beg)
@@ -10936,7 +11612,8 @@ If PREV is non-nil, move up after toggle."
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (defsubst gams-get-included-filename ()
-  "Return the file name at point for $include/$batinclude."
+  "Return the file name at point without text properties.
+This is used for the file name after $include or $batinclude."
   (let ((f-name (thing-at-point 'filename)))
     (set-text-properties 0 (length f-name) nil f-name)
     f-name))
@@ -10945,11 +11622,13 @@ If PREV is non-nil, move up after toggle."
   "Open the included file under the cursor.
 
 This command is valid only if the cursor is on the file name after
-$batinclude or $include."
+$batinclude or $include.  If the file does not exist, the file name
+with the extension \".gms\" is tried.  The file is opened in another
+window."
   (interactive)
-  ;; Emacs 25.1 compatibility: Declare dynamic variable to avoid
-  ;; "unused lexical variable" warning with lexical-binding: t
-  ;; This defvar can be removed when minimum Emacs version is 27.1+
+  ;; Declare the variable as special, because thingatpt.el may not be
+  ;; loaded yet.  Without this, the binding below would be lexical and
+  ;; would have no effect on `thing-at-point'.
   (defvar thing-at-point-file-name-chars)
   (let* ((thing-at-point-file-name-chars "~/A-Za-z0-9---_.${}#%,:\\\\")
          (temp-fname (gams-get-included-filename))
@@ -10965,28 +11644,29 @@ $batinclude or $include."
              (t nil)))
       (if fname
           (progn
-            (message (format "Open `%s'" fname))
+            (message "Open `%s'" fname)
             (delete-other-windows)
             (split-window)
             (other-window 1)
             (find-file fname))
-        (message
-         (concat
-          (format "The file '%s' does not exist!  " temp-fname)
-          "This command is valid on the file name."))))))
+        (message (concat "The file '%s' does not exist!  "
+                         "This command is valid on the file name.")
+                 temp-fname)))))
 
-(defvar gams-get-identifier-name-history nil "Holds history of identifer.")
+(defvar gams-get-identifier-name-history nil "Holds history of identifiers.")
 (put 'gams-get-identifier-name-history 'no-default t)
 
 (defun gams-sid-query-get-name ()
-  "Prompt for an identifier name to search in SID."
+  "Ask for an identifier name to search with `gams-show-identifier'.
+The identifier names are completed.  If the input is empty, the
+previous name is used.  Return a list (POINT NAME \"s\")."
   (interactive)
   (let ((prev (car gams-get-identifier-name-history))
         name)
     (setq name
           (gams-read-statement-ext
            (concat
-            "Insert an identifer name you want to search"
+            "Insert an identifier name you want to search"
             (when prev (format " [default = %s]" prev))
             ": ")
            gams-id-list-for-completion
@@ -10996,14 +11676,17 @@ $batinclude or $include."
     (list (point) name "s")))
 
 (defun gams-sid-read-key ()
-  "Read a single event for SID navigation."
+  "Read an event and return it.
+This is used to read the keys in `gams-show-identifier'."
   (interactive)
   (let (key)
     (setq key (read-event))
     key))
 
 (defun gams-sid-show-help ()
-  "Display a help buffer describing SID key bindings."
+  "Show the keys of `gams-show-identifier' until a key is typed.
+The previous windows are restored when a key is typed.  If the key
+is `q', the help buffer is also killed."
   (interactive)
   (let ((temp-buf (get-buffer-create "*SD-HELP"))
         key)
@@ -11022,8 +11705,8 @@ c               Show the original place.
 e               Copy (extract) the explanatory text from the identifier declaration place.
 r               Rescan the identifier structure information.
 SPACE           Quit and restore the window configuration.
-ENT             Jump to the highligtened place.
-TAB             Jump to the highligtened place keeping window.
+ENT             Jump to the highlighted place.
+TAB             Jump to the highlighted place keeping window.
 Other key       Just quit.
 ?               Show this help.
 
@@ -11035,8 +11718,9 @@ Type `q` to close this buffer.")
         (kill-buffer temp-buf)))))
 
 (defun gams-in-parenthesis-p ()
-  "Return t if the current point is in parenthesis.
-Otherwise nil."
+  "Return t if point is in parentheses that look like an index.
+The parentheses must be on the current line and must not contain an
+operator such as \"*\", \"/\", \"+\", or \"-\".  Otherwise return nil."
   (let* ((cpo (point))
          (beg (line-beginning-position))
          (end (line-end-position))
@@ -11059,7 +11743,12 @@ Otherwise nil."
     flag))
 
 (defun gams-sid-get-name ()
-  "Store the name under the cursor."
+  "Return a list (POS NAME TYPE) for the identifier at point.
+POS is the beginning of the identifier, and NAME is its name.  TYPE
+is \"s\" if the identifier is in parentheses that look like an
+index (see `gams-in-parenthesis-p'), and nil otherwise.  POS and
+NAME are nil if there is no identifier at point, for example, in a
+comment, in quoted text, or on a number."
   (let (line str po po-beg po-end type)
     (save-excursion
       (setq line (gams-check-line-type))
@@ -11096,13 +11785,16 @@ Otherwise nil."
     (list po str type)))
 
 (defvar gams-highline-overlay nil
-  "Highlight for current line.")
+  "The overlay that highlights the place shown by `gams-show-identifier'.
+It is used by `gams-highlight-current-line'.")
 (make-variable-buffer-local 'gams-highline-overlay)
 (make-variable-buffer-local 'line-move-ignore-invisible)
 
 ;;; From highline.el
 (defun gams-highlight-current-line (&optional beg end)
-  "Highlight the current line between optional BEG and END."
+  "Highlight the text between BEG and END with `gams-highline-face'.
+If BEG or END is nil, the beginning or end of the current line is
+used."
   (unless gams-highline-overlay
     (setq gams-highline-overlay (make-overlay 1 1)) ; Hide it for now
     (overlay-put gams-highline-overlay 'hilit t)
@@ -11119,45 +11811,21 @@ Otherwise nil."
   (and gams-highline-overlay
        (setq gams-highline-overlay (move-overlay gams-highline-overlay 1 1))))
 
-(defun gams-in-alias-p ()
-  "Return t if the cursor is in alias block.
-Return the starting point of the alias if in alias block."
-  (let ((cpo (point))
-        temp-po beg-po)
-    (save-excursion
-      ;; Search reserved expression backward.
-      (if (re-search-backward
-           (concat "^[ \t]*\\(alias\\)[ \t\n(]+") nil t)
-          ;; Search ; forward.
-          (let (flag)
-            (setq temp-po (point))
-            (catch 'found
-              (while (re-search-forward ";" cpo t)
-                (when (and (not (gams-in-comment-p))
-                           (not (gams-in-quote-p)))
-                  (setq flag t)))
-              (throw 'found t))
-            (when (not flag)
-              ;; If not found.
-              (goto-char cpo)
-              ;; Move to the next line.
-              (while (and (gams-check-line-type) (not (eobp)))
-                (forward-line 1))
-              (when (not (eobp))
-                (when (not (looking-at (concat "^[ \t]*" gams-regexp-declaration-2)))
-                  (setq beg-po temp-po)))))))
-    beg-po))
-
 (defun gams-show-identifier (&optional arg)
-  "Display the declaration or definition for the identifier at point or ARG.
-With the `universal-argument', prompt for the identifier name to search.
+  "Show the declaration and other places of the identifier at point.
+With a prefix argument ARG, prompt for the identifier name to search.
+
+The declaration place (or the first place if the identifier is not
+declared) is shown with the tree of files.  Then type keys to move
+to other places; type ? for the list of keys.
 
 When you are reading or editing a GAMS program, you may often go back to
 the declaration place of an identifier so as to see its definition.  Or
 you may go to the place where an identifier is assigned some value.
 
-In such a case, you could use, for example, `isearch-backward' and
-`isearch-forward' command or something to search the identifier.  But if
+In such a case, you could use, for example, the command
+`isearch-backward' or the command `isearch-forward' to search the
+identifier.  But if
 the identifier is used many times at the different places of the
 program, it is difficult to find the declaration place of the
 identifier.  Or if the identifier is declared in a subroutine file, it
@@ -11167,17 +11835,21 @@ you to search the identifier easily.
 This command parses the whole identifier structure and thus may open
 many files simultaneously.
 
-This command cannot search aliased set identifer."
+This command cannot search aliased set identifier."
   (interactive "P")
   (gams-show-identifier-internal arg))
 
 (defun gams-show-identifier-rescan (&optional arg)
-  "Run `gams-show-identifier' with prefix ARG after rescanning identifiers."
+  "Scan the program again and run `gams-show-identifier'.
+ARG is the prefix argument passed to `gams-show-identifier'."
   (interactive "P")
   (gams-show-identifier-internal arg t))
 
 (defun gams-show-identifier-internal (arg &optional rescan)
-  "Implementation of `gams-show-identifier' for ARG and optional RESCAN."
+  "Do the work of `gams-show-identifier'.
+If ARG is non-nil, ask for the identifier name; otherwise use the
+identifier at point.  If RESCAN is non-nil, scan the program again
+first."
   (let* (beg name type temp)
     (gams-sid-create-id-structure rescan)
     (setq temp (if arg (gams-sid-query-get-name) (gams-sid-get-name)))
@@ -11189,7 +11861,9 @@ This command cannot search aliased set identifer."
       (gams-show-identifier-sub beg name type))))
 
 (defsubst gams-sid-get-file-structure ()
-  "Return the file structure list for the current master file."
+  "Make the file structure of the master file and return it.
+The result is also stored in `gams-file-structure' of the buffer of
+the master file.  See `gams-sil-create-file-structure'."
   (let* ((mfile gams-master-file)
          (mbuf (gams-sil-get-file-buffer-force mfile)))
     (with-current-buffer
@@ -11198,14 +11872,16 @@ This command cannot search aliased set identifer."
             (gams-sil-create-file-structure gams-id-structure gams-file-list)))))
 
 (defun gams-sid-create-id-structure (&optional rescan)
-  "Ensure SID structures exist.
-When RESCAN is non-nil, rebuild all identifier metadata."
+  "Make the identifier list and the file structure of the master file.
+The identifier list `gams-id-structure' is made only if it does not
+exist yet, unless RESCAN is non-nil.  The file structure is always
+made again.  Signal an error if the master file does not exist."
   (gams-set-master-filename)
   (let ((mfile gams-master-file)
         mbuf)
     (save-excursion
       (if (not (setq mbuf (gams-sil-get-file-buffer-force mfile)))
-          (error (format "Master file \"%s\" does not exist! Check master file setting." mfile))
+          (error "Master file \"%s\" does not exist!  Check master file setting" mfile)
         (set-buffer mbuf)
 
         (when (or rescan (not gams-id-structure))
@@ -11215,7 +11891,12 @@ When RESCAN is non-nil, rebuild all identifier metadata."
         (setq gams-file-structure (gams-sid-get-file-structure))))))
 
 (defsubst gams-sid-return-first-position (name type flist fst)
-  "Return the first position of NAME of TYPE using FLIST/FST structures."
+  "Return the first place of the identifier NAME in the program.
+The search starts at the beginning of the master file (file number 1
+in FLIST) and follows the file structure FST.  TYPE is as in
+`gams-sid-search-identifier-next'.  Return a list (FNUM nil MARKER
+POS), or nil if NAME is not found.  The master file buffer is
+selected."
   (let ((len (length name))
         temp)
     (switch-to-buffer (get-file-buffer (cdr (assoc 1 flist))))
@@ -11225,6 +11906,7 @@ When RESCAN is non-nil, rebuild all identifier metadata."
       (list (car temp) nil (set-marker (make-marker) (- (point) len)) (cdr temp)))))
 
 (defsubst gams-not-= (beg end)
+  "Return non-nil if the region from BEG to END is enclosed with \"=\"."
   (let (flag)
     (save-excursion
       (goto-char beg)
@@ -11235,7 +11917,11 @@ When RESCAN is non-nil, rebuild all identifier metadata."
     flag))
 
 (defun gams-show-identifier-sub (beg name &optional type)
-  "Display the identifier NAME starting at BEG, optionally scoped by TYPE."
+  "Show the places of the identifier NAME, which starts at BEG.
+TYPE is \"s\" if NAME was taken from inside parentheses, and nil
+otherwise.  Show the declaration place of NAME (or the first place if
+it is not declared) and the tree of files, and then read keys to
+move to other places until a key that quits is typed."
   ;; update master file info.
   ;; (gams-set-master-filename)
 
@@ -11395,7 +12081,10 @@ When RESCAN is non-nil, rebuild all identifier metadata."
         (gams-highline-off)))))
 
 (defun gams-sid-return-def-position (name idst)
-  "Return (FILE TYPE MARKER POS) of identifier NAME from IDST."
+  "Return the declaration of the identifier NAME in IDST.
+IDST is the identifier list.  Search the PAR, VAR, SET, EQU, MOD,
+and MPS entries for NAME without its index, ignoring case.  Return a
+list (FNUM TYPE MARKER POS), or nil if NAME is not declared."
   (let (ele res name_)
     (catch 'found
       (while idst
@@ -11416,39 +12105,16 @@ When RESCAN is non-nil, rebuild all identifier metadata."
           (setq idst (cdr idst)))))
     res))
 
-(defun gams-sid-search-id-in-current-file (name &optional type beg end)
-  "Search the identifier NAME and return its point.
-Optional TYPE limits the search to declarations, and BEG/END bound the
-search region."
-  (let ((reg (concat "[^a-zA-Z0-9_.]+\\(" name "\\)[^a-zA-Z0-9_]+"))
-        (case-fold-search t)
-        po-beg po)
-    (save-excursion
-      (goto-char (or beg (point-min)))
-      (catch 'found
-        (while t
-          (if (re-search-forward reg end t)
-              (progn
-                (setq po-beg (match-beginning 1))
-                (goto-char (match-end 1))
-                (if (gams-in-on-off-text-p)
-                    (gams-goto-next-offtext)
-                  (if (and (not (gams-check-line-type))
-                           (or type (not (gams-in-declaration-p t)))
-                           (not (gams-in-quote-p-extended))
-                           (not (gams-in-comment-p)))
-                      (progn (setq po po-beg)
-                             (throw 'found t)))))
-            (throw 'found t)))))
-    po))
-
 (defvar gams-highline-overlay-tree nil
-  "Highlight for current line.")
+  "The overlay that highlights the current position in the tree buffer.
+It is used by `gams-highlight-current-line-tree'.")
 (make-variable-buffer-local 'gams-highline-overlay-tree)
 (make-variable-buffer-local 'line-move-ignore-invisible)
 
 (defun gams-highlight-current-line-tree (&optional beg end)
-  "Highlight current line."
+  "Highlight the current line in the SID tree buffer.
+If BEG and END are non-nil, highlight the region between them instead.
+The face is `gams-sid-highline-face'."
   (unless gams-highline-overlay-tree
     (setq gams-highline-overlay-tree (make-overlay 1 1)) ; Hide it for now
     (overlay-put gams-highline-overlay-tree 'hilit t)
@@ -11460,8 +12126,11 @@ search region."
                 (or end (1+ (line-end-position)))))
 
 (defun gams-sid-show-result (po len fnum flist cbuf cpo)
-  "Display identifier at PO of length LEN in file number FNUM.
-Use FLIST/CBUF/CPO to restore the original context."
+  "Show the identifier at PO in the file number FNUM and highlight it.
+LEN is the length of the identifier, and FLIST is the file list.
+The identifier is shown in the window for the results, and the mark
+in the tree buffer is moved.  Then the window of CBUF is selected,
+and point is moved to CPO."
   (let ((fname (cdr (assoc fnum flist))))
     (other-window 2)
     (set-buffer gams-sid-tree-buffer)
@@ -11482,7 +12151,9 @@ Use FLIST/CBUF/CPO to restore the original context."
     (sit-for 0)))
 
 (defun gams-convert-decltype (decltype)
-  "Return a human-readable string for DECLTYPE."
+  "Return the name of the declaration type DECLTYPE.
+For example, return \"parameter\" for `par'.  Return nil for an
+unknown type."
   (let (type)
     (setq type
           (cond
@@ -11495,7 +12166,13 @@ Use FLIST/CBUF/CPO to restore the original context."
     type))
 
 (defun gams-sid-show-result-alt (name po len fnum flist cbuf cpo decltype)
-  "Display NAME at PO/LEN LEN in FNUM using FLIST/CBUF/CPO/DECLTYPE."
+  "Set up the windows of `gams-show-identifier' and show NAME.
+The tree buffer is shown on the left, with the width
+`gams-sid-tree-buffer-width'.  On the right, the upper window shows
+the identifier at PO in the file number FNUM, highlighted for the
+length LEN, and the lower window shows CBUF at CPO.  FLIST is the
+file list.  If DECLTYPE is non-nil, the message tells the type of the
+declaration; otherwise it tells that this is the first place."
   (let ((fname (cdr (assoc fnum flist))))
     (delete-other-windows)
     (switch-to-buffer gams-sid-tree-buffer)
@@ -11528,7 +12205,13 @@ Use FLIST/CBUF/CPO to restore the original context."
 ;; Do not allow duplicate entry
 (defun gams-sil-create-file-structure (idstructure flist)
   "Create the file structure information for search.
-Return the alist for `gams-file-structure'."
+IDSTRUCTURE is the identifier structure (`gams-id-structure') and
+FLIST is the file list (`gams-file-list').
+Return the alist for `gams-file-structure'.  The files are divided
+into parts by the included files.  Each element is (INDEX FNUM PFNUM
+FILE BEG END): the part of the file number FNUM between BEG and END,
+where END is `eof' for the end of the file.  PFNUM is the number of
+the file that includes it, and INDEX numbers the parts in order."
   (let ((idst idstructure)
         fst ele type elen fl-inc pfnum pfnum- pfnum-list
         beg end fnum fname fst- fst--)
@@ -11618,7 +12301,9 @@ Return the alist for `gams-file-structure'."
     fst))
 
 (defsubst gams-sid-get-current-part (fst flist)
-  "Return the index of the current point from FST/FLIST."
+  "Return the index of the part in FST that contains point.
+FST is the file structure, and FLIST is the file list.  Return nil if
+no part contains point."
   (let* ((cpo (point))
          (cfile (buffer-file-name))
          (cfnum (car (rassoc cfile flist)))
@@ -11643,7 +12328,9 @@ Return the alist for `gams-file-structure'."
   cpart))
 
 (defun gams-sid-show-result-next (name type flist fst)
-  "Display the next occurrence of NAME of TYPE using FLIST/FST."
+  "Show the next place of the identifier NAME.
+TYPE, FLIST, and FST are as in `gams-sid-search-identifier-next'.
+If there is no next place, show a message."
   (let (cpo cbuf res)
     (setq cpo (point)
           cbuf (current-buffer))
@@ -11662,7 +12349,14 @@ Return the alist for `gams-file-structure'."
       (goto-char cpo))))
 
 (defun gams-sid-search-identifier-next (name type flist fst)
-  "Return the next occurrence of NAME of TYPE using FLIST/FST metadata."
+  "Return the next place of the identifier NAME after point.
+TYPE is \"s\" if NAME was taken from inside parentheses (for
+example, a set index), and nil otherwise; it changes the search
+pattern.  FLIST is the file list and FST is the file structure.  The
+search continues into the following parts in FST, which may be in
+other files.  Matches in comments, quoted text, ignored lines, and
+between \"=\" are skipped.  The return value is a cons cell
+\(FILE-NUMBER . POINT), or nil."
   (let ((case-fold-search t)
         (reg
          (if type
@@ -11712,7 +12406,11 @@ Return the alist for `gams-file-structure'."
     res))
 
 (defun gams-sid-show-result-prev (name type flist fst def)
-  "Display the previous occurrence of NAME using FLIST/FST/DEF."
+  "Display the previous occurrence of the identifier NAME.
+TYPE is \"s\" if NAME was taken from inside parentheses (for
+example, a set index), and nil otherwise.  DEF is the
+declaration entry of NAME, FLIST is the file list, and FST is the
+file structure."
   (let (cpo cbuf def-po def-fnum res)
     (setq cpo (point)
           cbuf (current-buffer)
@@ -11735,7 +12433,13 @@ Return the alist for `gams-file-structure'."
       (goto-char cpo))))
 
 (defun gams-sid-search-identifier-prev (name type def flist fst)
-  "Return the previous occurrence of NAME using DEF/FLIST/FST metadata."
+  "Return the previous occurrence of the identifier NAME.
+TYPE is \"s\" if NAME was taken from inside parentheses (for
+example, a set index), and nil otherwise; it changes the search
+pattern.  DEF is a list of
+the file number and the point of the declaration.  FLIST is the file
+list and FST is the file structure.
+The return value is a cons cell (FILE-NUMBER . POINT), or nil."
   (let ((case-fold-search t)
         (reg
          (if type
@@ -11792,21 +12496,24 @@ Return the alist for `gams-file-structure'."
     res))
 
 (defun gams-sid-show-result-original (name po fnum flist cbuf cpo)
-  "Show NAME at PO in file number FNUM and restore CBUF/CPO context."
+  "Show the identifier NAME at PO in the file number FNUM.
+FLIST is the file list.  CBUF and CPO are the buffer and the point
+where the search started."
   (let ((len (length name)))
 
     (other-window 2)
     (gams-highline-off)
     (gams-sid-show-result po len fnum flist cbuf cpo)
-    (message
-     (concat
-      (format "\"%s\" in \"%s\": " name
-              (file-name-nondirectory (buffer-file-name cbuf)))
-      gams-sid-mess-1))))
+    (message "\"%s\" in \"%s\": %s" name
+             (file-name-nondirectory (buffer-file-name cbuf))
+             gams-sid-mess-1)))
 
 (defun gams-sid-show-result-def (name res flist &optional nomess)
-  "Display declaration of NAME described by RES/FLIST.
-Optional NOMESS suppresses the informational message."
+  "Show the declaration place of the identifier NAME.
+RES is the list (FNUM TYPE MARKER POS) returned by
+`gams-sid-return-def-position', and FLIST is the file list.  If point
+is already at or before the declaration in the same file, only show a
+message.  If NOMESS is non-nil, do not show messages."
   (let ((cpo (point))
         (cbuf (current-buffer))
         (cfnum (car (rassoc (buffer-file-name) flist)))
@@ -11831,7 +12538,9 @@ Optional NOMESS suppresses the informational message."
                     gams-sid-mess-1)))))))
 
 (defun gams-sid-show-result-first (name po fnum flist cbuf cpo)
-  "Display the first usage of NAME at PO in FNUM using FLIST/CBUF/CPO."
+  "Show the first place of the identifier NAME.
+NAME is at PO in the file number FNUM.  FLIST is the file list.
+CBUF and CPO are the buffer and the point where the search started."
   (let ((len (length name)))
     (other-window 2)
     (gams-sid-show-result po len fnum flist cbuf cpo)
@@ -11840,7 +12549,10 @@ Optional NOMESS suppresses the informational message."
               gams-sid-mess-1))))
 
 (defun gams-sid-copy-explanatory-text (po-def len)
-  "Copy explanatory text near PO-DEF for an identifier of length LEN."
+  "Copy the explanatory text of the declaration at PO-DEF.
+LEN is the length of the identifier name.  The text after the name
+and its index is copied to the kill ring.  In an MPSGE block, the
+text after \"!\" is copied."
   (let ((case-fold-search t)
         fl_q fl_e beg end etxt)
 
@@ -11888,13 +12600,21 @@ Optional NOMESS suppresses the informational message."
   (other-window 1)))
 
 (defun gams-sid-create-tree-buffer (cfnum cpo flist fst)
+  "Create the tree buffer of files, `gams-sid-tree-buffer'.
+CFNUM and CPO are the file number and the point where the search
+started, which are shown as \"[The original position]\".  FLIST is
+the file list and FST is the file structure."
   (let ((tbuf (get-buffer-create gams-sid-tree-buffer)))
     (set-buffer tbuf)
     ;; (switch-to-buffer tbuf) ;; for debug
     (gams-sid-tree-mode)
     (gams-sid-create-tree-buffer-sub cfnum cpo flist fst)))
 
-(defvar gams-sid-tree-structure nil)
+(defvar gams-sid-tree-structure nil
+  "The list of the parts shown in the tree buffer.
+Each element is (PART FNUM BEG END): the part number, the file
+number, and the beginning and end of the part.  It is buffer-local
+in the tree buffer.")
 (setq-default gams-sid-tree-structure nil)
 
 (defun gams-sid-tree-mode ()
@@ -11906,10 +12626,15 @@ Optional NOMESS suppresses the informational message."
    'make-local-variable
    '(gams-sid-tree-structure))
   (setq truncate-lines t)
-  (setq buffer-read-only t))
+  (setq buffer-read-only t)
+  (run-mode-hooks))
 
 (defun gams-sid-create-tree-buffer-sub (cfnum cpo flist fst)
-  "Populate the SID tree buffer for CFNUM/ CPO using FLIST/FST."
+  "Insert the tree of files into the current buffer.
+CFNUM and CPO are the file number and the point where the search
+started.  FLIST is the file list and FST is the file structure.
+Each part gets the text property `:file', and
+`gams-sid-tree-structure' is set."
   (let ((part 0)
         (col-base 1)
         (col-aug 2)
@@ -12012,7 +12737,9 @@ Optional NOMESS suppresses the informational message."
     (setq buffer-read-only t)))
 
 (defun gams-sid-show-current-position-in-tree (cfnum cpo)
-  "Highlight the tree node for CFNUM at position CPO."
+  "Mark the part that contains CPO in the file number CFNUM.
+The part is marked with `gams-sid-position-symbol' in the tree
+buffer, which must be the current buffer."
   (let* ((part (gams-sid-return-current-position-in-tree cfnum cpo))
          (str gams-sid-position-symbol)
          (len (length str))
@@ -12038,7 +12765,9 @@ Optional NOMESS suppresses the informational message."
     (setq buffer-read-only t)))
 
 (defun gams-sid-return-current-position-in-tree (cfnum cpo)
-  "Return the current tree index for CFNUM/CPO."
+  "Return the number of the part that contains CPO in file CFNUM.
+The part is looked up in `gams-sid-tree-structure'.  Return nil if
+no part contains CPO."
   (let ((tree gams-sid-tree-structure)
         ele part)
     (catch 'found
@@ -12061,38 +12790,66 @@ Optional NOMESS suppresses the informational message."
 ;;; Codes for outlineing LST files.
 
 (defvar gams-user-outline-item-alist nil
-  "The list of combinations of items defined by users.")
+  "The viewable item combinations registered by the user.
+Each element has the form (NUM LIST).  NUM is a number string such as
+\"1\", and LIST is a list of 1 and 0 in the order of
+`gams-ol-item-alist-2'.  It is saved in `gams-user-data-file'.")
 
-(defvar gams-user-outline-item-alist-initial nil)
-(setq gams-user-outline-item-alist-initial gams-user-outline-item-alist)
+(defvar gams-user-outline-item-alist-initial nil
+  "The value of `gams-user-outline-item-alist' when it was last saved.
+It is used to check whether the item combinations have been changed.")
+(setq gams-user-outline-item-alist-initial (copy-tree gams-user-outline-item-alist))
 
 (defvar gams-outline-item-alist nil
-  "The list of combinations of options combining process and user prefs.")
+  "All viewable item combinations in GAMS-OUTLINE mode.
+The first element is (\"default\" LIST), made from `gams-ol-view-item'.
+It is followed by the elements of `gams-user-outline-item-alist'.")
 
 (defun gams-ol-item-make-alist (alist)
-  "Combine `gams-process-command-option' and `gams-user-option-alist'."
+  "Set `gams-outline-item-alist' from ALIST and the registered combinations.
+ALIST is an alist of viewable items such as `gams-ol-view-item'.  It
+becomes the \"default\" combination, and is followed by
+`gams-user-outline-item-alist'."
   (setq gams-outline-item-alist
         (append
          (list (cons "default" (list (gams-ol-make-list-view-item alist))))
          gams-user-outline-item-alist)))
 
-(defvar gams-ol-create-alist-done nil)
-(defvar gams-ol-item-alist nil)
+(defvar gams-ol-create-alist-done nil
+  "Non-nil means that `gams-ol-item-alist' has already been created.
+It is set when GAMS-OUTLINE mode starts for the first time.")
+(defvar gams-ol-item-alist nil
+  "The list of item types in GAMS-OUTLINE mode.
+Each element is a one-element list such as (\"SUM\"), made from
+`gams-ol-view-item'.  The select-item mode lists the types in this
+order.")
 
-(defvar gams-ol-olbuff nil)
-(defvar gams-ol-item-flag nil)
-(defvar gams-ol-lstbuf nil)
-(defvar  gams-ol-mark-flag nil)
+(defvar gams-ol-olbuff nil
+  "The GAMS-OUTLINE buffer from which the select-item mode is called.
+It is buffer-local in the select-item buffer.")
+(defvar gams-ol-item-selection nil
+  "The viewable items being selected in the select-item mode.
+It is a buffer-local copy of `gams-ol-view-item' in the select-item
+buffer, and it changes while item types are turned on and off.  The
+selection is applied to `gams-ol-view-item' by `gams-ol-select-select'.")
+(defvar gams-ol-lstbuf nil
+  "The LST buffer associated with the GAMS-OUTLINE buffer.
+It is buffer-local in the GAMS-OUTLINE buffer.")
+(defvar  gams-ol-mark-flag nil
+  "Non-nil means that an item is marked in the GAMS-OUTLINE buffer.
+The value is the line number of the marked item.  It is buffer-local in
+the GAMS-OUTLINE buffer.")
 
 (setq-default gams-ol-olbuff nil)
-(setq-default gams-ol-item-flag nil)
+(setq-default gams-ol-item-selection nil)
 (setq-default gams-ol-lstbuf nil)
 (setq-default  gams-ol-mark-flag nil)
 
 (defun gams-ol-store-point (&optional flag)
-  "Store points of `re-search-forward' results.
-
-If FLAG is non-nil, it means the item is VARIABLE."
+  "Return the item found by the last search as (TYPE NAME EXPL).
+TYPE is the first three letters of match group 1 in upper case, NAME is
+match group 2, and EXPL is match group 3.  If FLAG is non-nil, TYPE is
+\"VRI\", which is used for displayed variables and equations."
   (let (par-type2 par-name2 par-exp2)
     (if flag
         (setq par-type2 "VRI")
@@ -12111,14 +12868,24 @@ If FLAG is non-nil, it means the item is VARIABLE."
     (list par-type2 par-name2 par-exp2)))
 
 (defun gams-outline ()
-  "Start GAMS-OUTLINE mode.
+  "Show the outline of the LST file in the current buffer.
+The GAMS-OUTLINE buffer, named *BUFFER-OL*, lists the important items
+in the LST file, such as SOLVE SUMMARY, displayed parameters, variables
+and equations, and special comments.  If the GAMS-OUTLINE buffer
+already exists and is up to date, just switch to it.
 
-In GAMS-OUTLINE mode, you can see the important elements in LST file.
-Type ? in the OUTLINE buffer for the help."
+When the GAMS-OUTLINE buffer is created and `gams-lst-ol-buffer-point'
+of the LST buffer is non-nil, move to the beginning of the line at
+that point, that is, where the GAMS-OUTLINE buffer was last quit, or
+to the last item if the point is beyond it.  If the LST file has
+changed since then, the line may show another item.
+
+Type \\<gams-ol-mode-map>\\[gams-ol-help] in the GAMS-OUTLINE buffer for help."
   (interactive)
   (let ((buffname
          (concat "*" (buffer-name) "-OL*"))
         (lst-file-buf (current-buffer))
+        (ol-point gams-lst-ol-buffer-point)
         alist)
     ;; Judge whether OL buffer is already created or not.
     (if (or (not (get-buffer buffname))
@@ -12137,16 +12904,24 @@ Type ? in the OUTLINE buffer for the help."
           (switch-to-buffer buffname)
           ;; (recenter)
           ;; Start gams-ol-mode.
-          (gams-ol-mode lst-file-buf))
+          (gams-ol-mode lst-file-buf)
+          ;; Go back to the point where the OL buffer was last quit.
+          (when ol-point
+            (goto-char (min ol-point (point-max)))
+            (beginning-of-line)
+            ;; Do not stay on the empty line at the end of the buffer.
+            (when (and (eobp) (not (bobp)))
+              (forward-line -1))))
       ;; Switch to the OL buffer.
       (switch-to-buffer buffname)
       ;; (recenter)
       )))
 
 (defun gams-ol-get-alist (&optional buffer view)
-  "Return `gams-ol-alist' or `gams-ol-alist-tempo'.
-If BUFFER is non-nil, treat the current buffer as the OL buffer.
-If VIEW is non-nil, return the temporary view alist."
+  "Return `gams-ol-alist', or `gams-ol-alist-tempo' if VIEW is non-nil.
+If BUFFER is non-nil, the current buffer must be the GAMS-OUTLINE
+buffer, and the value in its LST buffer `gams-ol-lstbuf' is returned.
+If BUFFER is nil, the value in the current buffer is returned."
   (let ((cur-buf (if buffer (current-buffer) nil))
         alist)
     ;; The current buffer is LST buffer or OL buffer?
@@ -12183,9 +12958,9 @@ If VIEW is non-nil, return the temporary view alist."
   (define-key map gams-olk-1 'gams-ol-help)
   (define-key map gams-olk-6 'gams-ol-view-quit)
 
-  (define-key map "l" 'recenter)
   (define-key map [return] 'scroll-up)
   (define-key map [delete] 'scroll-down)
+  (define-key map "\d" 'scroll-down)
   (define-key map "a" 'delete-other-windows)
 
   (define-key map "d" 'gams-lst-scroll-1)
@@ -12263,40 +13038,51 @@ If VIEW is non-nil, return the temporary view alist."
     ["Fontify block." font-lock-fontify-block t]))
 
 (defvar gams-ol-view-item-default nil
-  "Default outline view configuration.")
+  "The default viewable item combination as a list of 1 and 0.
+It is made from `gams-ol-view-item' when GAMS-OUTLINE mode starts for
+the first time, and is used as the \"default\" entry of
+`gams-outline-item-alist'.")
 
 (defun gams-ol-mode (lst-file-buf)
-  "The GAMS-OUTLINE mode.
+  "Major mode for showing the outline of a GAMS LST file.
+The GAMS-OUTLINE buffer is created by `gams-outline'.  Each line shows
+an item found in the LST file, and the content of the item is shown in
+another window.  If follow mode is on, the item is shown whenever you
+move to another line.  If you mark an item, the marked item and the
+item on the current line are shown in two windows.
 
-\\[gams-ol-view-base]            Show the content of the current line item.
-\\[gams-ol-select-item]          Select viewable items.
-\\[gams-ol-item]                 Select registered viewable item combination.
-\\[gams-ol-next]                 Next line.
-\\[gams-ol-previous]             Previous line.
-\\[gams-ol-toggle-follow-mode]   Toggle follow mode.
-\\[gams-ol-toggle-display-style] Toggle display style.
+\\<gams-ol-mode-map>\\[gams-ol-view-base]      Show the content of the item on the current line.
+\\[gams-ol-select-item]        Select viewable item types.
+\\[gams-ol-item]        Select a registered viewable item combination.
+\\[gams-ol-next]        Move to the next line.
+\\[gams-ol-previous]        Move to the previous line.
+\\[gams-ol-toggle-follow-mode]        Toggle follow mode.
+\\[gams-ol-toggle-display-style]        Toggle the display style.
+\\[gams-ol-refresh]        Recreate the buffer from the LST file.
 
-\\[gams-ol-mark]                 Mark an item.
-\\[gams-ol-unmark]               Unmark an item.
-\\[gams-ol-jump-mark]            Jump to the marked line.
+\\[gams-ol-mark]        Mark the item on the current line.
+\\[gams-ol-unmark]        Unmark the marked item.
+\\[gams-ol-jump-mark]        Jump to the marked line.
+\\[gams-ol-mark-next-item]        Move the mark to the next line.
+\\[gams-ol-mark-prev-item]        Move the mark to the previous line.
 
-\\[gams-ol-back-to-lst]          Switch back to the LST buffer.
-\\[gams-from-outline-to-gms]     Switch back to the GMS buffer.
-\\[gams-ol-help]                 Show this help.
-\\[gams-ol-view-quit]            Quit.
+\\[gams-ol-back-to-lst]        Switch back to the LST buffer.
+\\[gams-from-outline-to-gms]        Switch to the GMS buffer.
+\\[gams-ol-help]        Show the help.
+\\[gams-ol-view-quit]        Quit and kill the GAMS-OUTLINE buffer.
 
-\\[gams-ol-widen-one-line]       Widen the window with one line.
-\\[gams-ol-narrow-one-line]      Narrow the window with one line.
-\\[delete-other-windows]         Widen the window.
-\\[recenter]                     Recenter.
+\\[gams-ol-widen-one-line]        Widen the window with one line.
+\\[gams-ol-narrow-one-line]        Narrow the window with one line.
+\\[delete-other-windows]        Widen the window.
+C-l      Recenter.
 
-\\[scroll-up] or ENT             Scroll up the OUTLINE buffer.
-\\[scroll-down] or DEL           Scroll down the OUTLINE buffer.
-\\[beginning-of-buffer]          Go to the beginning of the buffer
-\\[end-of-buffer]                Go to the end of the buffer
+\\[scroll-up] Scroll up the OUTLINE buffer.
+\\[scroll-down]      Scroll down the OUTLINE buffer.
+\\[beginning-of-buffer]        Go to the beginning of the buffer.
+\\[end-of-buffer]        Go to the end of the buffer.
 
 \\[gams-lst-resize-frame]        Resize frame.
-\\[gams-lst-move-frame]          Move frame.
+\\[gams-lst-move-frame]        Move frame.
 
 \\[gams-choose-font-lock-level]  Choose font-lock level.
 
@@ -12342,24 +13128,30 @@ Keyboard.
          LST-1               LST-2             LST-1 & 2
 
 
-If only two window exists (e.g. OL-1 and LST-1),
+If only two windows exist (e.g. OL-1 and LST-1),
 
 \\[gams-lst-scroll-1] or \\[gams-lst-scroll-2] or \\[gams-lst-scroll-double]
     ==> Scroll LST-1 up a line.
 \\[gams-lst-scroll-down-1] or \\[gams-lst-scroll-down-2] or
     \\[gams-lst-scroll-down-double]  ==> Scroll LST-1 down a line.
 
-The followings are page scroll commands.  Just changed to upper cases.
+The following are page scroll commands.  They use the same keys in
+upper case.
 
 \\[gams-lst-scroll-page-1](\\[gams-lst-scroll-page-down-1])
     Scroll the next buffer (LST-1) up (down) a page.
 \\[gams-lst-scroll-page-2](\\[gams-lst-scroll-page-down-2])
     Scroll the other next buffer (LST-2) up (down) a page.
 \\[gams-lst-scroll-page-double](\\[gams-lst-scroll-page-down-double])
-    Scroll two buffers (LST-1 and LST-2) up (down) a page."
-  (interactive)
+    Scroll two buffers (LST-1 and LST-2) up (down) a page.
+
+LST-FILE-BUF is the LST buffer from which the OUTLINE buffer is created."
+  (kill-all-local-variables)
   (setq major-mode 'gams-ol-mode)
   (setq mode-name "GAMS-OUTLINE")
+  ;; `gams-ol-show' sets this before the mode starts, but
+  ;; `kill-all-local-variables' resets it.
+  (setq truncate-lines t)
   (use-local-map gams-ol-mode-map)
   (setq buffer-read-only t)
   (make-local-variable 'font-lock-defaults)
@@ -12384,7 +13176,7 @@ The followings are page scroll commands.  Just changed to upper cases.
   (when global-font-lock-mode
     (font-lock-mode t))
   ;; Run hook
-  (run-hooks 'gams-ol-mode-hook)
+  (run-mode-hooks 'gams-ol-mode-hook)
   ;; Turn on font-lock.
   (if (and (not (equal gams-ol-font-lock-keywords nil))
            font-lock-mode)
@@ -12398,7 +13190,10 @@ The followings are page scroll commands.  Just changed to upper cases.
                (min (point-max) (1+ (point)))))
 
 (defun gams-ol-view-quit ()
-  "Quit the GAMS-OUTLINE mode."
+  "Quit GAMS-OUTLINE mode and kill the GAMS-OUTLINE buffer.
+The mark is removed and the LST buffer is shown in the only window.
+The point in the GAMS-OUTLINE buffer is stored in
+`gams-lst-ol-buffer-point' of the LST buffer."
   (interactive)
   (let ((cur-buf (current-buffer))
         (po-ol (point)))
@@ -12406,14 +13201,14 @@ The followings are page scroll commands.  Just changed to upper cases.
     (gams-ol-unmark)
     (if (buffer-live-p (get-buffer gams-ol-lstbuf))
         (switch-to-buffer gams-ol-lstbuf)
-      (message "No correspoding LST buffer!")
+      (message "No corresponding LST buffer!")
       (sleep-for 0.5))
     (kill-buffer cur-buf)
     (delete-other-windows)
     (setq gams-lst-ol-buffer-point po-ol)))
 
 (defun gams-ol-help ()
-  "Show help for GAMS-OUTLINE mode."
+  "Show the keys of GAMS-OUTLINE mode in the *OL-HELP buffer."
   (interactive)
   (let ((temp-buf (get-buffer-create "*OL-HELP")))
     (pop-to-buffer temp-buf)
@@ -12440,7 +13235,7 @@ q       Quit.
 l       Widen the window with one line.
 o       Narrow the window with one line.
 a       Widen the window.
-v       Recenter.
+C-l     Recenter.
 
 ENT     Scroll up the OUTLINE buffer.
 DEL     Scroll down the OUTLINE buffer.
@@ -12484,12 +13279,12 @@ Keyboard.
       UP        DOWN      UP        DOWN      UP        DOWN
          LST-1               LST-2             LST-1 & 2
 
-If only two window exists (e.g. OL-1 and LST-1),
+If only two windows exist (e.g. OL-1 and LST-1),
 
-d or 'g or 'j  ==> Scroll LST-1 up a line.
-f or 'h or 'k  ==> Scroll LST-1 down a line.
+d or g or j  ==> Scroll LST-1 up a line.
+f or h or k  ==> Scroll LST-1 down a line.
 
-The followings are page scroll commands.  Just changed to upper cases.
+The following are page scroll commands.  Just changed to upper cases.
 
 D(F)            Scroll the next buffer (LST-1) up (down) a page.
 G(H)            Scroll the other next buffer (LST-2) up (down) a page.
@@ -12499,47 +13294,51 @@ J(K)            Scroll two buffers (LST-1 and LST-2) up (down) a page.")
     (select-window (next-window nil 1))))
 
 (defun gams-ol-back-to-lst ()
-  "Switch to the LST file buffer."
+  "Unmark the marked item and switch to the LST buffer.
+The GAMS-OUTLINE buffer is not killed."
   (interactive)
   ;; Unmark.
   (gams-ol-unmark)
   (switch-to-buffer gams-ol-lstbuf))
 
 (defcustom gams-ol-display-style '(nil nil)
-  "The default display style in the GAMS-OUTLINE mode.
-nil means the vertical style and non-nil means the horizontal
-style.
+  "The display style of GAMS-OUTLINE mode, a list of two elements.
+The first element is for the OUTLINE window and the LST windows, and
+the second element is for the two LST windows.  nil means that the
+windows are arranged vertically (one above the other), and non-nil
+means that they are arranged horizontally (side by side).
 
-For details, see the help of `gams-ol-toggle-display-style'."
+For details, see `gams-ol-toggle-display-style'."
   :type 'alist
   :group 'gams)
 
 (defcustom gams-ol-width 40
-  "The default width of the GAMS-OUTLINE buffer.
-Change the width using `gams-ol-narrow-one-line' or `gams-ol-widen-one-line'."
+  "The width of the GAMS-OUTLINE window in the horizontal display style.
+It is used when the first element of `gams-ol-display-style' is
+non-nil.  `gams-ol-narrow-one-line' and `gams-ol-widen-one-line' change
+this value."
   :type 'integer
   :group 'gams)
 
 (defun gams-ol-toggle-display-style ()
-  "Toggle the display style in the GAMS-OUTLINE mode.
-You can select different display styles for
-* the layout for OUTLINE and LST buffers
-* the layout for different LST buffers.
+  "Switch to the next display style of GAMS-OUTLINE mode.
+The style is stored in `gams-ol-display-style'.  There are four styles,
+and they are used in turn:
 
-There are four styles:
 1: vertical-vertical
 2: vertical-horizontal
 3: horizontal-vertical
 4: horizontal-horizontal
 
-The former indicates how OUTLINE and LST buffers are arrayed.
-`vertical' means two buffers are arrayed vertically and
-`horizontal' means two buffers are arrayed horizontally.
+The first part tells how the OUTLINE window and the LST windows are
+arranged.  `vertical' means that they are arranged one above the
+other, and `horizontal' means that they are arranged side by side.
 
-The latter indicates how two LST buffers are arrayed.  `vertical'
-means two buffers are arrayed vertically and `horizontal' means
-two buffers are arrayed horizontally.  This choice is valid only
-if there are two LST windows exist (that is, there is the marked item).
+The second part tells how the two LST windows are arranged, in the
+same way.  It matters only if two LST windows are shown, that is, if
+an item is marked.
+
+The new style is used the next time an item is shown.
 
 If there is no marked item, one OUTLINE buffer and one LST buffer
 are displayed.  In this case, there are two choices:
@@ -12557,8 +13356,8 @@ o horizontal-vertical or horizontal-horizontal style.
  | buffer    | buffer     |
  |-----------|------------|
 
-If there is marked item, one OUTLINE buffer and two LST buffers
-are displayed.  In this case, there are four choices:x
+If there is a marked item, one OUTLINE buffer and two LST buffers
+are displayed.  In this case, there are four choices:
 
 o vertical-vertical.
   __________________
@@ -12616,7 +13415,8 @@ o horizontal-horizontal
      (format "Switched to %s-%s display style." mess-main mess-sub))))
 
 (defun gams-ol-view-base ()
-  "Show the content of the item on the current line in another window."
+  "Show the content of the item on the current line in another window.
+If an item is marked, the marked item is also shown in a third window."
   (interactive)
   (let* ((line-num (gams-ol-count-line))
          (list-par (assoc line-num (gams-ol-get-alist t t)))
@@ -12627,6 +13427,12 @@ o horizontal-horizontal
     (gams-ol-show-key)))
 
 (defun gams-ol-view-base-internal (point &optional marked)
+  "Show the LST buffer at POINT in another window.
+The windows are arranged according to `gams-ol-display-style', and the
+size of the GAMS-OUTLINE window is taken from `gams-ol-height',
+`gams-ol-height-two' or `gams-ol-width'.  If MARKED is non-nil, it is
+the line number of the marked item, and that item is shown in a third
+window."
   (let  ((cur-buf (current-buffer))
          (cur-win (selected-window))
          (main (car gams-ol-display-style))
@@ -12689,13 +13495,16 @@ o horizontal-horizontal
         (pop-to-buffer cur-buf)))))
 
 (defun gams-ol-view-base-click (click)
-  "Handle mouse CLICK to view the current outline item."
+  "Move to the line clicked with the mouse and show its item.
+CLICK is the mouse event."
   (interactive "e")
   (mouse-set-point click)
   (gams-ol-view-base))
 
 (defun gams-ol-mark-click (click)
-  "Handle mouse CLICK to mark the outline item."
+  "Mark the item on the line clicked with the mouse.
+If the item on that line is already marked, unmark it.  CLICK is the
+mouse event."
   (interactive "e")
   (mouse-set-point click)
   (let ((line-num (gams-ol-count-line))
@@ -12705,16 +13514,22 @@ o horizontal-horizontal
       (gams-ol-mark))))
 
 (defun gams-ol-show-key ()
-  "Show the basic keybindings in the GAMS-OUTLINE mode."
+  "Show the main keys of GAMS-OUTLINE mode in the echo area."
   (interactive)
   (message
-   (format "[%s]=help,[%s]=show,[%s]toggle follow mode,[%s]toogle display style,[%s]ark,d,f,g,h,j,k=scroll,[%s]uit."
+   (format "[%s]=help,[%s]=show,[%s]toggle follow mode,[%s]toggle display style,[%s]ark,d,f,g,h,j,k=scroll,[%s]uit."
            gams-olk-1 gams-olk-5 "c" "x" gams-olk-7 gams-olk-6)))
 
-(defvar gams-ol-follow-mode t)
+(defvar gams-ol-follow-mode t
+  "Non-nil means that follow mode is on in GAMS-OUTLINE mode.
+If follow mode is on, `gams-ol-next' and `gams-ol-previous' show the
+item on the new line.")
 
 (defun gams-ol-toggle-follow-mode ()
-  "Toggle follow (other window follows with context)."
+  "Toggle follow mode in GAMS-OUTLINE mode.
+If follow mode is on, moving to another line with `gams-ol-next' or
+`gams-ol-previous' shows its item in another window.  See
+`gams-ol-follow-mode'."
   (interactive)
   (setq gams-ol-follow-mode (not gams-ol-follow-mode))
   (message
@@ -12722,7 +13537,9 @@ o horizontal-horizontal
                    (if gams-ol-follow-mode "on." "off.")))))
 
 (defun gams-ol-next (&optional n)
-  "Show the content of the item on the next line."
+  "Move N lines forward and show the content of the item on that line.
+The item is shown only if follow mode is on (see
+`gams-ol-follow-mode')."
   (interactive "p")
   (forward-line n)
   (sit-for 0)
@@ -12730,7 +13547,9 @@ o horizontal-horizontal
     (gams-ol-view-base)))
 
 (defun gams-ol-previous (&optional n)
-  "Show the content of the item on the previous line."
+  "Move N lines backward and show the content of the item on that line.
+The item is shown only if follow mode is on (see
+`gams-ol-follow-mode')."
   (interactive "p")
   (forward-line (* -1 n))
   (sit-for 0)
@@ -12738,11 +13557,12 @@ o horizontal-horizontal
     (gams-ol-view-base)))
 
 (defun gams-ol-mark ()
-  "Mark an item on the curent line.
-If you mark an item and move to the other line and type space, you can
-see the content of two items simultaneously.  If you want to unmark the
-marked item or move to the marked item, use `gams-ol-unmark' and
-`gams-ol-jump-mark'."
+  "Mark the item on the current line.
+The mark is shown as \"*\" at the beginning of the line, and the item
+marked before is unmarked.  Lines of special comments, which begin with
+\"[\", cannot be marked.  When you show another item, the marked item
+and that item are shown in two windows.  To unmark the item or to move
+to it, use `gams-ol-unmark' or `gams-ol-jump-mark'."
   (interactive)
   (let ((cur-col (current-column))
         (buffer-read-only nil)
@@ -12772,7 +13592,7 @@ marked item or move to the marked item, use `gams-ol-unmark' and
     (gams-ol-show-key)))
 
 (defun gams-count-win ()
-  "Count the number of windows."
+  "Return the number of windows in the selected frame."
   (interactive)
   (let ((cur-win (selected-window))
         (num 1)
@@ -12792,8 +13612,8 @@ marked item or move to the marked item, use `gams-ol-unmark' and
     num))
 
 (defun gams-ol-unmark ()
-  "Unmark the marked item.
-Even if the marked item does not appear in the window, mark will disappear."
+  "Unmark the marked item in the GAMS-OUTLINE buffer.
+The mark is removed even if the marked line is not shown in the window."
   (interactive)
   (let ((buffer-read-only nil))
     (if gams-ol-mark-flag
@@ -12807,7 +13627,8 @@ Even if the marked item does not appear in the window, mark will disappear."
     (gams-ol-show-key)))
 
 (defun gams-ol-mark-next-item ()
-  "Mark the next item of the marked item."
+  "Move the mark to the line below the marked line, and show the items.
+If no item is marked, only the item on the current line is shown."
   (interactive)
   (let ((lnum gams-ol-mark-flag))
     (save-excursion
@@ -12820,7 +13641,8 @@ Even if the marked item does not appear in the window, mark will disappear."
     (gams-ol-view-base)))
 
 (defun gams-ol-mark-prev-item ()
-  "Mark the previous item of the marked item."
+  "Move the mark to the line above the marked line, and show the items.
+If no item is marked, only the item on the current line is shown."
   (interactive)
   (let ((lnum gams-ol-mark-flag))
     (save-excursion
@@ -12833,7 +13655,8 @@ Even if the marked item does not appear in the window, mark will disappear."
     (gams-ol-view-base)))
 
 (defun gams-ol-jump-mark()
-  "Jumpt to the marked item line."
+  "Move to the line of the marked item.
+If no item is marked, do nothing."
   (interactive)
   (let ((line-num gams-ol-mark-flag))
     (when line-num
@@ -12842,15 +13665,17 @@ Even if the marked item does not appear in the window, mark will disappear."
 
 ;;;;; New variables.  Experimental.
 (defun gams-ol-make-alist (name)
-  "Make the alist of all items from the LST buffer or LST file.
-
-If FILE is non-nil, NAME is the LST file name.  If FILE is nil, NAME is
-the LST buffer."
+  "Return the alist of all items found in the LST buffer NAME.
+NAME is a buffer or the name of a buffer.  See
+`gams-ol-make-alist-lisp' for the format of the alist."
   (gams-ol-make-alist-lisp name))
 
 (defsubst gams-ol-solve-sum ()
 ;;(defun gams-ol-solve-sum ()
-  "Extract SOLVER STATUS and MODEL STATUS."
+  "Return the SOLVER STATUS and MODEL STATUS after point as a string.
+The statuses are searched for within 600 characters after point.  The
+value has the form \"SOLVER STATUS = X, MODEL STATUS = Y\", where each
+status is its number, or its text if there is no number."
   (let (po-end var-1 var-2 var-3)
     (save-excursion
       (setq po-end (+ (point) 600))     ; 600 is sufficient?
@@ -12873,7 +13698,11 @@ the LST buffer."
     var-3))
 
 (defsubst gams-ol-report-sum ()
-  "Extract the content of REPORT SUMMARY."
+  "Return the numbers in the REPORT SUMMARY on the current line.
+The numbers at the beginning of the following lines (the counts of
+NONOPT, INFEASIBLE, UNBOUNDED and so on) are joined with commas and
+enclosed in brackets, for example \"[0, 0, 0]\".  If no number is
+found, return \"[]\"."
   (let (end cont var var-list)
     (setq end (gams-ol-report-summary-region))
     (save-excursion
@@ -12886,12 +13715,14 @@ the LST buffer."
     (setq cont
           (concat "["
                   (gams-remove-unnecessary-characters-from-string
-                   (gams-ol-list-to-string var-list))
+                   (or (gams-ol-list-to-string var-list) ""))
                    "]"))
     cont))
 
 (defun gams-ol-list-to-string (list)
-  "Create a string that consists of elements of a LIST."
+  "Join the strings in LIST into one string in reverse order.
+Each string is preceded by \", \"; for example, (\"a\" \"b\") gives
+\", b, a\".  If LIST is empty, return nil."
   (let (str)
     (while (car list)
       (setq str (concat ", " (car list) str))
@@ -12899,10 +13730,15 @@ the LST buffer."
     str))
 
 (defun gams-ol-report-summary-region ()
+  "Return the end of the REPORT SUMMARY that begins on the current line.
+The end is the beginning of the first following line that is empty,
+consists only of a carriage return, or begins with a page break, or the
+end of the buffer."
   (let (p)
     (save-excursion
       (forward-line 1)
-      (while (not (looking-at "\n\\|\f\\|\\r"))
+      (while (not (or (eobp)
+                      (looking-at "\n\\|\f\\|\r")))
         (forward-line 1))
       (setq p (point)))
     p))
@@ -12924,15 +13760,49 @@ the LST buffer."
         "Column Listing"
         "Include File Summary"
         "---- Begin of Environment Report")
-       t))
+       t)
+  "Regexp matching the beginning of the items in LST files.
+It is used by `gams-ol-make-alist-lisp'.")
+
+(defun gams-ol-display-sub-items ()
+  "Return the items below the first line of a display output in an LST file.
+Point must be on the line beginning with \"----\".  If a display
+statement has several elements, GAMS writes \"----\" only on the line of
+the first one.  The scalar elements after it are written on the
+following lines, up to an empty line, a page break or the next \"----\".
+
+Each element of the value has the form (POS TYPE NAME EXPL) and is in
+the order of the buffer.  See `gams-ol-make-alist-lisp' for their
+meanings.  Lines of strings are ignored.  Point moves to the end of the
+last item, or to the end of the current line if there is no item."
+  (let ((case-fold-search nil)          ; GAMS writes the types in upper case.
+        items limit)
+    (end-of-line)
+    (save-excursion
+      (re-search-forward "\n\n\\|\n----\\|\f" nil 'move)
+      (setq limit (point)))
+    (while (re-search-forward
+            "^[ ]+\\(SET\\|PARAMETER\\|VARIABLE\\|EQUATION\\)[ ]+\\([^ \n]+\\)[ ]+\\([^\n\f]*\\)"
+            limit t)
+      (setq items
+            (cons (cons (line-beginning-position)
+                        (gams-ol-store-point
+                         (member (match-string 1) '("VARIABLE" "EQUATION"))))
+                  items))
+      (end-of-line))
+    (nreverse items)))
 
 (defun gams-ol-make-alist-lisp (buffer)
-  "Create and return the alist of items from lst BUFFER."
-  (interactive)
+  "Return the alist of all items found in the LST buffer BUFFER.
+Each element has the form (NUM POS TYPE NAME EXPL).  NUM is the serial
+number from 1, POS is the position of the item, and TYPE is one of
+\"SUM\", \"VAR\", \"EQU\", \"PAR\", \"SET\", \"VRI\", \"LOO\", \"OTH\",
+\"COM\" and \"INF\".  NAME is the name of the item, and EXPL is its
+explanatory text or a summary of its content."
   (let ((co 0) ; co
         (malist nil) ; alist
         (case-fold-search t)
-        pobeg mpoint mlist matched lmatched)
+        pobeg mpoint mlist matched lmatched displayed)
     (with-current-buffer
         buffer
       (goto-char (point-min))
@@ -12950,6 +13820,8 @@ the LST buffer."
          ;; The case for VAR, EQU, SET, PAR, COM.
          ((equal matched "----")
           (setq pobeg (1+ (line-end-position)))
+          ;; Only the output of display has a line number after "----".
+          (setq displayed (looking-at "[ ]+[0-9]+[ ]"))
           (cond
            ;; set.
            ((looking-at "[ ]+[0-9]*[ ]*\\(set\\)[ ]+\\([^ \n]+\\)[ ]+\\([^\n]*\\)")
@@ -12969,22 +13841,7 @@ the LST buffer."
             (setq malist
                   (cons
                    (append (list co mpoint) mlist) malist))
-            (end-of-line)
-            ;; Subprocess
-            (let (po-sub)
-              (save-excursion
-                (re-search-forward "\\(\n\n\\|\f\\)" nil t)
-                (setq po-sub (point)))
-              (while
-                  (re-search-forward
-                   "^[ ]+\\(parameter\\)[ ]+\\([^ \n]+\\)[ ]+\\([^\n\f]*\\)"
-                   po-sub t)
-                (setq mpoint (line-beginning-position))
-                (setq co (1+ co))
-                (setq mlist (gams-ol-store-point))
-                (setq malist
-                      (cons (append (list co mpoint) mlist) malist))
-                (end-of-line))))
+            (end-of-line))
            ;; VARIABLE.
            ((looking-at
              "[ ]+[0-9]*[ ]*\\(variable\\|equation\\)[ ]+\\([^ \n]+\\)[ ]+\\([^\n\f]*\\)")
@@ -12993,21 +13850,7 @@ the LST buffer."
             (setq mlist (gams-ol-store-point t))
             (setq malist
                   (cons (append (list co mpoint) mlist) malist))
-            (end-of-line)
-            ;; subprocess
-            (let (po-sub)
-              (save-excursion
-                (re-search-forward "\\(\n\n\\|\f\\)" nil t)
-                (setq po-sub (point)))
-              (while
-                  (progn
-                    (re-search-forward "^[ ]+\\(variable\\|equation\\)[ ]+\\([^ \n]+\\)[ ]+\\([^\n\f]*\\)" po-sub t))
-                (setq mpoint (line-beginning-position))
-                (setq co (1+ co))
-                (setq mlist (gams-ol-store-point t))
-                (setq malist
-                      (cons (append (list co mpoint) mlist) malist))
-                (end-of-line))))
+            (end-of-line))
            ;; VAR.
            ((looking-at "[ ]+\\(VAR\\)[ ]+\\([^ \n]+\\)[ ]+\\([^\n]*\\)")
             (setq mpoint (line-beginning-position))
@@ -13046,7 +13889,12 @@ the LST buffer."
               (setq co (1+ co))
               (setq malist
                     (cons (list co mpoint "OTH" "" ma-oth) malist))
-              (end-of-line)))))
+              (end-of-line))))
+          ;; The other elements of the same display statement.
+          (when displayed
+            (dolist (item (gams-ol-display-sub-items))
+              (setq co (1+ co))
+              (setq malist (cons (cons co item) malist)))))
          ;; REPORT SUMMARY
          ((equal matched "**** REPORT SUMMARY :")
           (let (rep-co)
@@ -13123,11 +13971,11 @@ the LST buffer."
           (end-of-line)))))
     (reverse malist)))
 
-(defvar gams-ol-alist-temp-alist nil)
-
 (defun gams-ol-convert (alist)
-  "Convert `gams-ol-alist' to the ALIST with only viewable items."
-  (interactive)
+  "Return the items in ALIST whose types are viewable.
+ALIST has the form of `gams-ol-alist'.  The items whose types are
+turned on in `gams-ol-view-item' are kept and renumbered from 1.  The
+value is also stored in `gams-ol-alist-tempo' of the current buffer."
   (let ((list-count 1)
         (al alist)
         al-new
@@ -13148,17 +13996,20 @@ the LST buffer."
 
 
 (defun gams-from-outline-to-gms ()
-  "Jump directly to the gms file buffer from the OUTLINE buffer."
+  "Switch from the GAMS-OUTLINE buffer to the GMS file of the LST file.
+The mark is removed, and the GMS buffer is shown in the only window.
+See `gams-lst-jump-to-input-file'."
   (interactive)
   (gams-ol-back-to-lst)
   (gams-lst-jump-to-input-file)
   (delete-other-windows))
 
 (defun gams-ol-show (buffname alist)
-  "?.
-BUFFNAME is the OL buffer name.
-ALIST is the alist of all items."
-  (interactive)
+  "Insert the items of ALIST into the buffer BUFFNAME and switch to it.
+BUFFNAME is the name of the GAMS-OUTLINE buffer.  ALIST is a list of
+items in the form of `gams-ol-alist', usually only the viewable ones.
+The previous content of the buffer is erased.  If ALIST is nil, a
+message that there is no viewable item is inserted."
   (let ((temp-alist alist)
         fl-flag)
     (switch-to-buffer buffname)
@@ -13184,8 +14035,11 @@ ALIST is the alist of all items."
           (font-lock-mode 1)))))
 
 (defun gams-lst-insert-item (list-list)
-  "Insert item into the OUTLINE buffer."
-  (interactive)
+  "Insert the item LIST-LIST into the OUTLINE buffer.
+LIST-LIST is an item entry whose third, fourth and fifth elements are
+the item type, the item name and the item content.  The content is
+placed after `gams-ol-item-name-width' columns.  A special comment is
+inserted as \"[ NAME ]\"."
   (let* ((list-type (nth 2 list-list))
          (list-name (nth 3 list-list))
          (list-cont (nth 4 list-list))
@@ -13222,10 +14076,13 @@ ALIST is the alist of all items."
 (defconst gams-ol-item-buffer "*gams-select-item*")
 
 (defun gams-ol-select-item ()
-  "Evoke the select-item mode.
-In select-item mode, you can select the viewable items.  For example, if
-you don't want to see VARIABLEs, then you can make them disappear from
-OUTLINE buffer."
+  "Select the viewable item types in the select-item mode.
+A buffer that lists the item types of GAMS-OUTLINE mode is shown, and
+you can turn each type on (+) or off (-).  For example, if you do not
+want to see variables, turn off VAR.  The selection is applied to the
+GAMS-OUTLINE buffer with `gams-ol-select-select' (RET); quitting with
+`gams-ol-select-quit' (q) does not apply it.  See `gams-ol-select-mode'
+for the keys."
   (interactive)
   (let ((cur-buf (current-buffer))
         (temp-buf gams-ol-item-buffer)
@@ -13254,26 +14111,49 @@ OUTLINE buffer."
     (gams-ol-select-mode cur-buf)))
 
 ;;; key assignment for select-item mode.
-(defvar gams-os-on "j")
-(defvar gams-os-on-prev "i")
-(defvar gams-os-off "h")
-(defvar gams-os-off-prev "u")
-(defvar gams-os-on-all "d")
-(defvar gams-os-off-all "f")
-(defvar gams-os-quit "q")
-(defvar gams-os-add "a")
-(defvar gams-os-select "\r")
-(defvar gams-os-sum "s")
-(defvar gams-os-var "v")
-(defvar gams-os-equ "e")
-(defvar gams-os-vri "r")
-(defvar gams-os-set "t")
-(defvar gams-os-par "p")
-(defvar gams-os-loo "l")
-(defvar gams-os-oth "o")
-(defvar gams-os-com "c")
+(defvar gams-os-on "j"
+  "Key for turning on the item and moving to the next line.
+It is used in the GAMS-OUTLINE select-item mode.")
+(defvar gams-os-on-prev "i"
+  "Key for turning on the item and moving to the previous line.")
+(defvar gams-os-off "h"
+  "Key for turning off the item and moving to the next line.
+It is used in the GAMS-OUTLINE select-item mode.")
+(defvar gams-os-off-prev "u"
+  "Key for turning off the item and moving to the previous line.")
+(defvar gams-os-on-all "d"
+  "Key for turning on all items in the GAMS-OUTLINE select-item mode.")
+(defvar gams-os-off-all "f"
+  "Key for turning off all items in the GAMS-OUTLINE select-item mode.")
+(defvar gams-os-quit "q"
+  "Key for quitting the GAMS-OUTLINE select-item mode.
+The selection is not applied; use `gams-os-select' to apply it.")
+(defvar gams-os-add "a"
+  "Key for registering the current viewable item combination.")
+(defvar gams-os-select "\r"
+  "Key for applying the selection in the GAMS-OUTLINE select-item mode.")
+(defvar gams-os-sum "s"
+  "Key for toggling SUM items in the GAMS-OUTLINE select-item mode.")
+(defvar gams-os-var "v"
+  "Key for toggling VAR items in the GAMS-OUTLINE select-item mode.")
+(defvar gams-os-equ "e"
+  "Key for toggling EQU items in the GAMS-OUTLINE select-item mode.")
+(defvar gams-os-vri "r"
+  "Key for toggling VRI items in the GAMS-OUTLINE select-item mode.")
+(defvar gams-os-set "t"
+  "Key for toggling SET items in the GAMS-OUTLINE select-item mode.")
+(defvar gams-os-par "p"
+  "Key for toggling PAR items in the GAMS-OUTLINE select-item mode.")
+(defvar gams-os-loo "l"
+  "Key for toggling LOO items in the GAMS-OUTLINE select-item mode.")
+(defvar gams-os-oth "o"
+  "Key for toggling OTH items in the GAMS-OUTLINE select-item mode.")
+(defvar gams-os-com "c"
+  "Key for toggling COM items in the GAMS-OUTLINE select-item mode.")
+(defvar gams-os-inf "n"
+  "Key for toggling INF items in the GAMS-OUTLINE select-item mode.")
 
-(defvar gams-ol-select-mode-map (make-keymap) "Keymap.")
+(defvar gams-ol-select-mode-map (make-keymap) "Keymap for `gams-ol-select-mode'.")
 (let ((map gams-ol-select-mode-map))
   (define-key map " " 'gams-ol-toggle)
   (define-key map gams-os-on 'gams-ol-toggle-on)
@@ -13294,7 +14174,8 @@ OUTLINE buffer."
   (define-key map gams-os-sum 'gams-ol-toggle-sum)
   (define-key map gams-os-loo 'gams-ol-toggle-loo)
   (define-key map gams-os-oth 'gams-ol-toggle-oth)
-  (define-key map gams-os-com 'gams-ol-toggle-com))
+  (define-key map gams-os-com 'gams-ol-toggle-com)
+  (define-key map gams-os-inf 'gams-ol-toggle-inf))
 
 ;;; menu for outline-select mode.
 (easy-menu-define
@@ -13320,9 +14201,11 @@ OUTLINE buffer."
     ["toggle sum" gams-ol-toggle-sum t]
     ["toggle loo" gams-ol-toggle-loo t]
     ["toggle oth" gams-ol-toggle-oth t]
-    ["toggle com" gams-ol-toggle-com t]))
+    ["toggle com" gams-ol-toggle-com t]
+    ["toggle inf" gams-ol-toggle-inf t]))
 
 (defun gams-ol-select-key ()
+  "Insert the key help of the GAMS-OUTLINE select-item mode."
     (insert (concat "\n"
                     (format "[spc]    = toggle\n")
                     (format "[%s/%s]    = toggle on\n"
@@ -13342,31 +14225,37 @@ OUTLINE buffer."
                     (format "[%s] = vri, " gams-os-vri)
                     (format "[%s] = loo, " gams-os-loo)
                     (format "[%s] = oth, " gams-os-oth)
-                    (format "[%s] = com." gams-os-com))))
+                    (format "[%s] = com, " gams-os-com)
+                    (format "[%s] = inf." gams-os-inf))))
 
 (defun gams-ol-select-mode (buffname)
-  "Start the select-item mode.
+  "Major mode for selecting the viewable item types of GAMS-OUTLINE mode.
+BUFFNAME is the GAMS-OUTLINE buffer (not its name) from which the mode
+is called.  The selection is kept in `gams-ol-item-selection'.
 
-BUFFNAME is the outline buffer name."
-  (interactive)
+\\{gams-ol-select-mode-map}"
+  (kill-all-local-variables)
   (setq major-mode 'gams-ol-select-mode)
   (setq mode-name "gams-select-item")
   (use-local-map gams-ol-select-mode-map)
   (setq buffer-read-only t)
   (make-local-variable 'gams-ol-olbuff)
   (setq gams-ol-olbuff buffname)
-  ;; make local variable.  `gams-ol-item-flag' is a buffer local
-  ;; variable. when the select buffer is created, `gams-ol-item-flag' is
+  ;; make local variable.  `gams-ol-item-selection' is a buffer local
+  ;; variable. when the select buffer is created, `gams-ol-item-selection' is
   ;; given the same content as `gams-ol-view-item'.
-  ;; `gams-ol-item-flag' may be modified but `gams-ol-view-item'
+  ;; `gams-ol-item-selection' may be modified but `gams-ol-view-item'
   ;; reserve its initial value.
-  (make-local-variable 'gams-ol-item-flag)
-  (setq gams-ol-item-flag
-        (gams-ol-check-func gams-ol-view-item)))
+  (make-local-variable 'gams-ol-item-selection)
+  (setq gams-ol-item-selection
+        (gams-ol-check-func gams-ol-view-item))
+  (run-mode-hooks))
 ;; gams-ol-select-mode ends here.
 
 (defun gams-ol-check-func (alist)
-  "Copy the ALIST to the new alist."
+  "Return a copy of ALIST whose values are t or nil.
+Each element (ITEM . VALUE) becomes (ITEM . t) if VALUE is non-nil, and
+\(ITEM . nil) otherwise."
   (let ((temp-alist (reverse alist))
         temp-item
         res-alist)
@@ -13383,7 +14272,9 @@ BUFFNAME is the outline buffer name."
     res-alist))
 
 (defun gams-ol-select-judge ()
-  "Judge the item on the line and return its value."
+  "Return the item type on the current line of the select-item buffer.
+The value is a three-letter name such as \"SUM\", or nil if the line
+has no item type."
   (save-excursion
     (beginning-of-line)
     (if (re-search-forward
@@ -13391,10 +14282,10 @@ BUFFNAME is the outline buffer name."
         (gams-buffer-substring (match-beginning 2) (match-end 2)))))
 
 (defun gams-ol-toggle (&optional on off prev)
-  "Toggle check.
-
-If ON in non-nil, toggle on.  If OFF is non-nil, toggle off.
-If PREV is non-nil, move up after toggle."
+  "Toggle the item type on the current line of the select-item buffer.
+If ON is non-nil, turn it on.  If OFF is non-nil, turn it off.  Then
+move to the next line, or to the previous line if PREV is non-nil.  The
+change is recorded in `gams-ol-item-selection'."
   (interactive)
   (let* ((buffer-read-only nil)
         (item (gams-ol-select-judge))
@@ -13438,19 +14329,19 @@ If PREV is non-nil, move up after toggle."
       (forward-line 1))))
 
 (defun gams-ol-toggle-on ()
-  "Toggle on the item on the current line."
+  "Turn on the item type on the current line and move to the next line."
   (interactive)
   (gams-ol-toggle t))
 
 (defun gams-ol-toggle-on-prev ()
-  "Toggle on the item on the current line."
+  "Turn on the item type on the current line and move up one line."
   (interactive)
   (gams-ol-toggle t nil t))
 
 (defun gams-ol-toggle-all-on ()
-  "Toggle on all items."
+  "Turn on all item types in the select-item buffer."
   (interactive)
-  (let ((times 9))
+  (let ((times (length gams-ol-item-alist)))
     (save-excursion
       (goto-char (point-min))
       (while (> times 0)
@@ -13458,9 +14349,9 @@ If PREV is non-nil, move up after toggle."
         (setq times (- times 1))))))
 
 (defun gams-ol-toggle-all-off ()
-  "Toggle off all the items."
+  "Turn off all item types in the select-item buffer."
   (interactive)
-  (let ((times 9))
+  (let ((times (length gams-ol-item-alist)))
     (save-excursion
       (goto-char (point-min))
       (while (> times 0)
@@ -13468,64 +14359,85 @@ If PREV is non-nil, move up after toggle."
         (setq times (- times 1))))))
 
 (defun gams-ol-toggle-off ()
-  "Toggle off the item on the current line."
+  "Turn off the item type on the current line and move to the next line."
   (interactive)
   (gams-ol-toggle nil t))
 
 (defun gams-ol-toggle-off-prev ()
-  "Toggle off the item on the current line."
+  "Turn off the item type on the current line and move up one line."
   (interactive)
   (gams-ol-toggle nil t t))
 
 (defun gams-ol-toggle-func (item)
-  "ITEM is an item name."
+  "Toggle the item type ITEM in the select-item buffer.
+ITEM is a type name such as \"var\".  Point is left on the next line.
+If the buffer has no line for ITEM, show a message and do nothing."
   (goto-char (point-min))
-  (goto-char (re-search-forward (concat "] " item) nil t))
-  (beginning-of-line)
-  (gams-ol-toggle))
+  (if (re-search-forward (concat "] " item "$") nil t)
+      (progn
+        (beginning-of-line)
+        (gams-ol-toggle))
+    (message "No %s line in this buffer." (upcase item))))
 
 (defun gams-ol-toggle-var ()
+  "Toggle VAR items in the GAMS-OUTLINE select-item mode."
   (interactive)
   (gams-ol-toggle-func "var"))
 
 (defun gams-ol-toggle-equ ()
+  "Toggle EQU items in the GAMS-OUTLINE select-item mode."
   (interactive)
   (gams-ol-toggle-func "equ"))
 
 (defun gams-ol-toggle-vri ()
+  "Toggle VRI items in the GAMS-OUTLINE select-item mode."
   (interactive)
   (gams-ol-toggle-func "vri"))
 
 (defun gams-ol-toggle-par ()
+  "Toggle PAR items in the GAMS-OUTLINE select-item mode."
   (interactive)
   (gams-ol-toggle-func "par"))
 
 (defun gams-ol-toggle-set ()
+  "Toggle SET items in the GAMS-OUTLINE select-item mode."
   (interactive)
   (gams-ol-toggle-func "set"))
 
 (defun gams-ol-toggle-loo ()
+  "Toggle LOO items in the GAMS-OUTLINE select-item mode."
   (interactive)
   (gams-ol-toggle-func "loo"))
 
 (defun gams-ol-toggle-sum ()
+  "Toggle SUM items in the GAMS-OUTLINE select-item mode."
   (interactive)
   (gams-ol-toggle-func "sum"))
 
 (defun gams-ol-toggle-oth ()
+  "Toggle OTH items in the GAMS-OUTLINE select-item mode."
   (interactive)
   (gams-ol-toggle-func "oth"))
 
 (defun gams-ol-toggle-com ()
+  "Toggle COM items in the GAMS-OUTLINE select-item mode."
   (interactive)
   (gams-ol-toggle-func "com"))
 
+(defun gams-ol-toggle-inf ()
+  "Toggle INF items in the GAMS-OUTLINE select-item mode."
+  (interactive)
+  (gams-ol-toggle-func "inf"))
+
 (defun gams-ol-select-select ()
-  "Quit the select-item mode."
+  "Apply the selection and quit the select-item mode.
+If the selection differs from `gams-ol-view-item', the variable is
+updated and the GAMS-OUTLINE buffer is redrawn with the selected item
+types.  The select-item buffer is killed."
   (interactive)
   (let ((cur-buff (current-buffer))
         (ov-buff gams-ol-olbuff)
-        (item gams-ol-item-flag)
+        (item gams-ol-item-selection)
         temp-buf)
     (if (buffer-live-p ov-buff)
         ;; if outline buffer exits.
@@ -13554,28 +14466,34 @@ If PREV is non-nil, move up after toggle."
       (kill-buffer cur-buff))))
 
 (defun gams-ol-check-included (item &optional flag)
-  "Judge whether the ITEM is checked or not.
-If the FLAG is non-nil, use `gams-ol-view-item'."
+  "Return t if the item type ITEM is turned on, and nil otherwise.
+The value in `gams-ol-item-selection' is checked, or the value in
+`gams-ol-view-item' if FLAG is non-nil."
   (let ((temp-alist
-         (if flag gams-ol-view-item gams-ol-item-flag)))
+         (if flag gams-ol-view-item gams-ol-item-selection)))
     (if (cdr (assoc item temp-alist))
         t
       nil)))
 
 (defun gams-ol-check-toggle (item)
-  "Toggle the check of the ITEM."
-  (let ((temp-alist gams-ol-item-flag))
+  "Toggle the item type ITEM in `gams-ol-item-selection'.
+Return the changed `gams-ol-item-selection'."
+  (let ((temp-alist gams-ol-item-selection))
     (if (gams-ol-check-included item)
         ;; if checked.
         (setcdr (assoc item temp-alist) nil)
       ;; if not checked.
       (setcdr (assoc item temp-alist) t))
     gams-ol-view-item
-    gams-ol-item-flag))
+    gams-ol-item-selection))
 
 (defun gams-ol-change-window-one-line (&optional narrow)
-  "Widen (narrow) a outline mode buffer one line.
-If NARROW is non-nil, narrow the window."
+  "Make the GAMS-OUTLINE window one line larger and show the item.
+If NARROW is non-nil, make it one line smaller.  The size is changed
+through `gams-ol-height', `gams-ol-height-two' or `gams-ol-width',
+depending on the display style and the number of windows.  In the
+horizontal style, the width changes by one column.  The size does not
+change if only one window is shown."
   (interactive)
   (let ((win-num (gams-count-win))
         (main (car gams-ol-display-style)))
@@ -13607,44 +14525,66 @@ If NARROW is non-nil, narrow the window."
   (gams-ol-view-base))
 
 (defun gams-ol-widen-one-line ()
-  "Widen the outline mode buffer by one line."
+  "Make the GAMS-OUTLINE window one line (or column) larger.
+See `gams-ol-change-window-one-line'."
   (interactive)
   (gams-ol-change-window-one-line))
 
 (defun gams-ol-narrow-one-line ()
-  "Narrow the outline mode buffer by one line."
+  "Make the GAMS-OUTLINE window one line (or column) smaller.
+See `gams-ol-change-window-one-line'."
   (interactive)
   (gams-ol-change-window-one-line t))
 
 (defun gams-ol-refresh ()
-  "Refresh the GAMS-OL buffer if the LST file is updated."
+  "Recreate the GAMS-OUTLINE buffer if the LST file has been updated.
+If the LST file on disk has changed since it was visited, the
+GAMS-OUTLINE buffer and the LST buffer are killed, the LST file is
+visited again, and `gams-outline' is called.  The new GAMS-OUTLINE
+buffer is opened at the point where the old one was.  If the LST file
+has not changed, just show a message."
   (interactive)
   (let ((lst-buf gams-ol-lstbuf)
         (cur-buf (current-buffer))
+        (ol-point (point))
         lst-fname)
-    (if (verify-visited-file-modtime lst-buf)
-        (progn
-          ;; Move to the LST buffer.
-          (set-buffer lst-buf)
-          ;; Kill the OL buffer.
-          (kill-buffer cur-buf)
-          ;; Get the LST file name.
-          (setq lst-fname (buffer-file-name (current-buffer)))
-          ;; Kill the LST buffer.
-          (set-buffer-modified-p nil)
-          (kill-buffer (current-buffer))
-          ;; Open the LST file.
-          (find-file lst-fname)
-          ;; Restart OL mode.
-          (gams-outline)
-          (message "GAMS-OUTLINE buffer is updated!"))
-      (message "The LST file is not updated."))))
+    (cond
+     ((not (buffer-live-p lst-buf))
+      (message "No corresponding LST buffer!"))
+     ((not (and (setq lst-fname (buffer-file-name lst-buf))
+                (file-exists-p lst-fname)))
+      (message "The LST file does not exist."))
+     ;; `verify-visited-file-modtime' returns non-nil if the file has
+     ;; not changed on disk.
+     ((verify-visited-file-modtime lst-buf)
+      (message "The LST file is not updated."))
+     (t
+      ;; Move to the LST buffer.
+      (set-buffer lst-buf)
+      ;; Kill the OL buffer.
+      (kill-buffer cur-buf)
+      ;; Kill the LST buffer.
+      (set-buffer-modified-p nil)
+      (kill-buffer lst-buf)
+      ;; Open the LST file.
+      (find-file lst-fname)
+      ;; `find-file' has usually turned on `gams-lst-mode' already.
+      (unless (eq major-mode 'gams-lst-mode)
+        (gams-lst-mode))
+      ;; Open the new OL buffer at the old point.
+      (setq gams-lst-ol-buffer-point ol-point)
+      ;; Restart OL mode.
+      (gams-outline)
+      (message "GAMS-OUTLINE buffer is updated!")))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Codes for chaging viewable items in GAMS-OUTLINE mode.
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(defvar gams-current-item-num "default")
+(defvar gams-current-item-num "default"
+  "The name of the current viewable item combination in GAMS-OUTLINE mode.
+It is \"default\" or a number string such as \"1\".  See
+`gams-outline-item-alist'.")
 (defvar gams-ol-item-alist-2
       '(
         ("SUM" . 1)
@@ -13656,9 +14596,15 @@ If NARROW is non-nil, narrow the window."
         ("LOO" . 7)
         ("OTH" . 8)
         ("COM" . 9)
-        ("INF" . 10)))
+        ("INF" . 10))
+  "The alist of item types and their index numbers in GAMS-OUTLINE mode.
+The number is the position of the type in the lists of 1 and 0 used
+in `gams-outline-item-alist'.")
 
 (defun gams-ol-make-list-view-item (alist)
+  "Convert ALIST of viewable items to a list of 1 and 0.
+ALIST has the form of `gams-ol-view-item'.  The list is in the order of
+`gams-ol-item-alist-2', and 1 means that the type is viewable."
   (let ((temp-alist-2 alist)
         (temp-alist-3 gams-ol-item-alist-2)
         list-1 temp-ele)
@@ -13671,6 +14617,11 @@ If NARROW is non-nil, narrow the window."
     (reverse list-1)))
 
 (defun gams-ol-item-insert (alist num)
+  "Insert a line that shows the viewable item combination ALIST.
+ALIST is an element of `gams-outline-item-alist', (NAME LIST).  An
+\"o\" is shown under each item type that is turned on.  If NUM is
+non-nil, the line begins with \"*\", which marks the current
+combination."
   (let ((item-num (car alist))
         (item-cont (car (cdr alist)))
         (temp-alist1 gams-ol-item-alist)
@@ -13690,7 +14641,9 @@ If NARROW is non-nil, narrow the window."
     (insert "\n")))
 
 (defun gams-ol-item-view ()
-  "Display the content of item on the current line in the next buffer."
+  "Show the viewable item combinations in the *Select item* buffer.
+Each line shows one combination of `gams-outline-item-alist', and the
+current combination is marked with \"*\"."
   (interactive)
   (let ((temp-alist gams-outline-item-alist)
         (temp-alist-3 gams-ol-item-alist)
@@ -13732,13 +14685,16 @@ If NARROW is non-nil, narrow the window."
      (concat "\n\n"
              "To register the viewable item combinations,\n"
              "use `gams-ol-select-item'"
-             (format " binded to `%s' by default.\n\n" gams-olk-4)))
+             (format " bound to `%s' by default.\n\n" gams-olk-4)))
     (goto-char (point-min))
     (setq buffer-read-only t)))
 
 (defun gams-ol-item ()
-  "Select the registered item combination.
-To register the viewable item combinations, use `gams-ol-select-item'."
+  "Select a registered viewable item combination.
+The combinations are listed in another buffer.  Type
+\\<gams-ol-item-mode-map>\\[gams-ol-item-change] on a line to use that combination in the GAMS-OUTLINE buffer.
+See `gams-ol-item-mode' for the keys.  To register a combination, use
+`gams-ol-select-item'."
   (interactive)
   (let ((cur-buf (current-buffer)))
     ;; Display.
@@ -13750,7 +14706,7 @@ To register the viewable item combinations, use `gams-ol-select-item'."
     ;;
     (forward-line 1)))
 
-(defvar gams-ol-item-mode-map (make-keymap) "Keymap for `gams-mode'.")
+(defvar gams-ol-item-mode-map (make-keymap) "Keymap for `gams-ol-item-mode'.")
 (let ((map gams-ol-item-mode-map))
   (define-key map "n" 'gams-ol-item-next)
   (define-key map "p" 'gams-ol-item-prev)
@@ -13758,20 +14714,27 @@ To register the viewable item combinations, use `gams-ol-select-item'."
   (define-key map "q" 'gams-ol-item-quit)
   (define-key map "d" 'gams-ol-item-delete))
 
-(defvar gams-ol-item-ol-buffer nil)
+(defvar gams-ol-item-ol-buffer nil
+  "The GAMS-OUTLINE buffer from which `gams-ol-item' is called.
+It is buffer-local in the *Select item* buffer.")
 (setq-default gams-ol-item-ol-buffer nil)
 
 (defun gams-ol-item-mode (buff)
-  "Mode for changing command line options."
+  "Mode for selecting a registered viewable item combination.
+BUFF is the GAMS-OUTLINE buffer from which this mode is called.
+
+\\{gams-ol-item-mode-map}"
   (kill-all-local-variables)
   (setq mode-name "item"
-        major-mode 'gams-ol-item-select-mode)
+        major-mode 'gams-ol-item-mode)
   (use-local-map gams-ol-item-mode-map)
   (make-local-variable 'gams-ol-item-ol-buffer)
   (setq gams-ol-item-ol-buffer buff)
-  (setq buffer-read-only t))
+  (setq buffer-read-only t)
+  (run-mode-hooks))
 
 (defun gams-ol-item-show-key ()
+  "Show the keys of `gams-ol-item-mode' in the echo area."
   (message
     (concat
      "* => the current choice, "
@@ -13783,19 +14746,21 @@ To register the viewable item combinations, use `gams-ol-select-item'."
      "[d]elete")))
 
 (defun gams-ol-item-next ()
-  "Next line."
+  "Move to the next line in `gams-ol-item-mode'."
   (interactive)
   (forward-line 1)
   (gams-ol-item-show-key))
 
 (defun gams-ol-item-prev ()
-  "Previous line."
+  "Move to the previous line in `gams-ol-item-mode'."
   (interactive)
   (forward-line -1)
   (gams-ol-item-show-key))
 
 (defun gams-ol-item-quit ()
-  "Quit."
+  "Quit `gams-ol-item-mode' without changing the combination.
+The *Select item* buffer is killed, and the GAMS-OUTLINE buffer is
+shown in the only window."
   (interactive)
   (let ((cur-buf (current-buffer)))
     (switch-to-buffer gams-ol-item-ol-buffer)
@@ -13803,7 +14768,10 @@ To register the viewable item combinations, use `gams-ol-select-item'."
     (delete-other-windows)))
 
 (defun gams-ol-item-change ()
-  "Set the option combination on the current line to the new option combination."
+  "Use the viewable item combination on the current line.
+`gams-current-item-num' and `gams-ol-view-item' are changed, and the
+GAMS-OUTLINE buffer is redrawn with the item types of the combination.
+The *Select item* buffer is killed."
   (interactive)
   (let ((cur-buff (current-buffer))
         (ov-buff gams-ol-item-ol-buffer)
@@ -13837,8 +14805,11 @@ To register the viewable item combinations, use `gams-ol-select-item'."
         (kill-buffer cur-buff)))))
 
 (defun gams-ol-item-renumber ()
-  "Change the number of option alist."
-  (let* ((alist gams-user-outline-item-alist)
+  "Renumber the combinations in `gams-user-outline-item-alist' from 1.
+The combinations keep the order of their old numbers, and the list is
+sorted in descending order of the numbers, as `gams-ol-item-add' makes
+it."
+  (let* ((alist (gams-item-sort-by-number gams-user-outline-item-alist))
          (num (gams-list-length alist))
          new-alist)
     (while alist
@@ -13847,10 +14818,13 @@ To register the viewable item combinations, use `gams-ol-select-item'."
                   new-alist))
       (setq num (1- num))
       (setq alist (cdr alist)))
-    (setq gams-user-outline-item-alist new-alist)))
+    (setq gams-user-outline-item-alist (nreverse new-alist))))
 
 (defun gams-ol-item-delete ()
-  "Delete the option combination on the current line."
+  "Delete the registered viewable item combination on the current line.
+The default combination cannot be deleted.  The remaining combinations
+are renumbered.  If the current combination is deleted, \"default\"
+becomes the current one."
   (interactive)
   (let ((num (gams-ol-item-return-item-num))
         (cur-num gams-current-item-num))
@@ -13860,31 +14834,34 @@ To register the viewable item combinations, use `gams-ol-select-item'."
      ((equal num nil)
       (message "??"))
      (t
-      (message (format "Do you really delete \"%s\"?  Type `y' if yes." num))
-      (let ((key (read-char)))
-        (if (not (equal key ?y))
+      (let ((key (y-or-n-p (format "Do you really delete \"%s\"? " num))))
+        (if (not key)
             nil
           (setq gams-user-outline-item-alist
                 (gams-del-alist num gams-user-outline-item-alist))
           (message (format "Remove \"%s\" from the registered alist." num))
           ;; renumbering.
           (gams-ol-item-renumber)
-          (when (equal num cur-num)
-              (setq  gams-current-item-num "default"))
+          (setq gams-current-item-num
+                (gams-item-number-after-delete cur-num num))
           (setq gams-outline-item-alist
                 (append
                  (list (cons "default" (list gams-ol-view-item-default)))
                  gams-user-outline-item-alist))
-          (when (equal num gams-current-item-num)
-            (setq gams-current-item-num "default"))
           (gams-ol-item-view)))))))
 
 (defun gams-ol-item-return-item ()
-  "Return the option combination of the current line."
+  "Change the viewable items to the current combination.
+The combination named `gams-current-item-num' in
+`gams-outline-item-alist' is applied with `gams-ol-change-view-item'."
   (gams-ol-change-view-item
    (car (cdr (assoc gams-current-item-num gams-outline-item-alist)))))
 
 (defun gams-ol-change-view-item (list)
+  "Change the viewable items in GAMS-OUTLINE mode according to LIST.
+LIST is a list of 1 and 0 in the order of `gams-ol-item-alist-2'.  Both
+`gams-ol-view-item' and `gams-ol-item-selection' are set to the new
+alist."
   (let ((alist gams-ol-item-alist)
         (alist2 gams-ol-item-alist-2)
         new-alist)
@@ -13896,11 +14873,13 @@ To register the viewable item combinations, use `gams-ol-select-item'."
               (cons (cons (car (car alist)) nil) new-alist)))
       (setq alist (cdr alist)))
     (setq new-alist (reverse new-alist))
-    (setq gams-ol-item-flag new-alist)
+    (setq gams-ol-item-selection new-alist)
     (setq gams-ol-view-item new-alist)))
 
 (defun gams-ol-item-return-item-num ()
-  "Return the number of the option combination on the current line."
+  "Return the name of the combination on the current line.
+The value is \"default\" or a number string such as \"1\".  Return nil
+on the first line (the header) or on a line without a combination."
   (interactive)
   (save-excursion
     (if (equal 1 (count-lines (point-min) (+ 1 (point))))
@@ -13914,104 +14893,43 @@ To register the viewable item combinations, use `gams-ol-select-item'."
         "default")))))
 
 (defun gams-kill-emacs-hook ()
+  "Save GAMS mode templates and user data when Emacs exits.
+An error in one save is reported as a message, so that it neither
+prevents Emacs from exiting nor skips the remaining saves."
   (when (not gams-save-template-change)
-    (gams-temp-write-alist-to-file))
-  (gams-register-option)
-  (gams-register-command)
-  (gams-register-ol-item)
-  (gams-register-sil-item))
+    (with-demoted-errors "GAMS mode: cannot save templates: %S"
+      (gams-temp-write-alist-to-file)))
+  (with-demoted-errors "GAMS mode: cannot save options: %S"
+    (gams-register-option))
+  (with-demoted-errors "GAMS mode: cannot save commands: %S"
+    (gams-register-command))
+  (with-demoted-errors "GAMS mode: cannot save outline items: %S"
+    (gams-register-ol-item))
+  (with-demoted-errors "GAMS mode: cannot save identifier items: %S"
+    (gams-register-sil-item)))
 
 (add-hook 'kill-emacs-hook 'gams-kill-emacs-hook)
 
-(defun gams-ol-item-make-number-list (num-list)
-  (let* ((co 10)
-        (old-list (reverse num-list))
-        (diff (- 10 (length old-list)))
-        new-list)
-    (when (not (equal 0 diff))
-      (setq old-list (append (make-list diff 0) old-list)))
-    (while (<= 1 co)
-      (setq new-list (concat
-                      (if (equal 1 (car old-list))
-                          " 1"
-                        " 0")
-                      new-list))
-      (setq co (- co 1))
-      (setq old-list (cdr old-list)))
-    (setq new-list (substring new-list 1))
-    new-list))
-
 (defun gams-register-ol-item ()
-  "Save the content of `gams-user-outline-item-alist' into the file
-`gams-statement-file'."
+  "Save `gams-user-outline-item-alist' to `gams-user-data-file'.
+It is saved only if it has changed since it was last saved."
   (interactive)
-  (if (and gams-user-outline-item-alist
-           (not (equal gams-user-outline-item-alist gams-user-outline-item-alist-initial)))
-      (progn
-        (let* ((temp-buff " *gams-item*")
-               (temp-file gams-statement-file)
-               (temp-alist gams-user-outline-item-alist)
-               (alist-name "gams-user-outline-item-alist")
-               temp-cont)
-          (save-excursion
-            ;; Switch to the temporary buffer.
-            (get-buffer-create temp-buff)
-            (switch-to-buffer temp-buff)
-            ;;      (set-buffer temp-buff)
-            (erase-buffer)
-            ;; Write the content of the alist.
-            (insert (concat "(setq " alist-name " '(\n"))
-            (goto-char (point-max))
-            (while temp-alist
-              (insert
-               (concat
-                "(\"" (car (car temp-alist)) "\" ("
-                (gams-ol-item-make-number-list (car (cdr (car temp-alist))))
-                "))\n"))
-              (goto-char (point-max))
-              (setq temp-alist (cdr temp-alist)))
-            (insert "))\n")
-            ;; Check whether the variable is defined correctly.
-            (eval-buffer)
-            ;; Store the content of buffer
-            (setq temp-cont (gams-buffer-substring (point-min) (point-max)))
-            ;; Delete the list-name part.
-            (switch-to-buffer (find-file-noselect temp-file))
-            (goto-char (point-min))
-            ;; Check whether the list-name part exists or not.
-            (if (not (re-search-forward
-                       (concat
-                        "\\(setq\\) " alist-name)
-                       nil t))
-                ;; If it doesn't exists, do nothing.
-                nil
-              ;; If it exists, delete it.
-              (let (point-beg point-en)
-                (goto-char (match-beginning 1))
-                (beginning-of-line)
-                (setq point-beg (point))
-                (forward-sexp 1)
-                (forward-line 1)
-                (setq point-en (point))
-                (delete-region point-beg point-en)))
-            ;; Insert the content.
-            (goto-char (point-min))
-            (insert temp-cont)
-            ;; Save buffer of gams-statement-file.
-            (save-buffer (find-buffer-visiting temp-file))
-            (kill-buffer (find-buffer-visiting temp-file))
-            ;; kill the temporary buffer.
-            (kill-buffer temp-buff))))))
+  (unless (equal gams-user-outline-item-alist gams-user-outline-item-alist-initial)
+    (gams--save-user-data :outline-items gams-user-outline-item-alist
+                          gams-user-outline-item-alist-initial)
+    (setq gams-user-outline-item-alist-initial (copy-tree gams-user-outline-item-alist))))
 
 (defun gams-ol-item-add ()
+  "Register the current selection as a new viewable item combination.
+The selection in the select-item buffer is added to
+`gams-user-outline-item-alist' with the next number."
   (interactive)
-  (message "Do you really register this item combination?  Type `y' if yes.")
-  (if (equal ?y (read-char))
+  (if (y-or-n-p "Do you really register this item combination? ")
       (let ((num (+ 1 (length gams-user-outline-item-alist))))
         (setq gams-user-outline-item-alist
               (append
                (list (cons (number-to-string num)
-                           (list (gams-ol-make-list-view-item gams-ol-item-flag))))
+                           (list (gams-ol-make-list-view-item gams-ol-item-selection))))
                gams-user-outline-item-alist))
         (setq gams-outline-item-alist
               (append
@@ -14020,32 +14938,18 @@ To register the viewable item combinations, use `gams-ol-select-item'."
         (message "Added this viewable item combination to item list."))))
 
 (defun gams-ol-select-quit ()
-  "Quit the select-item mode."
+  "Quit the select-item mode without applying the selection.
+The select-item buffer is killed, and the GAMS-OUTLINE buffer is shown
+as it was.  Use `gams-ol-select-select' to apply the selection."
   (interactive)
   (let ((cur-buff (current-buffer))
-        (ov-buff gams-ol-olbuff)
-        (item gams-ol-item-flag)
-        temp-buf)
+        (ov-buff gams-ol-olbuff))
     (if (buffer-live-p ov-buff)
         ;; if outline buffer exits.
         (progn
           (switch-to-buffer ov-buff)
           (kill-buffer cur-buff)
           (delete-other-windows)
-          (if (equal item gams-ol-view-item)
-              ;; if no change has been made to gams-ol-view-item.
-              nil
-            ;; if any change has been made.
-            ;; switch to the lst buffer.
-            (switch-to-buffer gams-ol-lstbuf)
-            ;; store the lst buffer name.
-            (setq temp-buf (current-buffer))
-            (setq gams-ol-view-item item)
-            (gams-ol-show ov-buff (gams-ol-convert (gams-ol-get-alist)))
-            (switch-to-buffer ov-buff)
-            (setq gams-ol-mark-flag nil)
-            ;; give lst buffer name.
-            (gams-ol-mode temp-buf))
           (gams-ol-show-key))
       ;; if outline buffer does not exists.
       (message "No outline buffer exists!")
@@ -14067,7 +14971,9 @@ To register the viewable item combinations, use `gams-ol-select-item'."
     (fin . "finlib_ml")
     (noa . "noalib_ml")
     (pso . "psoptlib_ml"))
-  "The alist of library directories.")
+  "The alist of library types and the names of their directories.
+Each element is (TYPE . NAME).  The directories are looked for in
+`gams-system-directory'.")
 
 (defconst gams-modlib-summary-file
   '((gam . "gamslib.glb")
@@ -14078,35 +14984,75 @@ To register the viewable item combinations, use `gams-ol-select-item'."
     (fin . "finlib.glb")
     (noa . "noalib.glb")
     (pso . "psoptlib.glb"))
-  "The alist of library summary files.")
+  "The alist of library types and their summary files.
+Each element is (TYPE . FILE).  The summary file (.glb) lists the
+models of the library, and is placed in the library directory.")
 
 ;; The variables that stores library information.
-(defvar gams-modlib-gamslib nil)
-(defvar gams-modlib-testlib nil)
-(defvar gams-modlib-datalib nil)
-(defvar gams-modlib-emplib nil)
-(defvar gams-modlib-apilib nil)
-(defvar gams-modlib-finlib nil)
-(defvar gams-modlib-noalib nil)
-(defvar gams-modlib-psolib nil)
+(defvar gams-modlib-gamslib nil
+  "The list of the models in the GAMS model library.
+Each element is an alist made by `gams-modlib-create-lib-info-alist'.
+It is nil until the library is read by `gams-model-library'.")
+(defvar gams-modlib-testlib nil
+  "The list of the models in the GAMS test library.
+See `gams-modlib-gamslib' for the format.")
+(defvar gams-modlib-datalib nil
+  "The list of the models in the GAMS data utilities library.
+See `gams-modlib-gamslib' for the format.")
+(defvar gams-modlib-emplib nil
+  "The list of the models in the GAMS EMP library.
+See `gams-modlib-gamslib' for the format.")
+(defvar gams-modlib-apilib nil
+  "The list of the models in the GAMS API library.
+See `gams-modlib-gamslib' for the format.")
+(defvar gams-modlib-finlib nil
+  "The list of the models in the GAMS FIN library.
+See `gams-modlib-gamslib' for the format.")
+(defvar gams-modlib-noalib nil
+  "The list of the models in the GAMS NOA library.
+See `gams-modlib-gamslib' for the format.")
+(defvar gams-modlib-psolib nil
+  "The list of the models in the GAMS PSO library.
+See `gams-modlib-gamslib' for the format.")
 
 ;; The variables that stores library index information.
-(defvar gams-modlib-gamslib-index nil)
-(defvar gams-modlib-testlib-index nil)
-(defvar gams-modlib-datalib-index nil)
-(defvar gams-modlib-emplib-index nil)
-(defvar gams-modlib-apilib-index nil)
-(defvar gams-modlib-finlib-index nil)
-(defvar gams-modlib-noalib-index nil)
-(defvar gams-modlib-psolib-index nil)
+(defvar gams-modlib-gamslib-index nil
+  "The alist of the column numbers and names of the GAMS model library.
+Each element is (NUM . NAME), for example (1 . \"SeqNr\").  It is read
+from the summary file by `gams-modlib-create-alist'.")
+(defvar gams-modlib-testlib-index nil
+  "The alist of the column numbers and names of the GAMS test library.
+See `gams-modlib-gamslib-index' for the format.")
+(defvar gams-modlib-datalib-index nil
+  "The alist of the column numbers and names of the GAMS data utilities library.
+See `gams-modlib-gamslib-index' for the format.")
+(defvar gams-modlib-emplib-index nil
+  "The alist of the column numbers and names of the GAMS EMP library.
+See `gams-modlib-gamslib-index' for the format.")
+(defvar gams-modlib-apilib-index nil
+  "The alist of the column numbers and names of the GAMS API library.
+See `gams-modlib-gamslib-index' for the format.")
+(defvar gams-modlib-finlib-index nil
+  "The alist of the column numbers and names of the GAMS FIN library.
+See `gams-modlib-gamslib-index' for the format.")
+(defvar gams-modlib-noalib-index nil
+  "The alist of the column numbers and names of the GAMS NOA library.
+See `gams-modlib-gamslib-index' for the format.")
+(defvar gams-modlib-psolib-index nil
+  "The alist of the column numbers and names of the GAMS PSO library.
+See `gams-modlib-gamslib-index' for the format.")
 
 (defconst gams-modlib-temp-buffer "*modlib-temp*")
 
 (defvar gams-modlib-directory-list nil
-  "The alist of library directories.")
+  "The alist of the library directories that exist.
+Each element is (TYPE . DIR).  It is created by
+`gams-modlib-return-directory-list' the first time
+`gams-model-library' is called.")
 
 (defvar gams-modlib-sort-rev nil
-  "Non-nil means the reverse sorting.")
+  "Non-nil means that the items are sorted in reverse order.
+It is toggled when the same sort key is used twice in a row.")
 
 (defconst gams-modlib-width-list
   '((gam . gams-modlib-mod-width)
@@ -14117,7 +15063,8 @@ To register the viewable item combinations, use `gams-ol-select-item'."
     (fin . gams-modlib-fin-width)
     (noa . gams-modlib-noa-width)
     (pso . gams-modlib-pso-width))
-  "The alist of column width variables.")
+  "The alist of library types and the variables of column widths.
+Each element is (TYPE . VARIABLE).")
 
 (defvar gams-modlib-mod-width
   '(("SeqNr" . 7)
@@ -14126,13 +15073,16 @@ To register the viewable item combinations, use `gams-ol-select-item'."
     ("Application Area" . 25)
     ("Type" . 8)
     ("Contributor" . 15))
-  "Column width for gamslib.")
+  "The columns shown for the GAMS model library and their widths.
+Each element is (COLUMN . WIDTH).  The columns that exist in the
+library are shown in this order, followed by the description.")
 
 (defvar gams-modlib-tes-width
   '(("SeqNr" . 7)
     ("Name" . 15)
     ("Type" . 10))
-  "Column width for testlib.")
+  "The columns shown for the GAMS test library and their widths.
+See `gams-modlib-mod-width' for the format.")
 
 (defvar gams-modlib-dat-width
   '(("SeqNr" . 7)
@@ -14140,20 +15090,23 @@ To register the viewable item combinations, use `gams-ol-select-item'."
     ("File type" . 15)
     ("Tool" . 15)
     ("Windows Only" . 10))
-  "Column width for datalib.")
+  "The columns shown for the GAMS data utilities library and their widths.
+See `gams-modlib-mod-width' for the format.")
 
 (defvar gams-modlib-emp-width
   '(("SeqNr" . 7)
     ("Name" . 15)
     ("Type" . 10))
-  "Column width for emplib.")
+  "The columns shown for the GAMS EMP library and their widths.
+See `gams-modlib-mod-width' for the format.")
 
 (defvar gams-modlib-api-width
   '(("SeqNr" . 7)
     ("Name" . 20)
     ("Type" . 15)
     ("Category" . 10))
-  "Column width for apilib.")
+  "The columns shown for the GAMS API library and their widths.
+See `gams-modlib-mod-width' for the format.")
 
 (defvar gams-modlib-fin-width
   '(("SeqNr" . 7)
@@ -14161,7 +15114,8 @@ To register the viewable item combinations, use `gams-ol-select-item'."
     ("Name" . 20)
     ("Chapter" . 25)
     ("PFONr" . 15))
-  "Column width for finslib.")
+  "The columns shown for the GAMS FIN library and their widths.
+See `gams-modlib-mod-width' for the format.")
 
 (defvar gams-modlib-noa-width
   '(("SeqNr" . 7)
@@ -14169,7 +15123,8 @@ To register the viewable item combinations, use `gams-ol-select-item'."
     ("Name" . 15)
     ("Chapter" . 30)
     ("FigureNr" . 8))
-  "Column width for noalib.")
+  "The columns shown for the GAMS NOA library and their widths.
+See `gams-modlib-mod-width' for the format.")
 
 (defvar gams-modlib-pso-width
   '(("SeqNr" . 7)
@@ -14177,12 +15132,16 @@ To register the viewable item combinations, use `gams-ol-select-item'."
     ("Name" . 15)
     ("Chapter" . 30)
     ("FigureNr" . 8))
-  "Column width for psoptlib.")
+  "The columns shown for the GAMS PSO library and their widths.
+See `gams-modlib-mod-width' for the format.")
 
 (defconst gams-modlib-mess
   "Key: [a]=Select lib.,[SPACE]=show,[n]ext,[p]rev,[e]xtract,[s]ort,[f]=search,[m]ark,[c]=toggle,[?]=Help.")
 
-(defvar gams-modlib-follow-mode t)
+(defvar gams-modlib-follow-mode t
+  "Non-nil means that follow mode is on in GAMS-MODLIB mode.
+If follow mode is on, `gams-modlib-show-next' and
+`gams-modlib-show-prev' show the content of the item on the new line.")
 
 (defconst gams-modlib-sort-mess
   '((gam . gams-modlib-mod-sort-mess)
@@ -14193,7 +15152,9 @@ To register the viewable item combinations, use `gams-ol-select-item'."
     (fin . gams-modlib-fin-sort-mess)
     (noa . gams-modlib-noa-sort-mess)
     (pso . gams-modlib-pso-sort-mess))
-  "The alist of message variables.")
+  "The alist of library types and the variables of sort key messages.
+Each element is (TYPE . VARIABLE).  The message lists the sort keys
+that `gams-modlib-sort-library' accepts for the library.")
 
 (defconst gams-modlib-mod-sort-mess
   '("[s]:SeqNr, [l]:Lic, [n]:Name, [a]:Application Area, [t]:Type, [c]:Contributor"))
@@ -14220,7 +15181,9 @@ To register the viewable item combinations, use `gams-ol-select-item'."
   '("[s]:SeqNr, [l]:Lic, [n]:Name, [c]:Chapter, [f]:FigureNr"))
 
 (defun gams-modlib-initialize ()
-  "Initialize variables related to GAMS-MODLIB mode."
+  "Clear the library directories and the library information.
+The libraries are read again the next time `gams-model-library' is
+called.  Library buffers that already exist are not changed."
   (interactive)
   (setq gams-modlib-directory-list nil)
   (setq gams-modlib-gamslib nil
@@ -14249,7 +15212,8 @@ To register the viewable item combinations, use `gams-ol-select-item'."
     (fin . gams-modlib-finlib)
     (noa . gams-modlib-noalib)
     (pso . gams-modlib-psolib))
-  "The alist of library information variables.")
+  "The alist of library types and the variables of library information.
+Each element is (TYPE . VARIABLE).")
 
 (defconst gams-modlib-lib-variable-list-index
   '((gam . gams-modlib-gamslib-index)
@@ -14260,10 +15224,13 @@ To register the viewable item combinations, use `gams-ol-select-item'."
     (fin . gams-modlib-finlib-index)
     (noa . gams-modlib-noalib-index)
     (pso . gams-modlib-psolib-index))
-  "The alist of library index information variables.")
+  "The alist of library types and the variables of column indexes.
+Each element is (TYPE . VARIABLE).")
 
 (defun gams-modlib-return-directory-list ()
-  "Return the alist of library directories."
+  "Return the alist of the library directories that exist.
+Each element is (TYPE . DIR).  DIR is a directory in
+`gams-modlib-directory-names' under `gams-system-directory'."
   (let ((dir-name gams-modlib-directory-names)
         ele name type dir dir-list)
     (while dir-name
@@ -14278,10 +15245,13 @@ To register the viewable item combinations, use `gams-ol-select-item'."
 
 ;;;###autoload
 (defun gams-model-library ()
-  "View GAMS model library.
+  "View the GAMS model libraries.
+You are asked which library to view, and the models in the library
+are listed in GAMS-MODLIB mode.  You can also choose to open the
+online model libraries (`gams-model-library-url') in a browser.
 
 To use this command, you need to set the proper value to the variable
-`gams-system-directory'.  This command command works only in GAMS of
+`gams-system-directory'.  This command works only in GAMS
 ver.22.8 or later.
 
 See also the variable `gams-gamslib-command'."
@@ -14337,37 +15307,47 @@ See also the variable `gams-gamslib-command'."
           ;;
           (setq lib-cont
                 (symbol-value (cdr (assoc type gams-modlib-lib-variable-list))))
+          (setq dir (cdr (assoc type gams-modlib-directory-list)))
+          (setq sfile
+                (and dir
+                     (expand-file-name
+                      (cdr (assoc type gams-modlib-summary-file)) dir)))
           (cond
            ((and lib-cont (get-buffer lbuf))
-            (switch-to-buffer lbuf))
+            (switch-to-buffer lbuf)
+            (message gams-modlib-mess))
            ((and lib-cont (not (get-buffer lbuf)))
             (switch-to-buffer (get-buffer-create lbuf))
             (gams-modlib-display type)
             (gams-modlib-mode)
             (goto-char (point-min))
-            (forward-line 1))
+            (forward-line 1)
+            (message gams-modlib-mess))
+           ;; Do nothing to the current buffer if the library is not
+           ;; found.
+           ((not dir)
+            (message "The library directory %s is not found in %s."
+                     (cdr (assoc type gams-modlib-directory-names))
+                     gams-system-directory))
+           ((not (file-exists-p sfile))
+            (message "%s does not exist." sfile))
            (t
-            (setq dir (cdr (assoc type gams-modlib-directory-list)))
-            (if (not dir)
-                ;;
-                (message (format "%s does not exist." dir))
-              ;;
-              (setq sfile (concat dir "/" (cdr (assoc type gams-modlib-summary-file))))
-              (set-buffer (get-buffer-create tbuf))
+            (with-current-buffer (get-buffer-create tbuf)
               (erase-buffer)
-              (when (file-exists-p (expand-file-name sfile))
-                (insert-file-contents sfile)
-                (gams-modlib-create-alist type))
-              (kill-buffer tbuf)
-              (switch-to-buffer (get-buffer-create lbuf)))
+              (insert-file-contents sfile)
+              (gams-modlib-create-alist type))
+            (kill-buffer tbuf)
+            (switch-to-buffer (get-buffer-create lbuf))
             (gams-modlib-display type)
             (gams-modlib-mode)
             (goto-char (point-min))
-            (forward-line 1)))
-          ;;
-          (message gams-modlib-mess))))))
+            (forward-line 1)
+            (message gams-modlib-mess))))))))
 
 (defun gams-modlib-display (type &optional list)
+  "Display the library of TYPE in the current buffer.
+TYPE is a library type such as `gam'.  The previous content is erased.
+If LIST is non-nil, display the items in LIST instead."
   (setq buffer-read-only nil)
   (setq truncate-lines t)
   (erase-buffer)
@@ -14375,6 +15355,9 @@ See also the variable `gams-gamslib-command'."
   (setq buffer-read-only t))
 
 (defun gams-modlib-display-sub (type &optional list)
+  "Insert the items of the library of TYPE.
+The first line is the header of the columns.  Each following line
+shows one item.  If LIST is non-nil, insert the items in LIST instead."
   (let* ((index (symbol-value
                  (cdr (assoc type gams-modlib-lib-variable-list-index))))
          (li (or list (symbol-value
@@ -14423,6 +15406,11 @@ See also the variable `gams-gamslib-command'."
       (setq li (cdr li)))))
 
 (defun gams-modlib-create-lib-info-alist (colnum)
+  "Return the list of the items in the summary file in the current buffer.
+The items are separated by \"*$*$*$\".  Each item is an alist:
+\(\"file\" . FILES) gives the file names separated by commas, (NUM .
+TEXT) gives the value of column NUM, and (\"cont\" . TEXT) gives the
+explanatory text.  COLNUM is the number of columns."
   (let ((cnum colnum)
         co al item cont beg end reg
         fname)
@@ -14468,6 +15456,10 @@ See also the variable `gams-gamslib-command'."
     al))
 
 (defun gams-modlib-create-alist (lib)
+  "Read the summary file in the current buffer and store it for LIB.
+LIB is a library type such as `gam'.  The column index is stored in the
+variable given by `gams-modlib-lib-variable-list-index', and the list
+of items in the variable given by `gams-modlib-lib-variable-list'."
   (let (vnum colnum libname al al-lib num cont)
     ;; narrowing
     (goto-char (point-min))
@@ -14484,7 +15476,7 @@ See also the variable `gams-gamslib-command'."
           (re-search-forward "LibraryName = \\(.+\\)" nil t)
           (setq libname (gams-buffer-substring (match-beginning 1) (match-end 1)))
           (goto-char (point-min))
-          (re-search-forward "Columns = \\([0-9]\\)" nil t)
+          (re-search-forward "Columns = \\([0-9]+\\)" nil t)
           (setq colnum (gams-buffer-substring (match-beginning 1) (match-end 1)))
           (list libname vnum colnum)
           ;;
@@ -14505,20 +15497,32 @@ See also the variable `gams-gamslib-command'."
     (set (cdr (assoc lib gams-modlib-lib-variable-list)) (reverse al-lib))))
 
 (defvar gams-modlib-show-code-buffer-height nil
-  "Height of GAMS-MODLIB mode buffer for showing code.")
+  "The height of the library list window when the code is shown.
+The value is the number of lines of the window that lists the models,
+which is shown above the code.  If nil, the frame is split in half.
+GAMS mode does not set it; you can set it in your init file.")
 
 (defvar gams-modlib-show-exp-buffer-height nil
-  "Height of GAMS-MODLIB mode buffer for showing explanatory.")
+  "The height of the library list window when the explanation is shown.
+The value is the number of lines of the window that lists the models,
+which is shown above the explanatory text.  If nil, the frame is split
+in half.  GAMS mode does not set it; you can set it in your init file.")
 
 (defcustom gams-modlib-show-code-p-default nil
-  "Non-nil -> GAMS-MODLIB mode shows code of model.
-Nil -> show explanatory text."
+  "Non-nil means that GAMS-MODLIB mode shows the code of models.
+If nil, it shows the explanatory text.  This is the initial value of
+`gams-modlib-show-code-p'."
   :type 'boolean
   :group 'gams)
-(defvar gams-modlib-show-code-p gams-modlib-show-code-p-default)
+(defvar gams-modlib-show-code-p gams-modlib-show-code-p-default
+  "Non-nil means that GAMS-MODLIB mode shows the code of models.
+nil means that it shows the explanatory text.  It is toggled by
+`gams-modlib-toggle-show-content'.")
 
 (defun gams-modlib-toggle-show-content ()
-  "Toggle code or explanation."
+  "Toggle whether the code or the explanatory text is shown.
+The item on the current line is shown again.  See
+`gams-modlib-show-code-p'."
   (interactive)
   (if gams-modlib-show-code-p
       (setq gams-modlib-show-code-p nil)
@@ -14527,12 +15531,18 @@ Nil -> show explanatory text."
   (message gams-modlib-mess))
 
 (defun gams-modlib-show-content ()
-  "Show the content of the model under the cursor."
+  "Show the content of the item on the current line in another window.
+The code or the explanatory text is shown, according to
+`gams-modlib-show-code-p'."
   (interactive)
   (gams-modlib-show-content-internal)
   (message gams-modlib-mess))
 
 (defun gams-modlib-show-content-internal ()
+  "Show the content of the item on the current line.
+The content is shown in the *lib-content* buffer below the library
+list.  If `gams-modlib-show-code-p' is non-nil, the first file of the
+item is shown in GAMS mode; otherwise, the explanatory text is shown."
   (let (seqnr type item dir fname exp)
     (setq seqnr (gams-modlib-get-seqnr))
     (when seqnr
@@ -14565,7 +15575,8 @@ Nil -> show explanatory text."
       (other-window 1))))
 
 (defun gams-modlib-get-filename-list (fname)
-  "Extract files from an item and return their list."
+  "Return the list of file names in FNAME.
+FNAME is a string of file names separated by commas."
   (let (fl end fn)
     (while (setq end (string-match "," fname))
       (setq fn (substring fname 0 end))
@@ -14575,8 +15586,10 @@ Nil -> show explanatory text."
     (reverse fl)))
 
 (defun gams-modlib-return-item (type seqnr)
-  "Return the item with SEQNR.
-TYPE is the type of library."
+  "Return the item whose sequence number is SEQNR in the library TYPE.
+SEQNR is a string.  The item is an alist made by
+`gams-modlib-create-lib-info-alist'.  Return nil if there is no such
+item."
   (let ((seqnr-i
          (car (rassoc
                "SeqNr"
@@ -14594,6 +15607,9 @@ TYPE is the type of library."
     item))
 
 (defun gams-modlib-return-type ()
+  "Return the library type of the current buffer.
+The type, such as `gam', is determined from the buffer name, such as
+*gamslib*.  Return nil if the buffer is not a library buffer."
   (let (type)
     (cond
      ((equal (buffer-name) "*gamslib*")
@@ -14615,6 +15631,8 @@ TYPE is the type of library."
     type))
 
 (defun gams-modlib-get-seqnr ()
+  "Return the sequence number of the item on the current line.
+The value is a string, or nil if the line has no item."
   (let (seqnr)
     (save-excursion
       (beginning-of-line)
@@ -14624,6 +15642,8 @@ TYPE is the type of library."
     seqnr))
 
 (defun gams-modlib-quit ()
+  "Quit GAMS-MODLIB mode and kill all library buffers.
+The *lib-content* buffer is also killed."
   (interactive)
   (when (get-buffer "*gamslib*") (kill-buffer "*gamslib*"))
   (when (get-buffer "*testlib*") (kill-buffer "*testlib*"))
@@ -14635,7 +15655,7 @@ TYPE is the type of library."
   (when (get-buffer "*psoptlib*") (kill-buffer "*psoptlib*"))
   (when (get-buffer "*lib-content*") (kill-buffer "*lib-content*")))
 
-(defvar gams-modlib-mode-map (make-keymap) "Keymap.")
+(defvar gams-modlib-mode-map (make-keymap) "Keymap for GAMS-MODLIB mode.")
 ;; Key assignment.
 (let ((map gams-modlib-mode-map))
   (define-key map "a" 'gams-model-library)
@@ -14668,7 +15688,7 @@ TYPE is the type of library."
     ["Scroll up" gams-modlib-scroll-up t]
     ["Scroll down" gams-modlib-scroll-down t]
     ["Scroll page up" gams-modlib-scroll-page-up t]
-    ["Scroll pgae down" gams-modlib-scroll-page-down t]
+    ["Scroll page down" gams-modlib-scroll-page-down t]
     "--"
     ["Select model library" gams-model-library t]
     ["Extract models" gams-modlib-extract-files t]
@@ -14687,12 +15707,15 @@ TYPE is the type of library."
     ["Help for GAMS-MODLIB" gams-modlib-help t]))
 
 (defun gams-modlib-toggle-follow-mode ()
+  "Toggle follow mode in GAMS-MODLIB mode.
+See `gams-modlib-follow-mode'."
   (interactive)
   (if gams-modlib-follow-mode
       (setq gams-modlib-follow-mode nil)
     (setq gams-modlib-follow-mode t)))
 
 (defun gams-modlib-help ()
+  "Show the keys of GAMS-MODLIB mode in the *MODLIB-HELP* buffer."
   (interactive)
   (let ((temp-buf (get-buffer-create "*MODLIB-HELP*")))
     (pop-to-buffer temp-buf)
@@ -14707,6 +15730,8 @@ n       Show the next item.
 p       Show the previous item.
 j       Scroll up.
 k       Scroll down.
+J       Scroll up by a page.
+K       Scroll down by a page.
 
 ?       Help for GAMS-MODLIB.
 a       Select model library.
@@ -14727,11 +15752,18 @@ U       Unmark all items
     (goto-char (point-min))
     (setq buffer-read-only t)))
 
-(defvar gams-modlib-marked-item-list nil)
+(defvar gams-modlib-marked-item-list nil
+  "The list of the sequence numbers of the marked items.
+Each number is a string.  It is buffer-local in each library buffer.")
 (setq-default gams-modlib-marked-item-list nil)
 
 (defun gams-modlib-mode ()
-  "Major mode for viewing GAMS model library."
+  "Major mode for viewing a GAMS model library.
+The buffer, created by `gams-model-library', lists the models of a
+library.  You can show the code or the explanatory text of each model,
+sort and search the list, and extract models.
+
+\\{gams-modlib-mode-map}"
   (interactive)
   (kill-all-local-variables)
   (mapc
@@ -14740,9 +15772,13 @@ U       Unmark all items
   (setq major-mode 'gams-modlib-mode)
   (setq mode-name "GAMS-MODLIB")
   (use-local-map gams-modlib-mode-map)
-  (setq truncate-lines t))
+  (setq truncate-lines t)
+  (run-mode-hooks))
 
 (defun gams-modlib-show-next ()
+  "Move to the next item and show its content.
+The content is shown only if follow mode is on (see
+`gams-modlib-follow-mode')."
   (interactive)
   (forward-line 1)
   (when gams-modlib-follow-mode
@@ -14750,25 +15786,34 @@ U       Unmark all items
   (message gams-modlib-mess))
 
 (defun gams-modlib-show-prev ()
+  "Move to the previous item and show its content.
+The content is shown only if follow mode is on (see
+`gams-modlib-follow-mode')."
   (interactive)
   (forward-line -1)
   (when gams-modlib-follow-mode
     (gams-modlib-show-content-internal))
   (message gams-modlib-mess))
 
-(defvar gams-modlib-extract-dir nil)
+(defvar gams-modlib-extract-dir nil
+  "The directory to which models were extracted last.")
 
 (defun gams-modlib-extract-files ()
-  "Extract models from the library.
-If there are marked items, all markted items are extracted.
-If there is no marked items, the item of the current line is extracted."
+  "Extract models from the library to a directory.
+If there are marked items, all marked items are extracted.  Otherwise,
+the item on the current line is extracted.  You are asked to confirm,
+and then asked for the directory."
   (interactive)
   (if gams-modlib-marked-item-list
       (gams-modlib-extract-marked-items)
     (gams-modlib-extract-current-item)))
 
 (defun gams-modlib-extract-current-item ()
-  (let (seqnr type index-list item dir key name name-ind fname)
+  "Extract the model on the current line.
+Ask for confirmation with `y-or-n-p' first, and then ask for the
+directory.  After the extraction, you can open the GMS file of the
+model."
+  (let (seqnr type index-list item dir name name-ind fname)
     (setq seqnr (gams-modlib-get-seqnr))
     (when seqnr
       (setq type (gams-modlib-return-type))
@@ -14777,53 +15822,64 @@ If there is no marked items, the item of the current line is extracted."
       (setq name-ind (car (rassoc "Name" index-list)))
       (setq item (gams-modlib-return-item type seqnr))
       (setq name (cdr (assoc name-ind item)))
-      (message
-       (format "Extract model `%s'? type `y' if yes." name))
-      (setq key (read-char))
-      (when (equal key ?y)
-        (setq dir (read-file-name
-                   (format "Extract `%s' to which directory?: " name)
-                   (or gams-modlib-extract-dir default-directory)
-                   nil  t))
+      (when (and (y-or-n-p (format "Extract model `%s'? " name))
+                 (setq dir (gams-modlib-read-extract-dir
+                            (format "Extract `%s' to which directory?: " name))))
         (gams-modlib-extract-files-internal type (list seqnr) dir)
-        (message (format "Model `%s' is extracted to `%s'. Open the file? type `y' if yes." name dir))
-        (setq key (read-char))
-        (when (equal key ?y)
+        (when (y-or-n-p
+               (format "Model `%s' has been extracted to %s.  Open the file? "
+                       name dir))
           (setq fname (cdr (assoc "file" item)))
           (setq fname
                 (concat
                  (substring fname 0 (string-match "\\.[a-zA-Z0-9]+" fname))
                  ".gms"))
-          (find-file (concat dir fname)))
+          (find-file (expand-file-name fname dir)))
         (setq gams-modlib-extract-dir dir)))))
 
+(defun gams-modlib-read-extract-dir (prompt)
+  "Read the directory to which models are extracted, with PROMPT.
+The default is `gams-modlib-extract-dir' or `default-directory'.  If the
+directory does not exist, ask whether to create it.  Return the
+directory name, which ends with a slash, or nil if it is not created."
+  (let ((dir (file-name-as-directory
+              (expand-file-name
+               (read-directory-name
+                prompt (or gams-modlib-extract-dir default-directory))))))
+    (cond
+     ((file-directory-p dir) dir)
+     ((file-exists-p (directory-file-name dir))
+      (message "%s is not a directory." (directory-file-name dir))
+      nil)
+     ((y-or-n-p (format "Directory %s does not exist.  Create it? " dir))
+      (make-directory dir t)
+      dir)
+     (t nil))))
+
 (defun gams-modlib-extract-marked-items ()
+  "Extract the marked models.
+Ask for confirmation with `y-or-n-p' first, and then ask for the
+directory.  After the extraction, you can open the directory."
   (interactive)
   (let ((type (gams-modlib-return-type))
         (item-l gams-modlib-marked-item-list)
-        dir key)
+        dir)
     (save-excursion
-      (message
-       (format "Extract marked models? type `y' if yes."))
-      (setq key (read-char))
-      (when (equal key ?y)
-        (setq dir (read-file-name
-                   (format "Extract marked models to which directory?: ")
-                   (or gams-modlib-extract-dir default-directory)
-                   nil t))
+      (when (y-or-n-p "Extract the marked models? ")
+        (setq dir (gams-modlib-read-extract-dir
+                   "Extract marked models to which directory?: "))
         (when dir
           (gams-modlib-extract-files-internal type item-l dir)
-          (message (format "Marked models are extracted to `%s'. Open the directory? type `y' if yes." dir))
-          (setq key (read-char))
-          (when (equal key ?y)
+          (when (y-or-n-p
+                 (format "The marked models have been extracted to %s.  Open the directory? "
+                         dir))
             (find-file dir))
           (setq gams-modlib-extract-dir dir))))))
 
 (defun gams-modlib-extract-files-internal (type list dir)
-  "TYPE:
-LIST: the list of index
-DIR: the destination directory."
-  (interactive)
+  "Extract the models in LIST of the library TYPE to the directory DIR.
+LIST is a list of sequence numbers (strings).  Each model is extracted
+by running `gams-gamslib-command'."
   (let ((glib gams-gamslib-command)
         (lib (concat
               (file-name-as-directory
@@ -14832,7 +15888,6 @@ DIR: the destination directory."
         (t-co (length list))
         (co 0)
         dirname)
-    (setq lib lib)
     (setq dir (expand-file-name dir))
     (setq dirname dir)
     (when gams-win32
@@ -14844,16 +15899,22 @@ DIR: the destination directory."
      #'(lambda (x)
          (call-process glib nil nil nil "-lib" lib x dirname)
          (setq co (1+ co))
-         (message (format "Extracting model `%s' [%d%%%%]"
-                          x
-                          (/ (* 100 co) t-co))))
+         (message "Extracting model `%s' [%d%%]"
+                  x
+                  (/ (* 100 co) t-co)))
      (reverse list))))
 
-(defvar gams-modlib-last-sort nil)
-(defvar gams-modlib-sort-current-key nil)
+(defvar gams-modlib-last-sort nil
+  "The sort key used last in GAMS-MODLIB mode.")
+(defvar gams-modlib-sort-current-key nil
+  "The current sort key in GAMS-MODLIB mode.
+It is a column name such as \"Name\", and is used by
+`gams-modlib-startkeyfun' and `gams-modlib-endkeyfun'.")
 
 (defun gams-modlib-startkeyfun ()
-  "Startkeyfun for `sort-subr'."
+  "Move to the beginning of the sort key column on the current line.
+This is the STARTKEYFUN of `sort-subr' in `gams-modlib-sort'.  The
+column is `gams-modlib-sort-current-key'.  Return nil."
   (let* ((type (gams-modlib-return-type))
          (wid-list
           (symbol-value
@@ -14878,7 +15939,9 @@ DIR: the destination directory."
     nil))
 
 (defun gams-modlib-endkeyfun ()
-  "Endkeyfun for `sort-subr'."
+  "Move to the end of the sort key column on the current line.
+This is the ENDKEYFUN of `sort-subr' in `gams-modlib-sort'.  Return
+nil."
   (let* ((type (gams-modlib-return-type))
          (wid-list
           (symbol-value
@@ -14895,7 +15958,10 @@ DIR: the destination directory."
     nil))
 
 (defun gams-modlib-sort-library ()
-  "Sort items in the library."
+  "Sort the items in the library by a key that you choose.
+The available keys depend on the library and are shown in the echo
+area; type one character to choose.  Sorting by the same key again
+reverses the order."
   (interactive)
   (let* ((type (gams-modlib-return-type))
          (mess (car (symbol-value (cdr (assoc type gams-modlib-sort-mess)))))
@@ -14927,6 +15993,9 @@ DIR: the destination directory."
         (gams-modlib-sort skey)))))
 
 (defun gams-modlib-sort (key)
+  "Sort the items in the library by KEY.
+KEY is a column name such as \"Name\".  If KEY is the same as the last
+key, the order is reversed.  The highlight of a search is removed."
   (let* ((type (gams-modlib-return-type))
          (wid-list (symbol-value
                     (cdr (assoc type gams-modlib-width-list))))
@@ -14959,15 +16028,17 @@ DIR: the destination directory."
         (widen)
         (setq buffer-read-only t)))))
 
-(defvar gams-modlib-search-words-history nil "Holds history.")
+(defvar gams-modlib-search-words-history nil "The history of the words searched for in GAMS-MODLIB mode.")
 (put 'gams-modlib-search-words-history 'no-default t)
 
 (defun gams-get-search-words (prompt)
-  "Read an identifer with completion."
+  "Read search words in the minibuffer with PROMPT."
   (completing-read
    prompt nil nil nil nil 'gams-modlib-search-words-history))
 
 (defun gams-modlib-query-search-words ()
+  "Read the words to search for and return them as a list.
+If the input is empty, the last words are used."
   (interactive)
   (let* ((hist gams-modlib-search-words-history)
          (prev (car hist))
@@ -14982,7 +16053,8 @@ DIR: the destination directory."
     (gams-modlib-words-to-list words)))
 
 (defun gams-modlib-words-to-list (str)
-  "\"abc cde 1234\" -> (\"abc\" \"cde\" \"1234\")."
+  "Split STR at spaces and tabs and return the words in reverse order.
+For example, \"abc cde 1234\" is converted to (\"1234\" \"cde\" \"abc\")."
   (let (li mw end)
     (while str
       (if (not (string-match "[ \t]" str))
@@ -14995,7 +16067,10 @@ DIR: the destination directory."
         (setq str (substring str end))))
     li))
 
-(defvar gams-modlib-highlight-overlays [nil])
+(defvar gams-modlib-highlight-overlays [nil]
+  "A vector of overlays used for highlighting in GAMS-MODLIB mode.
+It highlights the items found by `gams-modlib-search-library' with
+`gams-statement-face'.")
 
 ;; Initialize the overlays
 (aset gams-modlib-highlight-overlays 0 (make-overlay 1 1))
@@ -15003,26 +16078,47 @@ DIR: the destination directory."
              'face 'gams-statement-face)
 
 (defun gams-modlib-highlight (index begin end &optional buffer)
-  "Highlight a region with overlay INDEX."
+  "Highlight the region from BEGIN to END with the overlay number INDEX.
+BUFFER defaults to the current buffer."
   (move-overlay (aref gams-modlib-highlight-overlays index)
                 begin end (or buffer (current-buffer))))
 
 (defun gams-modlib-unhighlight (index)
-  "Detach overlay INDEX."
+  "Remove the highlight of the overlay number INDEX."
   (delete-overlay (aref gams-modlib-highlight-overlays index)))
 
+(defun gams-modlib-search-file-list (files)
+  "Return the list of the program files in FILES that are searched.
+FILES is a string of file names separated by commas, the value of
+\"Files\" of an item in the library.  The first file, which is the main
+program, and the other files whose extension is gms or inc are
+returned.  Other files, such as GDX and Excel files, are not searched."
+  (let ((fl (gams-modlib-get-filename-list files))
+        (case-fold-search t))
+    (cons (car fl)
+          (delq nil (mapcar (lambda (f)
+                              (and (string-match-p "\\.\\(gms\\|inc\\)\\'" f) f))
+                            (cdr fl))))))
+
 (defun gams-modlib-search-library ()
-  "Search items in the library.
-Search is `OR search'.  For example, if you search `cge mpsge',
-Models that include words cge `or' mpsge are searched."
+  "Search the items in the library for words.
+You are asked for words separated by spaces.  The search is an OR
+search: for example, if you search for \"cge mpsge\", items that
+contain cge or mpsge are found.  The columns, the explanatory text and
+the program files of each item are searched, and case is ignored.  The
+program files are the main file and the other files of the item whose
+extension is gms or inc (see `gams-modlib-search-file-list').  The
+matched items are listed first and highlighted, and the marks are
+cleared."
   (interactive)
   (let* ((type (gams-modlib-return-type))
          (case-fold-search t)
          (llist
           (symbol-value
            (cdr (assoc type gams-modlib-lib-variable-list))))
+         (dir (cdr (assoc type gams-modlib-directory-list)))
          word
-         ele ele2 ele3 fname m
+         ele ele2 ele3 files m
          m-alist nm-alist alist
          num-match
          reg)
@@ -15032,19 +16128,17 @@ Models that include words cge `or' mpsge are searched."
       (setq ele (car llist))
       (setq ele3 ele)
       (setq m nil)
-      (setq fname
-            (concat (cdr (assoc type gams-modlib-directory-list))
-                    "/"
-                    (cdr (assoc "file" ele))))
-      (message (concat
-                (format "Searching %s..." word)))
+      (setq files (gams-modlib-search-file-list (cdr (assoc "file" ele))))
+      (message "Searching %s..." word)
       (while ele
         (setq ele2 (car ele))
         (when (string-match reg (cdr ele2))
           (setq m t))
         (setq ele (cdr ele)))
-      (when (not m)
-        (setq m (gams-modlib-search-in-program fname reg)))
+      (while (and files (not m))
+        (setq m (gams-modlib-search-in-program
+                 (expand-file-name (car files) dir) reg))
+        (setq files (cdr files)))
       (if m
           (setq m-alist (cons ele3 m-alist))
         (setq nm-alist (cons ele3 nm-alist)))
@@ -15073,6 +16167,8 @@ Models that include words cge `or' mpsge are searched."
       (setq gams-modlib-marked-item-list nil))))
 
 (defun gams-modlib-search-in-program (fname word)
+  "Return non-nil if WORD is found in the file FNAME.
+WORD is a regexp."
   (let ((tbuf (get-buffer-create " *modlib-temp*"))
         flag)
     (save-excursion
@@ -15086,9 +16182,9 @@ Models that include words cge `or' mpsge are searched."
     flag))
 
 (defun gams-modlib-scroll (&optional down page)
-  "Command for scrolling in GAMS-MODLIB mode.
-If DOWN is non-nil, scroll down.
-If PAGE is non-nil, page scroll."
+  "Scroll the other window, which shows the content, up one line.
+If DOWN is non-nil, scroll down.  If PAGE is non-nil, scroll by a
+page.  Nothing happens if there is only one window."
   (interactive)
   (let ((cwin (selected-window))
         (win-num (gams-count-win))
@@ -15103,26 +16199,34 @@ If PAGE is non-nil, page scroll."
         (select-window cwin)))))
 
 (defun gams-modlib-scroll-up ()
+  "Scroll the content window up one line in GAMS-MODLIB mode."
   (interactive)
   (gams-modlib-scroll)
   (message gams-modlib-mess))
 
 (defun gams-modlib-scroll-down ()
+  "Scroll the content window down one line in GAMS-MODLIB mode."
   (interactive)
   (gams-modlib-scroll t)
   (message gams-modlib-mess))
 
 (defun gams-modlib-scroll-page-up ()
+  "Scroll the content window up a page in GAMS-MODLIB mode."
   (interactive)
   (gams-modlib-scroll nil t)
   (message gams-modlib-mess))
 
 (defun gams-modlib-scroll-page-down ()
+  "Scroll the content window down a page in GAMS-MODLIB mode."
   (interactive)
   (gams-modlib-scroll t t)
   (message gams-modlib-mess))
 
 (defun gams-modlib-mark-sub (&optional unmark)
+  "Mark the item on the current line.
+If UNMARK is non-nil, unmark it instead.  A marked line begins with
+\"*\", and its sequence number is kept in
+`gams-modlib-marked-item-list'."
   (let ((mlist gams-modlib-marked-item-list)
         seqnr f-mem)
     (setq seqnr (gams-modlib-get-seqnr))
@@ -15153,19 +16257,20 @@ If PAGE is non-nil, page scroll."
         (setq gams-modlib-marked-item-list mlist)))))
 
 (defun gams-modlib-mark-item ()
-  "Mark the item on the current line."
+  "Mark the item on the current line and move to the next line."
   (interactive)
   (gams-modlib-mark-sub)
   (forward-line 1))
 
 (defun gams-modlib-unmark-item ()
-  "Unmark the item on the current line."
+  "Unmark the item on the current line and move to the next line."
   (interactive)
   (gams-modlib-mark-sub t)
   (forward-line 1))
 
 (defun gams-modlib-mark-unmark-item ()
-  "Mark/unmark the item on the current line."
+  "Mark the item on the current line, or unmark it if it is marked.
+Then move to the next line."
   (interactive)
   (let* ((mlist gams-modlib-marked-item-list)
          (seqnr (gams-modlib-get-seqnr))
@@ -15181,6 +16286,7 @@ If PAGE is non-nil, page scroll."
     (forward-line 1)))
 
 (defun gams-modlib-unmark-all-items ()
+  "Unmark all items in the library buffer."
   (interactive)
   (save-excursion
     (goto-char (point-min))
@@ -15188,6 +16294,7 @@ If PAGE is non-nil, page scroll."
       (gams-modlib-mark-sub t))))
 
 (defun gams-modlib-mark-all-items ()
+  "Mark all items in the library buffer."
   (interactive)
   (save-excursion
     (goto-char (point-min))
@@ -15216,46 +16323,79 @@ If PAGE is non-nil, page scroll."
     ("^[[][+-][]]\\(SolEQU\\)" (0 gams-lst-equ-face))
     ("^[[][+-][]]\\(Column\\)" (0 gams-lxi-col-face))
     ("^[[][+-][]]\\(Equation\\)" (0 gams-lxi-equ-face))
-    ("^[[][+-][]]\\(Display\\)" (0 gams-lst-par-face))))
+    ("^[[][+-][]]\\(Display\\)" (0 gams-lst-par-face)))
+  "Font-lock keywords for GAMS-LXI mode.
+They highlight the headings of the trees, such as \"[+]SolVAR\".")
 
-(defvar gams-lxi-lxi-file nil)
-(defvar gams-lxi-lst-file nil)
-(defvar gams-lxi-gms-file nil)
-(defvar gams-lxi-gms-buffer nil)
-(defvar gams-lxi-lst-file-total-line nil)
-(defvar gams-lxi-last-regions nil)
+(defvar gams-lxi-lxi-file nil
+  "The LXI file associated with the GAMS-LXI buffer.
+It is buffer-local in the GAMS-LXI buffer.")
+(defvar gams-lxi-lxi-file-time nil
+  "The modification time of the LXI file when it was read.
+It is buffer-local in the GAMS-LXI buffer.")
+(defvar gams-lxi-lst-file nil
+  "The LST file associated with the GAMS-LXI buffer.
+It is buffer-local in the GAMS-LXI buffer.")
+(defvar gams-lxi-gms-file nil
+  "The GMS file associated with the GAMS-LXI buffer.
+It is buffer-local in the GAMS-LXI buffer.  It is used by
+`gams-lxi-jump-to-gms-file' to open the GMS file again if the GMS
+buffer has been killed.")
+(defvar gams-lxi-gms-buffer nil
+  "The GMS buffer associated with the GAMS-LXI buffer.
+It is buffer-local in the GAMS-LXI buffer.")
+(defvar gams-lxi-lst-file-total-line nil
+  "The total number of lines of the LST file.
+It is set when the LST file is loaded into the GAMS-LXI-VIEW buffer,
+and is buffer-local in the GAMS-LXI buffer.")
 (setq-default gams-lxi-lxi-file nil)
+(setq-default gams-lxi-lxi-file-time nil)
 (setq-default gams-lxi-lst-file nil)
 (setq-default gams-lxi-gms-file nil)
 (setq-default gams-lxi-gms-buffer nil)
 (setq-default gams-lxi-lst-file-total-line nil)
-(setq-default gams-lxi-last-regions nil)
 
-(defvar gams-lxi-fold-all-items-p t)
+(defvar gams-lxi-fold-all-items-p t
+  "Non-nil means that all items are folded in the GAMS-LXI buffer.
+It is changed by `gams-lxi-toggle-fold-all-items', and is buffer-local
+in the GAMS-LXI buffer.")
 (setq-default gams-lxi-fold-all-items-p t)
 
-(defvar gams-lxi-view-lxi-buffer nil)
+(defvar gams-lxi-view-lxi-buffer nil
+  "The GAMS-LXI buffer associated with the GAMS-LXI-VIEW buffer.
+It is buffer-local in the GAMS-LXI-VIEW buffer.")
 (setq-default gams-lxi-view-lxi-buffer nil)
 
-(defvar gams-lxi-follow-mode t)
+(defvar gams-lxi-follow-mode t
+  "Non-nil means that follow mode is on in GAMS-LXI mode.
+If follow mode is on, `gams-lxi-item-next' and `gams-lxi-item-prev'
+show the item on the new line.")
 (defconst gams-lxi-key
       "[?]=help,[ /ENT]=show,[x]toggle fold/unfold,[c]toggle follow mode,d,f,g,h,j,k=scroll,[q]uit.")
 (defconst gams-lxi-key-sub
       "[?]=help,[ /ENT]=show,[x]=fold/unfold,[q]uit.")
 
-;;; Check:
-(require 'warnings)
-(add-to-list 'warning-suppress-types '(undo discard-info))
+(defun gams-lxi-file-usable-p (lxi)
+  "Return non-nil if the LXI file LXI exists and is not empty."
+  (let ((size (nth 7 (file-attributes lxi))))
+    (and size (> size 0))))
 
-(defun gams-lxi-create-lxi-file (lst)
-  "Evoke gamslxi.exe to create the LXI file."
-  (let* ((lxi-name (concat (file-name-sans-extension lst) "." gams-lxi-extension))
-         (out-buf (get-buffer-create " *temp-lxi*")))
-    (call-process gams-lxi-command-name nil out-buf nil lst lxi-name)
-    (kill-buffer out-buf)))
+(defun gams-lxi-file-problem (lst)
+  "Return a message if the LXI file of the LST file LST cannot be used.
+Return nil if the LXI file exists and is not older than LST."
+  (cond
+   ((not (gams-lxi-file-usable-p (gams-lxi-get-lxi-file-name lst)))
+    "The LXI file does not exist.  Run GAMS with the option IDE=1 to create it.")
+   ((gams-lxi-lst-modified-p lst)
+    "The LXI file is older than the LST file.  Run GAMS with the option IDE=1 to update it.")))
 
 (defun gams-lxi-create-item-list ()
-  (let (type line iden ele alist tlnum)
+  "Create the list of items from the LXI file in the current buffer.
+Return a list of (TYPE LINE NAME), all strings: TYPE is a letter such
+as \"I\" (display) or \"G\" (variable in the solution), LINE is the line
+number in the LST file and NAME is the name of the item.  For the type
+\"I\", LINE is not exact.  See `gams-lxi-goto-item'."
+  (let (type line iden alist)
     (save-excursion
       (goto-char (point-min))
       (forward-line 1)
@@ -15263,152 +16403,202 @@ If PAGE is non-nil, page scroll."
         (setq type (gams-buffer-substring (match-beginning 1) (match-end 1))
               line (gams-buffer-substring (match-beginning 2) (match-end 2))
               iden (gams-buffer-substring (match-beginning 3) (match-end 3)))
-        (setq ele (list type line iden))
-        (setq alist (cons ele alist))
-        (forward-line 1))
-      ;; Get the number of lines.
-      (goto-char (point-max))
-      (re-search-backward "line=[[]\\([0-9]+\\)[]]" nil t)
-      (setq tlnum (string-to-number
-                   (gams-buffer-substring (match-beginning 1)
-                                          (match-end 1)))))
-    (list tlnum (reverse alist))))
+        (setq alist (cons (list type line iden) alist))
+        (forward-line 1)))
+    (reverse alist)))
 
 (defun gams-lxi-get-view-buffer ()
+  "Return the name of the GAMS-LXI-VIEW buffer for the current buffer.
+For example, the GAMS-LXI buffer *foo.gms-LXI* gives
+*foo.gms-LXI-VIEW*."
   (let ((lxi-buf (buffer-name)))
     (setq lxi-buf
           (replace-regexp-in-string "[*]$" "" lxi-buf))
     (concat lxi-buf "-VIEW*")))
 
 (defun gams-lxi-quit ()
-  "Quit GAMS-LXI mode."
+  "Quit GAMS-LXI mode.
+The GAMS-LXI buffer and its GAMS-LXI-VIEW buffer are killed, and the
+GMS buffer is shown in the only window."
   (interactive)
   (let ((v-buf (gams-lxi-get-view-buffer))
         (g-buf gams-lxi-gms-buffer)
         (cur-buf (current-buffer)))
     (when (get-buffer v-buf)
       (kill-buffer v-buf))
-    (when g-buf
+    (when (buffer-live-p g-buf)
       (switch-to-buffer g-buf))
     (kill-buffer cur-buf)
     (delete-other-windows)))
 
 (defun gams-lxi-jump-to-gms-file ()
-  "Jump back to the GMS file buffer."
+  "Switch back to the GMS buffer and show it in the only window.
+If the GMS buffer has been killed, you are asked whether to open the
+GMS file (`gams-lxi-gms-file') again.  The GAMS-LXI buffer is not
+killed."
   (interactive)
-  (let* ((g-file (buffer-file-name gams-lxi-gms-buffer))
-         (g-buf gams-lxi-gms-buffer)
-         key)
-    (if g-buf
-        (progn (switch-to-buffer g-buf)
-               (delete-other-windows))
-      (message (format "GMS file Buffer does not exist.  Open? [y/n]"))
-      (setq key (read-char))
-      (when (equal key ?y)
-        (if (file-exists-p g-file)
-            (progn (find-file g-file)
-                  (delete-other-windows))
-          (message (format "%s does not exist." g-file)))))))
+  (let ((g-file gams-lxi-gms-file)
+        (g-buf gams-lxi-gms-buffer)
+        (lxi-buf (current-buffer)))
+    (cond
+     ((buffer-live-p g-buf)
+      (switch-to-buffer g-buf)
+      (delete-other-windows))
+     ((not g-file)
+      (message "The GMS buffer does not exist, and the GMS file is unknown."))
+     ((not (file-exists-p g-file))
+      (message "%s does not exist." g-file))
+     ((y-or-n-p (format "The GMS buffer does not exist.  Open %s? " g-file))
+      (find-file g-file)
+      (delete-other-windows)
+      (setq g-buf (current-buffer))
+      (with-current-buffer lxi-buf
+        (setq gams-lxi-gms-buffer g-buf))))))
 
 (defun gams-lxi-get-lxi-file-name (file)
+  "Return the LXI file name corresponding to FILE.
+The extension of FILE is replaced with `gams-lxi-extension'."
   (let ((lst-sub (file-name-sans-extension file)))
     (concat lst-sub "." gams-lxi-extension)))
 
 (defun gams-lxi-lst-modified-p (lst)
+  "Return non-nil if the LST file LST is newer than its LXI file.
+The modification times are compared in seconds."
   (let ((lxi (gams-lxi-get-lxi-file-name lst)))
     (when (> (string-to-number (format-time-string "%s" (nth 5 (file-attributes lst t))))
              (string-to-number (format-time-string "%s" (nth 5 (file-attributes lxi t)))))
       t)))
 
 (defun gams-lxi ()
-  "Start GAMS-LXI mode.
-For the details of GAMS-LXI mode, see `gams-lxi-sample.gms' file."
+  "Show the items of the LST file of the current GMS file in GAMS-LXI mode.
+GAMS-LXI mode lists the displayed parameters, the variables and
+equations in the solution, and the equation and column listings in the
+LST file as trees.  If the GAMS-LXI buffer is up to date, just switch
+to it.
+
+The items are read from the LXI file, which GAMS creates if it is run
+with the option IDE=1.  Add the option to `gams-process-command-option'
+or with `gams-option'.  If there is no LXI file or it is older than the
+LST file, only a message is shown.
+
+For the details of GAMS-LXI mode, see the file gams-lxi-sample.gms in
+the sample_gams_code directory of the GitHub repository."
   (interactive)
   (let* ((lst (gams-get-lst-filename))
-         (lxi-buf (concat "*" (buffer-name) "-LXI*")))
-    (if (not lst)
-        (message "LST file does not exist.")
-      (if (and (file-exists-p (gams-lxi-get-lxi-file-name lst))
-               (not (gams-lxi-lst-modified-p lst))
-               (buffer-live-p gams-lxi-buffer))
-          (switch-to-buffer lxi-buf)
-        (gams-lxi-create-lxi-buffer)))))
+         (lxi-buf gams-lxi-buffer)
+         (problem (and lst (gams-lxi-file-problem lst))))
+    (cond
+     ((not lst)
+      (message "LST file does not exist."))
+     (problem
+      (message "%s" problem))
+     ((and (buffer-live-p lxi-buf)
+           (equal (buffer-local-value 'gams-lxi-lxi-file lxi-buf)
+                  (gams-lxi-get-lxi-file-name lst))
+           (equal (buffer-local-value 'gams-lxi-lxi-file-time lxi-buf)
+                  (nth 5 (file-attributes (gams-lxi-get-lxi-file-name lst)))))
+      (switch-to-buffer lxi-buf))
+     (t
+      (gams-lxi-create-lxi-buffer)))))
 
 (defun gams-lxi-create-lxi-buffer ()
+  "Create the GAMS-LXI buffer for the current GMS buffer.
+The buffer is named *BUFFER-LXI*.  The items in the LXI file are
+inserted, and all trees are folded.  If the LXI file does not exist or
+is older than the LST file, a message is shown and the GAMS-LXI buffer
+is not created."
   (let* ((lst (gams-get-lst-filename))
          (gms-buf (current-buffer))
          (lxi (gams-lxi-get-lxi-file-name lst))
          (lxi-buf (concat "*" (buffer-name) "-LXI*"))
-         alist alist-a alist-b)
-    (switch-to-buffer (get-buffer-create lxi-buf))
-    ;;
-    (when (not (equal mode-name "GAMS-LXI"))
-      (gams-lxi-mode))
-    (setq buffer-read-only nil)
-    (setq font-lock-mode nil)
-    ;;
-    (if (not (file-exists-p (gams-lxi-get-lxi-file-name lst)))
-        (progn
-          (message "Creating the LXI file.")
-          (gams-lxi-create-lxi-file lst)
-          (when (not (file-exists-p lxi))
-            (message "LXI (GLX) file is not created.  See ...")))
-      (when (gams-lxi-lst-modified-p lst)
-        (message "Updating the LXI file.")
-        (gams-lxi-create-lxi-file lst)
-        (when (not (file-exists-p lxi))
-          (message "LXI (GLX) file is not created.  See ..."))))
-    ;;
-    (message "Starting LXI mode.")
-    (setq alist (gams-lxi-create-lxi-alist lxi))
-    (setq alist-a (car alist))
-    (setq alist-b (car (cdr alist)))
-    ;;
-    (erase-buffer)
-    ;;
-    (gams-lxi-display-alist alist-b)
-    (gams-lxi-mode-start gms-buf lst lxi alist-a)
-    ;;
-    (set-buffer gms-buf)
-    (setq gams-lxi-buffer (get-buffer lxi-buf))
-    ;;
-    (set-buffer lxi-buf)
-    (setq buffer-read-only t)
-    (setq font-lock-mode t)))
+         (coding buffer-file-coding-system)
+         (problem (gams-lxi-file-problem lst))
+         alist fl-flag v-buf)
+    (if problem
+        (message "%s" problem)
+      (switch-to-buffer (get-buffer-create lxi-buf))
+      ;;
+      (when (not (equal mode-name "GAMS-LXI"))
+        (gams-lxi-mode))
+      ;; The LST file has been updated, so it must be loaded again.
+      (when (setq v-buf (get-buffer (gams-lxi-get-view-buffer)))
+        (kill-buffer v-buf))
+      (setq buffer-read-only nil)
+      (setq fl-flag font-lock-mode)
+      ;; Deactivate font-lock to make the process faster.
+      (font-lock-mode -1)
+      ;;
+      (message "Starting LXI mode.")
+      (setq alist (gams-lxi-create-lxi-alist lxi coding))
+      ;;
+      (erase-buffer)
+      ;;
+      (gams-lxi-display-alist alist)
+      (gams-lxi-mode-start gms-buf lst lxi)
+      ;;
+      (set-buffer gms-buf)
+      (setq gams-lxi-buffer (get-buffer lxi-buf))
+      ;;
+      (set-buffer lxi-buf)
+      (setq buffer-read-only t)
+      (when (or fl-flag global-font-lock-mode)
+        (font-lock-mode 1)))))
 
 (defun gams-lxi-back-to-lxi ()
+  "Switch from the GAMS-LXI-VIEW buffer back to the GAMS-LXI buffer."
   (interactive)
   (let ((lxi-buf gams-lxi-view-lxi-buffer))
-    (if (get-buffer lxi-buf)
+    (if (buffer-live-p lxi-buf)
         (switch-to-buffer lxi-buf)
-      (message "%s buffer does not exist." lxi-buf))))
+      (message "The GAMS-LXI buffer does not exist."))))
 
-(defun gams-lxi-mode-start (gms lst lxi lnum)
+(defun gams-lxi-mode-start (gms lst lxi)
+  "Initialize the GAMS-LXI buffer.
+GMS is the GMS buffer, LST is the LST file and LXI is the LXI file.
+They are stored in the buffer-local variables, and all trees are
+folded."
   (setq gams-lxi-lxi-file lxi)
+  (setq gams-lxi-lxi-file-time (nth 5 (file-attributes lxi)))
   (setq gams-lxi-lst-file lst)
   (setq gams-lxi-gms-buffer gms)
-  (setq gams-lxi-gms-file (buffer-file-name))
-  (setq gams-lxi-lst-file-total-line lnum)
+  (setq gams-lxi-gms-file (buffer-file-name gms))
+  (setq gams-lxi-lst-file-total-line nil)
   (gams-lxi-fold-all-items-first)
   (goto-char (point-min))
   (message "Done."))
 
-(defun gams-lxi-create-lxi-alist (lxi)
+(defun gams-lxi-create-lxi-alist (lxi &optional coding)
+  "Return the list of items read from the LXI file LXI.
+CODING is the coding system of the GMS file, which is also used for
+the LXI file.  See `gams-lxi-create-item-list' for the format."
   (let ((temp-buf (get-buffer-create " *temp-lxi*"))
         (cur-buf (current-buffer))
         alist)
     (set-buffer temp-buf)
-    (setq font-lock-mode nil)
     (erase-buffer)
-    (insert-file-contents lxi)
+    ;; GAMS cuts the strings of display statements at 10 bytes, which can
+    ;; be in the middle of a character.  The coding system cannot be
+    ;; detected from such a file.
+    (let ((coding-system-for-read
+           (and coding
+                (not (memq (coding-system-type coding) '(undecided raw-text)))
+                (coding-system-base coding))))
+      (insert-file-contents lxi))
+    ;; Delete the bytes of the characters that were cut.
+    (goto-char (point-min))
+    (while (re-search-forward "[\x3fff80-\x3fffff]+\\(\\.\\.\\.\"\\)$" nil t)
+      (replace-match "\\1"))
     (setq alist (gams-lxi-create-item-list))
     (set-buffer cur-buf)
     (kill-buffer temp-buf)
     alist))
 
-(defvar gams-lxi-mode-map (make-keymap) "Keymap used in gams mode.")
+(defvar gams-lxi-mode-map (make-keymap) "Keymap for GAMS-LXI mode.
+The keys are defined by `gams-lxi-mode-key-update' when the mode
+starts.")
 ;; Key assignment.
 (defun gams-lxi-mode-key-update ()
+  "Define keys in `gams-lxi-mode-map'."
   (let ((map gams-lxi-mode-map))
       (define-key map "\C-m" 'gams-lxi-item)
       (define-key map "q" 'gams-lxi-quit)
@@ -15443,80 +16633,6 @@ For the details of GAMS-LXI mode, see `gams-lxi-sample.gms' file."
       (define-key map "o" 'gams-lxi-narrow-one-line)
       (define-key map "l" 'gams-lxi-widen-one-line)))
 
-(defun gams-lxi-scroll ()
-  (interactive)
-  (gams-lxi-scroll-sub))
-
-(defun gams-lxi-scroll-down ()
-  (interactive)
-  (gams-lxi-scroll-sub t))
-
-(defun gams-lxi-scroll-sub (&optional down num page)
-  "Command for scrolling.
-
-If DOWN is non-nil, scroll down.
-NUM mean scroll type (nil, 2, or d).
-If PAGE is non-nil, page scroll."
-  (interactive)
-  (let ((cur-win (selected-window))
-        (win-num (gams-count-win))
-        ;; flag for lst or ov?
-        (fl-pa (if page nil 1)))
-    (cond
-     ;; scroll type 1.
-     ((not num)
-      (cond
-       ((eq win-num 1)
-        nil)
-       ((> win-num 1)
-        (save-excursion
-          (other-window 1)
-          (if down
-              (scroll-down fl-pa)
-            (scroll-up fl-pa))
-          (select-window cur-win)))))
-     ;; scroll type 2.
-     ((equal num "2")
-      (cond
-       ((eq win-num 1)
-        nil)
-       ((eq win-num 2)
-        (other-window 1)
-        (if down
-            (scroll-down fl-pa)
-          (scroll-up fl-pa))
-        (select-window cur-win))
-       ((eq win-num 3)
-        (other-window 2)
-        (if down
-            (scroll-down fl-pa)
-          (scroll-up fl-pa))
-        (select-window cur-win))
-       (t nil)))
-     ;; scroll type double.
-     ((equal num "d")
-      (cond
-       ((eq win-num 1)
-        nil)
-       ((eq win-num 2)
-        (other-window 1)
-        (if down
-            (scroll-down fl-pa)
-          (scroll-up fl-pa))
-        (select-window cur-win))
-       ((eq win-num 3)
-        (other-window 1)
-        (if down
-            (scroll-down fl-pa)
-          (scroll-up fl-pa))
-        (other-window 1)
-        (if down
-            (scroll-down fl-pa)
-          (scroll-up fl-pa))
-        (select-window cur-win))
-       (t nil))))
-    (gams-lxi-show-key)))
-
 ;;; Menu for GAMS-LXI mode.
 (easy-menu-define
   gams-lxi-menu gams-lxi-mode-map "Menu keymap for GAMS-LXI mode."
@@ -15538,7 +16654,11 @@ If PAGE is non-nil, page scroll."
     ["Previous tree" gams-lxi-tree-prev t]))
 
 (defun gams-lxi-mode ()
-  "The major mode for viewing LST files."
+  "Major mode for viewing the items of a LST file as trees.
+The buffer is created by `gams-lxi'.  Each tree, such as Display or
+SolVAR, can be folded and unfolded, and the content of the item on the
+current line is shown in the GAMS-LXI-VIEW buffer.  Type
+\\<gams-lxi-mode-map>\\[gams-lxi-help] for the keys."
   (interactive)
   (kill-all-local-variables)
   (setq major-mode 'gams-lxi-mode)
@@ -15547,22 +16667,25 @@ If PAGE is non-nil, page scroll."
   (mapc
    'make-local-variable
    '(gams-lxi-lxi-file
+     gams-lxi-lxi-file-time
      gams-lxi-lst-file
      gams-lxi-gms-file
      gams-lxi-gms-buffer
      gams-lxi-lst-file-total-line
-     gams-lxi-last-regions
      gams-lxi-fold-all-items-p))
   (gams-lxi-mode-key-update)
   (add-to-invisibility-spec '(gams-lxi . t))
   (setq buffer-read-only t
         truncate-lines t)
+  ;; The buffer is read-only and its text properties change a lot.
+  (buffer-disable-undo)
   (setq font-lock-defaults '(gams-lxi-font-lock-keywords t t))
-  (run-hooks 'gams-lxi-mode-hook))
+  (run-mode-hooks 'gams-lxi-mode-hook))
 
-(defvar gams-lxi-view-mode-map (make-keymap) "Keymap used in gams-lxi-view mode.")
+(defvar gams-lxi-view-mode-map (make-keymap) "Keymap for GAMS-LXI-VIEW mode.")
 ;; Key assignment.
 (defun gams-lxi-view-mode-key-update ()
+  "Define keys in `gams-lxi-view-mode-map'."
   (let ((map gams-lxi-view-mode-map))
     (define-key map "i" 'gams-lxi-back-to-lxi)
     (define-key map "q" 'gams-lxi-view-quit)
@@ -15584,15 +16707,21 @@ If PAGE is non-nil, page scroll."
 (gams-lxi-view-mode-key-update)
 
 (defun gams-lxi-view-quit ()
+  "Kill the GAMS-LXI-VIEW buffer and switch to the GAMS-LXI buffer."
   (interactive)
   (let ((lxi-buf gams-lxi-view-lxi-buffer)
         (cur-buf (current-buffer)))
-    (when (get-buffer lxi-buf)
+    (when (buffer-live-p lxi-buf)
       (switch-to-buffer lxi-buf))
     (kill-buffer cur-buf)
     (delete-other-windows)))
 
 (defun gams-lxi-view-mode ()
+  "Major mode for viewing LST files from GAMS-LXI mode.
+The buffer shows the LST file at the item chosen in the GAMS-LXI
+buffer.
+
+\\{gams-lxi-view-mode-map}"
   (interactive)
   (kill-all-local-variables)
   (setq major-mode 'gams-lxi-view-mode)
@@ -15600,20 +16729,29 @@ If PAGE is non-nil, page scroll."
   (use-local-map gams-lxi-view-mode-map)
   (setq buffer-read-only t
         truncate-lines t)
+  ;; The buffer is read-only and its text is replaced a lot.
+  (buffer-disable-undo)
   (mapc
    'make-local-variable
    '(gams-lxi-view-lxi-buffer))
   (gams-update-font-lock-keywords "l" gams-lst-font-lock-level)
   (setq font-lock-defaults '(gams-lst-font-lock-keywords t t))
-  (setq font-lock-mode t))
+  (when global-font-lock-mode
+    (font-lock-mode 1))
+  (run-mode-hooks))
 
 (defun gams-lxi-display-alist (alist)
+  "Insert the items in ALIST into the GAMS-LXI buffer.
+ALIST is the list of items made by `gams-lxi-create-item-list'.  A
+heading line such as \"Display\" is inserted before each group of items
+of the same type.  The line number and the type of each item are stored
+in the text properties `:data' and `:type'."
   (let ((al alist)
         (col1 "   ")
         (col2 "  ")
         ele type ltype iden lnum sp)
     (while al
-      (setq buffer-undo-list nil)
+      (buffer-disable-undo)
       (setq ele (car al))
       (setq type (nth 0 ele))
       (setq iden (nth 2 ele))
@@ -15643,14 +16781,16 @@ If PAGE is non-nil, page scroll."
       (insert (concat sp iden))
       (insert "\n")
       (backward-char 1)
-      (put-text-property
-       (line-beginning-position) (1+ (line-end-position)) :data lnum)
+      (add-text-properties
+       (line-beginning-position) (1+ (line-end-position))
+       (list :data lnum :type type))
       (goto-char (point-max))
-      (setq buffer-undo-list nil)
+      (buffer-disable-undo)
       (setq al (cdr al)))))
 
 (defun gams-lxi-overlay-at (position)
-  "Return gams overlay at POSITION, or nil if none to be found."
+  "Return the folding overlay of GAMS-LXI mode at POSITION.
+Return nil if there is none."
   (let ((overlays (overlays-at position))
         ov found)
     (while (and (not found) (setq ov (car overlays)))
@@ -15659,16 +16799,22 @@ If PAGE is non-nil, page scroll."
     found))
 
 (defun gams-lxi-invisible-item (beg end)
+  "Make the region from BEG to END invisible with a folding overlay."
   (let ((ov (make-overlay beg end)))
     (overlay-put ov 'evaporate t)
     (overlay-put ov 'invisible 'gams-lxi)
     (overlay-put ov 'gams-lxi t)))
 
 (defun gams-lxi-visible-item (beg)
+  "Make the invisible region starting at BEG visible.
+The folding overlay is deleted."
   (let ((ov (gams-lxi-overlay-at (1+ beg))))
     (when ov (delete-overlay ov))))
 
 (defun gams-lxi-fold-all-items-first ()
+  "Fold all trees in the GAMS-LXI buffer when it is created.
+A heading that has items gets \"[+]\" and the text property `:region',
+\(FOLDED BEG END), and its items are made invisible."
   (interactive)
   (let ((buffer-read-only nil)
         beg end po)
@@ -15692,7 +16838,7 @@ If PAGE is non-nil, page scroll."
                 (gams-lxi-invisible-item beg end))
               (setq beg nil))
           (setq beg (line-end-position)))
-        (setq buffer-undo-list nil))
+        (buffer-disable-undo))
       (when beg
         (forward-line 1)
         (when (looking-at "^     ")
@@ -15705,14 +16851,15 @@ If PAGE is non-nil, page scroll."
           (gams-lxi-invisible-item beg (1- (point-max))))))))
 
 (defun gams-lxi-toggle-fold-all-items ()
-  "Toggle fold/unfold all items."
+  "Fold all trees, or unfold them if they are folded.
+See `gams-lxi-fold-all-items-p'."
   (interactive)
   (if gams-lxi-fold-all-items-p
       (gams-lxi-unfold-all-items)
     (gams-lxi-fold-all-items)))
 
 (defun gams-lxi-fold-all-items ()
-  "Fold all items."
+  "Fold all unfolded trees in the GAMS-LXI buffer."
   (let ((buffer-read-only nil)
         reg beg end)
     (save-excursion
@@ -15728,10 +16875,11 @@ If PAGE is non-nil, page scroll."
          (line-beginning-position) end :region (list t beg end))
         (gams-lxi-invisible-item beg end)
         (goto-char end)))
-    (message "Foled all items.")
+    (message "Folded all items.")
     (setq gams-lxi-fold-all-items-p t)))
 
 (defun gams-lxi-unfold-all-items ()
+  "Unfold all folded trees in the GAMS-LXI buffer."
   (let ((buffer-read-only nil)
         reg beg end)
     (save-excursion
@@ -15747,11 +16895,13 @@ If PAGE is non-nil, page scroll."
         (put-text-property
          (line-beginning-position) end :region (list nil beg end))
         (goto-char end)))
-    (message "Unfoled all items.")
+    (message "Unfolded all items.")
     (setq gams-lxi-fold-all-items-p nil)))
 
 (defun gams-lxi-item (&optional unfold)
-  "Show the content of the current item."
+  "Show the content of the item on the current line.
+If the current line is a heading, toggle its folding instead, unless
+UNFOLD is non-nil."
   (interactive)
   (let ((data (get-text-property (point) :data)))
     (cond
@@ -15761,13 +16911,14 @@ If PAGE is non-nil, page scroll."
       (gams-lxi-toggle-fold-item-internal)))))
 
 (defun gams-lxi-item-click (click)
-  "Show the content of an item on the current line."
+  "Show the content of the item at the position of the mouse event CLICK."
   (interactive "e")
   (mouse-set-point click)
   (gams-lxi-item))
 
 (defun gams-lxi-toggle-follow-mode ()
-  "Toggle follow (other window follows with context)."
+  "Toggle follow mode in GAMS-LXI mode.
+See `gams-lxi-follow-mode'."
   (interactive)
   (setq gams-lxi-follow-mode (not gams-lxi-follow-mode))
   (message
@@ -15775,21 +16926,25 @@ If PAGE is non-nil, page scroll."
                    (if gams-lxi-follow-mode "on." "off.")))))
 
 (defun gams-lxi-item-next ()
-  "Move to the next item."
+  "Move to the next line.
+If follow mode is on, show the item on that line."
   (interactive)
   (forward-line 1)
   (when gams-lxi-follow-mode
     (gams-lxi-item t)))
 
 (defun gams-lxi-item-prev ()
-  "Move to the previous item."
+  "Move to the previous line.
+If follow mode is on, show the item on that line."
   (interactive)
   (forward-line -1)
   (when gams-lxi-follow-mode
     (gams-lxi-item t)))
 
 (defun gams-lxi-toggle-fold-item ()
-  "Toggle fold/unfold items in the current tree."
+  "Fold or unfold the tree on the current line.
+On a heading line, toggle the folding of the tree.  On an item line,
+fold the tree that contains it and move to the heading."
   (interactive)
   (let ((reg (get-text-property (point) :region))
         (buffer-read-only nil)
@@ -15824,110 +16979,77 @@ If PAGE is non-nil, page scroll."
           (message "Unfolded the current tree.")))
       (beginning-of-line))))
 
-(defun gams-lxi-calculate-region (line last)
-  "line number"
-  (let ((max-size gams-lxi-maximum-line)
-        (tlnum gams-lxi-lst-file-total-line)
-        beg-l end-l res
-        beg end lnum)
-    (if (>= max-size tlnum)
-        (setq res (list 1 tlnum line))
-      (if (not last)
-          (progn (setq beg (- line (/ max-size 2)))
-                 (setq end (+ line (/ max-size 2)))
-                 (when (< beg 0)
-                   (setq end (+ end (* -1 beg)))
-                   (setq beg 1))
-                 (when (> end tlnum)
-                   (setq beg (- beg (- end tlnum)))
-                   (setq end tlnum))
-                 (setq lnum (1+ (- line beg)))
-                 (setq res (list beg end lnum)))
-        (setq beg-l (car last)
-              end-l (car (cdr last)))
-        (if (and (>= line (+ beg-l (/ max-size 10)))
-                 (<= line (- end-l (/ max-size 10))))
-            (progn (setq lnum (1+ (- line beg-l)))
-                   (setq res (list beg-l end-l lnum)))
-          (setq beg (- line (/ max-size 2)))
-          (setq end (+ line (/ max-size 2)))
-          (when (< beg 0)
-            (setq end (+ end (* -1 beg)))
-            (setq beg 1))
-          (when (> end tlnum)
-            (setq beg (- beg (- end tlnum)))
-            (setq end tlnum))
-          (setq lnum (1+ (- line beg)))
-          (setq res (list beg end lnum)))))
-      res))
-
-(defun gams-lxi-show-item-process (lst buff beg end)
-  (let (com)
-    (message
-     (format "Importing line %s-%s from the LST file %s"
-             (number-to-string beg)
-             (number-to-string end)
-             (file-name-nondirectory lst)))
-    (setq buffer-read-only nil)
-    (erase-buffer)
-    (setq com
-          (concat gams-lxi-import-command-name " "
-                  (number-to-string beg) " "
-                  (number-to-string end) " "
-                  lst))
-    (call-process shell-file-name nil buff nil gams-shell-c com)))
+(defun gams-lxi-goto-item (line type)
+  "Move to the item on the line LINE of the LST file in the current buffer.
+TYPE is the type of the item in the LXI file.  For the items of display
+statements (\"I\"), GAMS writes the number of a line before the item.
+The item is on the first line after it that is neither empty nor in the
+header of a page."
+  (goto-char (point-min))
+  (forward-line (1- line))
+  (when (equal type "I")
+    (forward-line 1)
+    (while (and (not (eobp))
+                (cond
+                 ((looking-at "[ \t\f]*$")
+                  (forward-line 1)
+                  t)
+                 ;; Skip the header of a page, which ends before the
+                 ;; next output of a display statement.
+                 ((looking-at "\f\\|GAMS .* Page [0-9]+[ \t]*$")
+                  (forward-line 1)
+                  (if (re-search-forward "^----[ \t]+[0-9]+ " nil t)
+                      (progn (beginning-of-line) nil)
+                    (goto-char (point-max))
+                    nil)))))))
 
 (defun gams-lxi-show-item ()
+  "Show the item on the current line in the GAMS-LXI-VIEW buffer.
+The GAMS-LXI-VIEW buffer is shown to the right of the GAMS-LXI window.
+The whole LST file is loaded when the buffer is created."
   (interactive)
   (let* ((cur-buf (current-buffer))
          (lnum (get-text-property (point) :data))
+         (type (get-text-property (point) :type))
          (tlnum gams-lxi-lst-file-total-line)
          (lst gams-lxi-lst-file)
-         (pbuff (gams-lxi-get-view-buffer))
-         (last gams-lxi-last-regions)
-         buff-exist-p beg-end beg end line)
-    (when lnum
-      (setq lnum (string-to-number lnum))
-      (setq beg-end (gams-lxi-calculate-region lnum last))
-      (setq beg (car beg-end)
-            end (car (cdr beg-end))
-            line (nth 2 beg-end))
-      (setq gams-lxi-last-regions (list beg end))
-
+         (pbuff (gams-lxi-get-view-buffer)))
+    (cond
+     ((not lnum) nil)
+     ((and (not (get-buffer pbuff))
+           (not (file-exists-p lst)))
+      (message "The LST file %s does not exist." lst))
+     (t
       (delete-other-windows)
       (split-window (selected-window) gams-lxi-width t)
       (other-window 1)
 
-      (when (get-buffer pbuff)
-        (setq buff-exist-p t))
-      (get-buffer-create pbuff)
-      (switch-to-buffer pbuff)
+      (if (get-buffer pbuff)
+          (switch-to-buffer pbuff)
+        (message "Loading the LST file %s..." (file-name-nondirectory lst))
+        (switch-to-buffer (get-buffer-create pbuff))
+        (buffer-disable-undo)
+        (insert-file-contents lst)
+        (set-buffer-modified-p nil)
+        (gams-lxi-view-mode)
+        (setq gams-lxi-view-lxi-buffer cur-buf)
+        (setq tlnum nil))
+      (unless tlnum
+        (setq tlnum (count-lines (point-min) (point-max)))
+        (with-current-buffer cur-buf
+          (setq gams-lxi-lst-file-total-line tlnum)))
 
-      (when (or (not (equal beg (car last)))
-                (not (equal end (car (cdr last))))
-                (not buff-exist-p))
-        (if (<= tlnum gams-lxi-maximum-line)
-            (insert-file-contents lst)
-          (setq buffer-read-only nil)
-          (gams-lxi-show-item-process lst pbuff beg end)))
-
-      (setq buffer-undo-list nil)
-      (setq buffer-read-only t)
-      (setq truncate-lines t)
-      (goto-char (point-min))
-      (forward-line (1- line))
-      (gams-lxi-view-mode)
-      (setq gams-lxi-view-lxi-buffer cur-buf)
+      (gams-lxi-goto-item (string-to-number lnum) type)
+      (setq lnum (line-number-at-pos))
       (other-window 1)
       ;;
-      (let ((pc (/ (* 100.0 lnum) tlnum))
-            (pc-b (if (equal beg 1) 0 (/ (* 100.0 beg) tlnum)))
-            (pc-e (/ (* 100.0 end) tlnum)))
-        (message
-         (concat (format "On line %d (%d%%%%) (%d%%%%-%d%%%% displayed): " lnum pc pc-b pc-e)
-                 gams-lxi-key-sub))))))
+      (message "On line %d (%d%%): %s"
+               lnum (/ (* 100.0 lnum) (max tlnum 1)) gams-lxi-key-sub)))))
 
 (defun gams-lxi-toggle-fold-item-internal (&optional po)
+  "Toggle folding of the tree whose heading is on the current line.
+If PO is non-nil, the heading line at PO is used.  Nothing happens if
+the line is not a heading line."
   (interactive)
   (let* ((reg (get-text-property (point) :region))
          (beg (nth 1 reg))
@@ -15953,7 +17075,7 @@ If PAGE is non-nil, page scroll."
            (line-beginning-position) end :region (list t beg end)))))))
 
 (defun gams-lxi-tree-next ()
-  "Move to the next tree."
+  "Move to the heading line of the next tree."
   (interactive)
   (let ((cur-po (point)))
     (forward-char 1)
@@ -15962,7 +17084,7 @@ If PAGE is non-nil, page scroll."
       (goto-char cur-po))))
 
 (defun gams-lxi-tree-prev ()
-  "Move to the previous tree."
+  "Move to the heading line of the previous tree."
   (interactive)
   (let ((cur-po (point)))
     (forward-char -1)
@@ -15971,19 +17093,28 @@ If PAGE is non-nil, page scroll."
       (goto-char cur-po))))
 
 (defun gams-lxi-update ()
-  "Update the LXI buffer."
+  "Update the GAMS-LXI buffer if the LST file has been updated.
+This calls `gams-lxi' in the GMS buffer.  Nothing is done if the GMS
+buffer has been killed or the LXI file cannot be used."
   (interactive)
-  (let ((gms-buf gams-lxi-gms-buffer))
-    (switch-to-buffer gms-buf)
-    (gams-lxi)))
+  (let ((gms-buf gams-lxi-gms-buffer)
+        (lxi-buf (current-buffer)))
+    (if (not (buffer-live-p gms-buf))
+        (message "The GMS buffer does not exist.  Type %s to open the GMS file."
+                 (substitute-command-keys "\\[gams-lxi-jump-to-gms-file]"))
+      (switch-to-buffer gms-buf)
+      (gams-lxi)
+      ;; `gams-lxi' has only shown a message.
+      (when (eq (current-buffer) gms-buf)
+        (switch-to-buffer lxi-buf)))))
 
 (defun gams-lxi-show-key ()
-  "Show the basic keybindings in the GAMS-LXI mode."
+  "Show the main keys of GAMS-LXI mode in the echo area."
   (interactive)
   (message gams-lxi-key))
 
 (defun gams-lxi-help ()
-  "Display the help for the GAMS-LXI mode."
+  "Show the keys of GAMS-LXI mode in the *LXI-HELP* buffer."
   (interactive)
   (let ((temp-buf (get-buffer-create "*LXI-HELP*")))
     (pop-to-buffer temp-buf)
@@ -15999,11 +17130,16 @@ v       Toggle fold/unfold the current tree
 N/P     Next tree / Previous tree
 
 i       Back to the GMS buffer.
+r       Update the buffer if the LST file has been updated.
 ?       Show this help.
 q       Quit.
 
 l       Widen the LXI buffer.
 o       Narrow the LXI buffer.
+
+d/f     Scroll the GAMS-LXI-VIEW buffer up/down one line.
+D/F     Scroll the GAMS-LXI-VIEW buffer up/down by a page.
+g,h,j,k,G,H,J,K  Other scroll commands (see the help of GAMS-LST mode).
 
 ,       Go to the beginning of the buffer
 .       Go to the end of the buffer")
@@ -16012,18 +17148,21 @@ o       Narrow the LXI buffer.
     (select-window (next-window nil 1))))
 
 (defun gams-lxi-widen-one-line ()
-  "Widen the GAMS-LXI mode buffer by one line."
+  "Make the GAMS-LXI window one column wider.
+See `gams-lxi-change-window-one-line'."
   (interactive)
   (gams-lxi-change-window-one-line))
 
 (defun gams-lxi-narrow-one-line ()
-  "Narrow the GAMS-LXI mode buffer by one line."
+  "Make the GAMS-LXI window one column narrower.
+See `gams-lxi-change-window-one-line'."
   (interactive)
   (gams-lxi-change-window-one-line t))
 
 (defun gams-lxi-change-window-one-line (&optional narrow)
-  "Widen (narrow) GAMS-LXI mode buffer one line.
-If NARROW is non-nil, narrow the window."
+  "Make the GAMS-LXI window one column wider and show the item again.
+If NARROW is non-nil, make it one column narrower.  The width is kept
+in `gams-lxi-width'.  It does not change if only one window is shown."
   (interactive)
   (let ((win-num (gams-count-win)))
     (if narrow
@@ -16049,17 +17188,18 @@ If NARROW is non-nil, narrow the window."
 ;;;;; functions for indent.
 
 (defun gams-check-line-type (&optional com plus dollar slash paren)
-  "Judge the type of the current line.
+  "Return the type of the current line as a string.
 
-Return c if the current line is commented line (*, eol, inline).
-Return e if the current line is empty.
-Return c if the current line starts with * if com is non-nil.
-Return p if the current line starts with + and if PLUS is non-nil.
-Return d if the current line starts with dollar control and if
-  DOLLAR is non-nil.
-Return s if the current line starts with slash and if SLASH is non-nil.
-Return k if the current line starts with ); and if PAREN is non-nil.
-Otherwise nil."
+Return \"c\" if the current line is a commented line (*, eol, inline).
+If COM is non-nil, return \"c\" only if the line starts with *.
+Return \"e\" if the current line is empty.
+Return \"p\" if the current line starts with + and if PLUS is non-nil.
+Return \"d\" if the current line starts with a dollar control option
+  and if DOLLAR is non-nil.
+Return \"s\" if the current line starts with a slash and if SLASH is
+  non-nil.
+Return \"k\" if the current line starts with ); and if PAREN is non-nil.
+Otherwise, return nil."
   (let (flag)
     (save-excursion
       (beginning-of-line)
@@ -16091,9 +17231,9 @@ Otherwise nil."
     flag))
 
 (defun gams-search-line ()
-  "Search non indented line backward.
-
-Exclude commented lines and dollar control lines."
+  "Return the beginning of the previous non-indented line, or nil.
+Comment lines and empty lines are skipped.  Dollar control lines are
+also skipped, except for MPSGE statements, $macro and $offtext."
   (let ((case-fold-search t)
         flag)
     (save-excursion
@@ -16126,7 +17266,10 @@ Exclude commented lines and dollar control lines."
     flag))
 
 (defun gams-block-end-p (beg new)
-  "Judge whether the block ends or not."
+  "Return non-nil if the block that starts at BEG ends before point.
+The block ends at a semicolon outside comments and quotes.  If NEW is
+nil, the block is also regarded as ended when the next non-empty line
+starts with a reserved word."
   (let ((cur-po (point)) temp flag)
     (save-excursion
       (goto-char beg)
@@ -16159,7 +17302,9 @@ Exclude commented lines and dollar control lines."
     flag))
 
 (defsubst gams-macro-end-p (beg)
-  "Judge whether macro block ends or not."
+  "Return non-nil if the macro definition that starts at BEG has ended.
+The macro has ended if a line between BEG and point, other than a
+comment line, does not contain a backslash for continuation."
   (let ((cur-po (point)) flag lend)
     (save-excursion
       (goto-char beg)
@@ -16213,7 +17358,7 @@ Otherwise nil."
   "Return t if the current point is in quoted text.
 Otherwise nil.
 
-When this function misjudges, usee `gams-in-quote-p-extended'."
+When this function misjudges, use `gams-in-quote-p-extended'."
   (let* ((cur-po (point))
          (beg (line-beginning-position))
          (end (line-end-position))
@@ -16261,13 +17406,13 @@ When this function misjudges, usee `gams-in-quote-p-extended'."
 
 ;; handle slash.
 (defun gams-slash-in-line-p (&optional prev)
-  "Judge whether the line includes slash.
+  "Return the number of slashes in the current line.
 
 Return 1 if the line contains one slash.
 Return 2 if the line contains two slashes.
 Return nil if the line contains no slash.
 
-If PREV is non-nil, the line indicates the previous line."
+If PREV is non-nil, check the previous non-empty line instead."
   (let (po-end flag (co 0))
     (save-excursion
       (when prev
@@ -16287,13 +17432,13 @@ If PREV is non-nil, the line indicates the previous line."
     flag))
 
 (defun gams-judge-decl-type (line)
-  "Judge the type of declaration line.
+  "Return the indentation based on the declaration line.
 
-If it includes only declaration, return nil.  if it includes other
-components (identifiers etc.), return the column number of identifier.  if
-it includes one slash, return the column number of the word after slash.
-
-LINE indicates the number of line to back."
+The declaration line is LINE lines back from the current line.  If it
+includes only the declaration statement, return nil.  If it includes
+other components (identifiers etc.), return the column number of the
+identifier.  If it includes one slash, return the column number of the
+word after the slash."
   (save-excursion
     (let (po-end col-num)
       (forward-line (* -1 line))
@@ -16374,13 +17519,13 @@ LINE is the line number to go back."
       col)))
 
 (defun gams-judge-line (beg &optional type)
-  "Judge the current line numbers.
+  "Return line numbers of the current line counted from BEG.
 
-Return a list of real line number, effective line number, and another line
-number.
-
-TYPE
-mpsge   =>      mpsge type"
+Return a list (REAL EFFECTIVE BACK).  REAL is the line number counting
+all lines, EFFECTIVE is the line number not counting comment and empty
+lines, and BACK is the number of lines back to the previous effective
+line.  If TYPE is \"mpsge\", lines starting with + are also not
+counted as effective lines."
   (let* ((line-1 1) (line-2 1)
          (flag-a (if (equal type "mpsge") t nil))
          flag line-3 res)
@@ -16400,10 +17545,12 @@ mpsge   =>      mpsge type"
     res))
 
 (defsubst gams-line-start-semicolon-p ()
+  "Return t if the current line starts with a semicolon."
   (if (looking-at "^[ \t]*;") t nil))
 
 (defun gams-calculate-indent-decl (beg)
-  "Calculate the number of indent in declaration type."
+  "Return the indentation of the current line in a declaration block.
+BEG is the beginning point of the declaration block."
   (let* ((temp (gams-judge-line beg))
          (line (car (cdr temp)))
          (re-line (car temp))
@@ -16494,13 +17641,12 @@ mpsge   =>      mpsge type"
     indent-num))
 
 (defun gams-judge-decl-type-light (line)
-  "Judge the type of declaration line.
+  "Return the indentation based on the declaration line.
 
-If it includes only declaration, return nil.  if it includes other
-components (identifiers etc.), return the column number of identifier.
-
-LINE indicates the number of line to back.
-Almost same as `gams-judge-decl-type'."
+The declaration line is LINE lines back from the current line.  If it
+includes only the declaration statement, return nil.  If it includes
+other components (identifiers etc.), return the column number of the
+identifier.  This is a lighter version of `gams-judge-decl-type'."
   (save-excursion
     (let (po-end col-num)
       (forward-line (* -1 line))
@@ -16529,8 +17675,9 @@ Almost same as `gams-judge-decl-type'."
 
 ;; gams-calculate-indent-decl-light
 (defun gams-calculate-indent-decl-light (beg)
-  "Calculate the number of indent in declaration type.
-Almost same as `gams-calculate-indent-decl'."
+  "Return the indentation of the current line in a declaration block.
+BEG is the beginning point of the declaration block.  This is a
+lighter version of `gams-calculate-indent-decl'."
   (let* ((temp (gams-judge-line beg))
          (line (car (cdr temp)))
          (re-line (car temp))
@@ -16616,7 +17763,8 @@ Almost same as `gams-calculate-indent-decl'."
     indent-num))
 
 (defun gams-calculate-indent-mpsge (beg)
-  "Calculate the number of indent in mpsge block."
+  "Return the indentation of the current line in an MPSGE block.
+BEG is the beginning point of the block."
   (if (looking-at "[ \t]*[+]")
       ;; If the line starts with "+"  no indent.
       nil
@@ -16636,7 +17784,7 @@ Almost same as `gams-calculate-indent-decl'."
     (if (looking-at "[ \t]*)[ \t]*[;]?") t nil)))
 
 (defsubst gams-back-previous-line ()
-  "Back to the effective previous line."
+  "Move back to the previous line that is not a comment or empty line."
   (forward-line -1)
   (while (gams-check-line-type)
     (forward-line -1)))
@@ -16649,7 +17797,8 @@ Almost same as `gams-calculate-indent-decl'."
          (<= po (line-end-position)))))
 
 (defun gams-calculate-indent-other (beg)
-  "Calculate the number of indent of other types."
+  "Return the indentation of the current line in other types of blocks.
+BEG is the beginning point of the block."
   (let* (p-alist p-close
          p-list
          (indent gams-indent-number))
@@ -16678,10 +17827,10 @@ Almost same as `gams-calculate-indent-decl'."
     indent))
 
 (defun gams-judge-equ-type (line)
-  "Examine the type of equation definition line.
-
-If the line ends with .., return nil.  otherwise, return the
-column-number of ..  line is line number."
+  "Return the indentation for the line after an equation definition line.
+LINE is the number of lines back to the equation definition line.  If
+some text follows .. on that line, return the column of the text.
+Otherwise, return `gams-indent-number-equation'."
   (save-excursion
     (let (po-end col-num)
       (forward-line (* -1 line))
@@ -16706,7 +17855,9 @@ Otherwise nil."
     (if (looking-at "[$][ \t]*[a-za-z]+[0-9]*") t nil)))
 
 (defun gams-calculate-indent-equation (beg &optional new)
-  "Calculate the indent number in equation type."
+  "Return the indentation of the current line in an equation definition.
+BEG is the beginning point of the equation definition.  If NEW is nil,
+return nil, which means that the indentation is not changed."
   (let* ((temp (gams-judge-line beg))
          (ef-line (car (cdr temp)))
          (ba-line (car (cdr (cdr temp))))
@@ -16726,8 +17877,8 @@ Otherwise nil."
 
 ;; Unnecesarry?
 (defun gams-in-mpsge-block-p (&optional cp)
-  "Return t if the current line is in mpsge block.
-Otherwise nil."
+  "Return t if the point CP is in an MPSGE block, and nil otherwise.
+CP defaults to the current point."
   (let ((po (or cp (point)))
         flag-beg flag)
     (save-excursion
@@ -16741,6 +17892,8 @@ Otherwise nil."
     flag))
 
 (defun gams-calculate-indent-loop (beg)
+  "Return the indentation of the current line in a loop block.
+BEG is the beginning point of the loop block."
   (let* ((cur-po (point))
          p-alist p-close cond-end-po b-alist
          p-list
@@ -16819,8 +17972,7 @@ Otherwise nil."
     indent))
 
 (defun gams-in-table-block-p ()
-  "Judge whether the current point in table block.
-Return t if the point is in table block."
+  "Return t if the current point is in a table block, and nil otherwise."
   (let ((cur-po (point)) po-a flag)
     (save-excursion
       (if (setq po-a (re-search-backward
@@ -16836,8 +17988,9 @@ Return t if the point is in table block."
     flag))
 
 (defun gams-in-on-off-text-p ()
-  "Return t if the current line is in ontext-offtext pair.
-Otherwise return nil.  Note that when the cursor is in mpsge block, return nil."
+  "Return t if the current line is in an ontext-offtext pair.
+Otherwise, return nil.  When the cursor is in an MPSGE block, return
+nil."
   (let ((cur-po (point))
         flag-beg po-beg flag-end po-end)
     (save-match-data
@@ -16863,6 +18016,8 @@ Otherwise return nil.  Note that when the cursor is in mpsge block, return nil."
                   (list po-beg po-end))))))))))
 
 (defsubst gams-get-indent-for-put (&optional line)
+  "Return the indentation for the put and other related statements.
+LINE is the number of lines to move back."
   (save-excursion
     (forward-line (* -1 line))
     (when (looking-at
@@ -16871,7 +18026,8 @@ Otherwise return nil.  Note that when the cursor is in mpsge block, return nil."
       (current-column))))
 
 (defun gams-calculate-indent-put (beg)
-  "Calculate the number of indent of put type."
+  "Return the indentation of the current line in a put statement.
+BEG is the beginning point of the put statement."
   (let (temp line back indent-num)
     (save-excursion
       (setq temp (gams-judge-line beg))
@@ -16888,11 +18044,11 @@ Otherwise return nil.  Note that when the cursor is in mpsge block, return nil."
     indent-num))
 
 (defun gams-calculate-indent (&optional column)
-  "Calculate necessary indent number and return it.
+  "Return the indentation of the current line.
 
-If any change is unnecessary for the current line, return nil.  When this
-command is evoked by `gams-newline-and-indent', the column number column
-is supplied.  Otherwise, column is nil."
+If the indentation of the current line need not be changed, return
+nil.  When this function is called from `gams-newline-and-indent', the
+column number COLUMN is supplied.  Otherwise, COLUMN is nil."
   (let ((new (if gams-indent-equation-on t column))
         else-flag ontext-flag
         new*match indent-num)
@@ -17048,8 +18204,8 @@ Indent is done using `gams-indent-line'."
     (funcall 'gams-indent-line column)))
 
 (defun gams-remove-indent (beg end)
-  "Remove all the indents in a specified region.
-the indent in a line that starts with * is not removed."
+  "Remove all the indentation in the region between BEG and END.
+The indentation of a line that starts with * is not removed."
   (interactive "r")
   (save-excursion
     (goto-char beg)
@@ -17063,8 +18219,8 @@ the indent in a line that starts with * is not removed."
 (defun gams-indent-line (&optional column)
   "Indent the current line.
 
-If this command is evoked by `gams-newline-and-indent', the column number
-is provided by COLUMN."
+If this command is called from `gams-newline-and-indent', the column
+number is provided by COLUMN."
   (interactive)
   (if column
       (gams-indent-function column)
@@ -17078,7 +18234,8 @@ is provided by COLUMN."
       (gams-indent-function nil))))
 
 (defun gams-indent-function (&optional column)
-  "Indent function in GAMS mode."
+  "Indent the current line in GAMS mode.
+COLUMN is passed to `gams-calculate-indent'."
   (if (and abbrev-mode
            (eq (char-syntax (preceding-char)) ?w))
       (expand-abbrev))
@@ -17105,7 +18262,9 @@ is provided by COLUMN."
       (indent-to indent-num)))))
 
 (defun gams-condition-part-end (cur start)
-  "Return the point of the condition part."
+  "Return the end point of the condition part that starts at START.
+The condition part ends at else or at a comma outside parentheses.
+The search is bounded by CUR.  Return nil if the end is not found."
   (let* ((p-l 0)
          (p-r 0)
          end)
@@ -17129,10 +18288,11 @@ is provided by COLUMN."
       end))
 
 (defun gams-count-parenthesis (beg)
-  "Count the number of parenthesis from beg to the current point.
-Alist of (L . POINT)
-L - t if loop, nil if not loop.
-POINT - point of the parenthesis."
+  "Return the list of open parentheses between BEG and point.
+Each element is a list (L POINT), where L is t if the parenthesis
+follows else, for, if, loop or while, and nil otherwise, and POINT is
+the point after the parenthesis.  The innermost parenthesis comes
+first."
   (let ((cur-po (point))
         p-alist)
     (save-excursion
@@ -17154,6 +18314,8 @@ POINT - point of the parenthesis."
     p-alist))
 
 (defun gams-calculate-indent-prev-equ (beg)
+  "Return the indentation of the current line in an equation.
+BEG is the beginning point of the equation."
   (let ((cur-po (point))
         p-alist n-list indent p-close)
     (beginning-of-line)
@@ -17185,7 +18347,9 @@ POINT - point of the parenthesis."
     indent))
 
 (defun gams-return-equ-def-point (beg)
-  "Return the starting point of equation definition."
+  "Return the starting point of the equation definition.
+The equation definition is the first line after the line of BEG that
+is not a comment or empty line.  Return nil if it is after point."
   (let ((cur-po (point))
         po)
     (save-excursion
@@ -17202,6 +18366,8 @@ POINT - point of the parenthesis."
     po))
 
 (defun gams-search-semicolon (beg end)
+  "Return the point of the semicolon between BEG and END.
+Semicolons in comment lines are ignored.  Return nil if not found."
   (let (po)
     (save-excursion
       (goto-char beg)
@@ -17215,6 +18381,8 @@ POINT - point of the parenthesis."
     po))
 
 (defun gams-search-else-back (limit)
+  "Search backward for else or elseif up to LIMIT.
+Return the beginning point of the match, or nil if not found."
   (let (po)
     (save-excursion
       (catch 'found
@@ -17227,6 +18395,7 @@ POINT - point of the parenthesis."
     po))
 
 (defun gams-return-block-alist (beg)
+  "Return the alist of blocks from BEG to the current point."
   (let ((cur-po (point))
         b-beg b-end
         b-alist)
@@ -17257,6 +18426,8 @@ POINT - point of the parenthesis."
     b-alist))
 
 (defun gams-count-line-in-block (beg)
+  "Return the number of lines from BEG to the current point.
+Comment lines are not counted."
   (let ((line 1)
         (cur-po (point)))
     (save-excursion
@@ -17273,6 +18444,7 @@ POINT - point of the parenthesis."
     line))
 
 (defun gams-create-list-from-alist-1 (alist)
+  "Return the list of the points in ALIST."
   (let (li c-part)
     (while alist
       (setq c-part (car alist))
@@ -17281,6 +18453,7 @@ POINT - point of the parenthesis."
     (reverse li)))
 
 (defun gams-create-list-from-alist-2 (alist)
+  "Return the list of the points of loops in ALIST."
   (let (li c-part)
     (while alist
       (setq c-part (car alist))
@@ -17292,17 +18465,18 @@ POINT - point of the parenthesis."
 ;;; Functions for eol and inline comment.
 
 (defun gams-search-dollar-comment ()
-  "Search comment dollar control option.
-If it is found, return the matched content."
+  "Return the comment symbol defined by $comment in the current buffer.
+Return nil if $comment is not found."
   (save-excursion
     (goto-char (point-min))
     (when (re-search-forward "^\\([$]\\)[ \t]*comment[ \t]+\\([^ \t\n]+\\)" nil t)
       (gams-buffer-substring (match-beginning 2) (match-end 2)))))
 
 (defun gams-search-dollar-com (&optional eol)
-  "Search inline or eolcom dollar control option.
-If it is found, return the matched content.  If EOL is non-nil, search
-eol dollar control option."
+  "Return the comment symbols defined by $inlinecom in the current buffer.
+The return value is a cons cell (START . END).  If EOL is non-nil,
+return the symbol defined by $eolcom (a string) instead.
+Return nil if the dollar control option is not found."
   (let ((regexp-1 (if eol "eolcom" "inlinecom"))
         (regexp-2 (if eol "\\([^ \t\n]+\\)[ \t\n]?"
                     "\\([^ \t\n]+\\)[ \t]+\\([^ \t\n]+\\)"))
@@ -17346,10 +18520,10 @@ eol dollar control option."
 
 ;;; From newcomment.el
 (defun gams-comment-search-forward (starter limit)
-  "Find a comment start between point and LIMIT.
-Moves point to inside the comment and returns the position of the
-comment-starter.  If no comment is found, moves point to LIMIT
-and raises an error or returns nil of NOERROR is non-nil."
+  "Find the comment starter STARTER between point and LIMIT.
+Move point to inside the comment and return the position of the
+comment starter.  If no comment is found, move point to LIMIT and
+return nil."
   (if (search-forward starter limit t)
       (progn (goto-char (match-end 0))
              (match-beginning 0))
@@ -17357,24 +18531,26 @@ and raises an error or returns nil of NOERROR is non-nil."
 
 (defun gams-comment-dwim (&optional arg)
   "Insert end-of-line comment.
-If you attach the universal-argument, you can select the end-of-line
-comment symbol.  Otherwise, the value of `gams-eolcom-symbol-default' is
-used as the end-of-line comment symbol.  In mpsge block, ! is always used
-as end-of-line comment symbol."
+If ARG is non-nil (with `universal-argument'), you can select the
+end-of-line comment symbol.  Otherwise, the value of
+`gams-eolcom-symbol-default' is used as the end-of-line comment symbol.
+In an MPSGE block, ! is always used as the end-of-line comment symbol."
   (interactive "*P")
   (gams-comment-dwim-internal arg))
 
 (defun gams-comment-dwim-inline (&optional arg)
   "Insert inline comment.
-If you attach the universal-argument, you can select the inline comment
-symbol.  Otherwise, the values of `gams-inlinecom-symbol-start' and
-`gams-inlinecom-symbol-end' are used as the inline comment symbols."
+If ARG is non-nil (with `universal-argument'), you can select the
+inline comment symbol.  Otherwise, the values of
+`gams-inlinecom-symbol-start' and `gams-inlinecom-symbol-end' are used
+as the inline comment symbols."
   (interactive "*P")
   (gams-comment-dwim-internal arg t))
 
 (defun gams-comment-dwim-internal (arg &optional inline)
   "Insert the end-of-line or inline comment.
-Non-nil of INLINE means the inline comment.
+If ARG is non-nil, ask for the comment symbol.  Non-nil INLINE means
+the inline comment.
 In mpsge block, ! is always used as end-of-line comment symbol."
   (let ((flag (if inline nil t))
         starter ender)
@@ -17387,10 +18563,8 @@ In mpsge block, ! is always used as end-of-line comment symbol."
                    (if (or arg (not gams-eolcom-symbol))
                        (progn
                          ;;
-                         (message
-                          (concat "Do you want to define end-of-line comment symbol?"
-                                  "  type `y' if yes."))
-                         (when (equal (read-char) ?y)
+                         (when (y-or-n-p
+                                "Do you want to define end-of-line comment symbol? ")
                            (setq starter
                                  (read-string "Insert end-of-line comment symbol: "
                                               gams-eolcom-symbol-default))
@@ -17400,9 +18574,7 @@ In mpsge block, ! is always used as end-of-line comment symbol."
       ;; inline comment.
       (if (or arg (not gams-inlinecom-symbol-start))
           (progn
-            (message (format (concat "Do you want to define inline comment symbol?"
-                                     "  type `y' if yes.")))
-            (if (equal (read-char) ?y)
+            (if (y-or-n-p "Do you want to define inline comment symbol? ")
                 ;;
                 (progn
                   (setq starter
@@ -17421,7 +18593,9 @@ In mpsge block, ! is always used as end-of-line comment symbol."
       (gams-comment-dwim-insert starter ender))))
 
 (defun gams-insert-comment-symbol-def (starter &optional ender)
-  "Insert inlinecom or eolcom dollar control option at the fisrt line in the file."
+  "Insert the $eolcom or $inlinecom option at the first line in the file.
+STARTER is the comment starter.  If ENDER (the comment ender) is
+non-nil, insert $inlinecom.  Otherwise, insert $eolcom."
   (let ((dollar (if ender "$inlinecom" "$eolcom")))
     (save-excursion
       (goto-char (point-min))
@@ -17433,9 +18607,10 @@ In mpsge block, ! is always used as end-of-line comment symbol."
 
 ;;; From newcomment.el
 (defun gams-comment-indent (start end)
-  "Indent eol and inline comment.
-I forgot what this function is..."
-  (interactive "*")
+  "Insert or indent the end-of-line or inline comment on the current line.
+START is the comment starter and END is the comment ender, which is
+nil for the end-of-line comment.  If the current line has no comment,
+insert one; then let the user adjust its position."
   (let* ((comment-start start)
          (starter comment-start)
          (ender end)
@@ -17474,7 +18649,9 @@ I forgot what this function is..."
     (gams-ci-mode comment-width)))
 
 (defun gams-comment-dwim-insert (starter ender)
-  (interactive "*P")
+  "Comment or uncomment the region, or insert a comment.
+If the region is active, comment or uncomment it.  Otherwise,
+insert an in-line comment with STARTER and ENDER."
   (if (and mark-active transient-mark-mode)
       (let ((beg (min (point) (mark)))
             (end (max (point) (mark))))
@@ -17487,6 +18664,7 @@ I forgot what this function is..."
     (gams-comment-indent starter ender)))
 
 (defun gams-comment-calculate-indent (starter)
+  "Return the column of the comment STARTER in the previous lines."
   (let ((start (gams-ci-block-begin))
         back col)
     (save-excursion
@@ -17506,8 +18684,8 @@ I forgot what this function is..."
     col))
 
 (defun gams-ci-mode (width)
-  "Select the position of the end-of-line or inline comment."
-  (interactive)
+  "Select the position of the end-of-line or inline comment interactively.
+WIDTH is the width of the comment starter before point."
   (let (key)
     (catch 'quit
       (while t
@@ -17529,19 +18707,22 @@ I forgot what this function is..."
     (message "Finished.")))
 
 (defun gams-ci-forward (width)
-  "Move forward."
+  "Move the comment forward by inserting a space before it.
+WIDTH is the width of the comment starter before point."
   (save-excursion
     (backward-char width)
     (insert " ")))
 
 (defun gams-ci-tab (width)
-  "Insert TAB."
+  "Move the comment forward by inserting a TAB before it.
+WIDTH is the width of the comment starter before point."
   (save-excursion
     (backward-char width)
     (insert "\t")))
 
 (defun gams-ci-backward (width)
-  "Move backward."
+  "Move the comment backward by deleting a space or TAB before it.
+WIDTH is the width of the comment starter before point."
   (save-excursion
     (backward-char (+ 1 width))
     (if (looking-at "[^ \t]")
@@ -17549,6 +18730,7 @@ I forgot what this function is..."
       (delete-char 1))))
 
 (defun gams-ci-block-begin ()
+  "Return the beginning point of the current block."
   (let ((flag nil) beg)
     (save-excursion
       (beginning-of-line)
@@ -17587,11 +18769,14 @@ I forgot what this function is..."
   'gams-ol-mouse-drag-mode-line)
 
 (defun gams-ol-mouse-drag-mode-line (start-event)
+  "Change the window height by dragging the mode line.
+START-EVENT is the mouse event."
   (interactive "e")
   (mouse-drag-mode-line start-event)
   (gams-ol-change-window-height))
 
 (defun gams-ol-change-window-height ()
+  "Store the current window height for GAMS-OUTLINE mode."
   (let ((win-num (gams-count-win))
         (height (- (window-height) 1)))
     (cond
@@ -17606,28 +18791,29 @@ I forgot what this function is..."
 ;;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(defvar gams-mode-line-image-cache t)
+(defvar gams-mode-line-image-cache t
+  "The cache of the GAMS mode icon image.
+t means that the image is not cached yet.")
 (defconst gams-icon-file-name "gams-logo.xpm")
 (defun gams-mode-line-buffer-identification ()
+  "Return the mode line element of the GAMS mode icon."
   (let ((icon gams-icon-file-name)
         (str (copy-sequence "A"))
 	temp)
-    (if (fboundp 'find-image)
-        (progn
-          (setq temp
-                (find-image
-                 `((:type xpm :file ,icon :ascent center))))
-          (if (not temp)
-              nil
-            (add-text-properties
-             0 1
-             (list 'display
-                   (if (eq t gams-mode-line-image-cache)
-                       (setq gams-mode-line-image-cache temp)
-                     gams-mode-line-image-cache)
-                   'help-echo "GAMS mode")
-             str)
-            (list str '(" ")))))))
+    (setq temp
+          (find-image
+           `((:type xpm :file ,icon :ascent center))))
+    (if (not temp)
+        nil
+      (add-text-properties
+       0 1
+       (list 'display
+             (if (eq t gams-mode-line-image-cache)
+                 (setq gams-mode-line-image-cache temp)
+               gams-mode-line-image-cache)
+             'help-echo "GAMS mode")
+       str)
+      (list str '(" ")))))
 
 (defun gams-add-mode-line ()
   "Add GAMS mode icon to mode line."
@@ -17699,9 +18885,7 @@ I forgot what this function is..."
    'gams-lst-dir-default
    'gams-lst-font-lock-level
    'gams-lst-mode-hook
-   'gams-lxi-command-name
    'gams-lxi-extension
-   'gams-lxi-import-command-name
    'gams-lxi-width
    'gams-mode-hook
    'gams-n-level-faces
@@ -17726,7 +18910,7 @@ I forgot what this function is..."
    'gams-sil-window-height
    'gams-sil-window-width
    'gams-special-comment-symbol
-   'gams-statement-file
+   'gams-user-data-file
    'gams-statement-name
    'gams-statement-upcase
    'gams-system-directory
@@ -17744,7 +18928,6 @@ I forgot what this function is..."
    'gams-inlinecom-symbol-start
    'gams-lst-extention
    'gams-lst-gms-extention
-   'gams-lxi-maximum-line
    'gams-mode-load-hook
    'gams-ol-buffer-point
    'gams-ol-mode-hook
@@ -17813,14 +18996,13 @@ problems."
 
 ;;; Load hook.
 (defvar gams-mode-load-hook nil
-  "*List of functions to be called when gams-mode.el is loaded.")
+  "List of functions to be called when gams-mode.el is loaded.")
 
 ;;; provide.
 (provide 'gams-mode)
 (run-hooks 'gams-mode-load-hook)
 
 ;;; gams-mode.el ends here
-
 ;; Local Variables:
 ;; coding: utf-8-dos
 ;; End:

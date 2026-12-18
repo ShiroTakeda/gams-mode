@@ -319,7 +319,7 @@ $ontext
 If you type `o' in the process menu, you can change and register a new command
 line option combiantion.  Registered option combiantion is stored in the
 variable `gams-user-option-alist' and saved in the file decided by the variable
-`gams-statement-file'.
+`gams-user-data-file'.
 
 The default option combiantion is determinied by the value of
 `gams-process-command-option'.
@@ -483,8 +483,8 @@ and type `ENTER', then you are asked
 
 If you type `y' here, the statement `abort' is registered and it is included in
 the list of candidates of statement completion.  These registered statements are
-saved in the file "~/.emacs.d/gams-statement.txt".  If you have registered
-unnecessary statements, open the file "~/.emacs.d/gams-statement.txt" and delete
+saved in the file "~/.emacs.d/gams-user-data.txt".  If you have registered
+unnecessary statements, open the file "~/.emacs.d/gams-user-data.txt" and delete
 them manually.
 
 GAMS has a lot of statements.  But only basic statements are registered in
