@@ -4190,6 +4190,29 @@ capture the file name (which may contain spaces) and line number."
 (add-to-list 'compilation-error-regexp-alist-alist
              (cons 'gams-note gams-process-note-regexp))
 
+(defun gams--set-compilation-matchers (symbol value)
+  "Set SYMBOL to VALUE and update the global GAMS compilation matchers."
+  (set-default symbol value)
+  (with-eval-after-load 'compile
+    (if (default-value symbol)
+        (dolist (rule '(gams-note gams-error))
+          (add-to-list 'compilation-error-regexp-alist rule))
+      (setq-default compilation-error-regexp-alist
+                    (cl-remove-if (lambda (rule) (memq rule '(gams-error gams-note)))
+                                  (default-value 'compilation-error-regexp-alist))))))
+
+(defcustom gams-enable-compilation-matchers nil
+  "Non-nil means recognize GAMS errors and notes in all compilation buffers.
+When nil, GAMS output is parsed only in the GAMS process buffer.  When
+non-nil, GAMS errors and memory/timing notes are also recognized in
+buffers such as those of \\[compile], for example when GAMS is run
+through a Makefile.  Set this variable with Customize or `setopt' so
+that the change takes effect."
+  :type 'boolean
+  :set #'gams--set-compilation-matchers
+  :initialize #'custom-initialize-reset
+  :group 'gams)
+
 (defun gams-process-error-exist-p ()
   "Return non-nil if the GAMS process in the current buffer ended with errors.
 The return value is the error type in the \"*** Status:\" line."

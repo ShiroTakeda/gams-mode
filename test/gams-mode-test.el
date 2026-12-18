@@ -1699,6 +1699,16 @@ GAMS writes the number of a line before the item."
       (should (memq compilation-info-face
                     (ensure-list (get-text-property (point) 'face)))))))
 
+(ert-deftest gams-mode-test-global-compilation-matchers ()
+  "`gams-enable-compilation-matchers' toggles the global GAMS matchers."
+  (let ((compilation-error-regexp-alist '(gnu))
+        (gams-enable-compilation-matchers nil))
+    (customize-set-variable 'gams-enable-compilation-matchers t)
+    (should (memq 'gams-error compilation-error-regexp-alist))
+    (should (memq 'gams-note compilation-error-regexp-alist))
+    (customize-set-variable 'gams-enable-compilation-matchers nil)
+    (should (equal compilation-error-regexp-alist '(gnu)))))
+
 (ert-deftest gams-mode-test-process-error-regexp ()
   "Errors are found in the log with and without the option IDE=1."
   (dolist (case '(("--- err.gms(2) 3 Mb 1 Error" "err.gms" "2")

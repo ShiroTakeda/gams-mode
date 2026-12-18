@@ -35,6 +35,13 @@ Version 8.1
   Wrong default values and old descriptions are also corrected.
 * Correct the variable name `jit-lock-chunk-size` in an example in
   README.md. It was `jit-log-chunk-size`, which has no effect.
+* Add the option `gams-enable-compilation-matchers`. If it is non-nil,
+  GAMS errors and memory/timing notes are also recognized in other
+  compilation buffers, for example when GAMS is run through a Makefile
+  with `M-x compile`. Since version 8.0, they are recognized only in the
+  GAMS process buffer, which is still the default. Set the option with
+  Customize or `setopt`, for example `(setopt
+  gams-enable-compilation-matchers t)`.
 
 
 Version 8.0
