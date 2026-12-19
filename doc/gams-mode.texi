@@ -826,6 +826,28 @@ process buffer.  The log file name is derived from
 Extension used when creating log files for process output.
 @end defopt
 
+@defopt gams-enable-compilation-matchers nil
+When non-nil, recognize GAMS errors and notes in all compilation
+buffers, for example when GAMS is run through a Makefile with @kbd{M-x
+compile}.  Errors are found by the matcher @code{gams-error}, and lines
+with the memory use and time of GAMS are shown as notes by the matcher
+@code{gams-note}.  When nil, they are recognized only in the GAMS
+process buffer.  Set this option with Customize or @code{setopt}:
+
+@lisp
+(setopt gams-enable-compilation-matchers t)
+@end lisp
+
+The option takes effect when @file{gams-mode.el} is loaded, usually when
+a GMS file is opened.  To recognize GAMS output in compilation buffers
+before that, also load GAMS mode with @file{compile.el}:
+
+@lisp
+(with-eval-after-load 'compile
+  (require 'gams-mode))
+@end lisp
+@end defopt
+
 @defopt gams-browse-url-function 'browse-url
 Function used to open the GAMS documentation.  Set this to
 @code{xwidget-webkit-browse-url} to view the manuals inside Emacs when

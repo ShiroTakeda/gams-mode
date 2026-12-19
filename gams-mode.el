@@ -4137,21 +4137,8 @@ STATE is the event description supplied to the process sentinel."
               (recenter -1)))
           ;; Enable `view-mode` to prevent further editing
           (view-mode 1)
-	  ;; Enable compilation minor mode to be able to jump to errors
-	  (compilation-minor-mode)
-          ;; Ensure only the desired error regexps are active.
-          ;; In GAMS process buffers, matchers like `cucumber` from other
-          ;; modes can incorrectly highlight lines such as “v:2”.  We set
-          ;; `compilation-error-regexp-alist` buffer‑locally and remove
-          ;; the cucumber entry to avoid these false positives.
-          ;; The `gams' matcher is added only here, not globally.
-          (setq-local compilation-error-regexp-alist
-                      (cons 'gams
-                            (remove 'gams
-                                    (remove 'cucumber
-                                            compilation-error-regexp-alist))))
-	  ;; Ensures that next-error jumps to errors in this buffer and not to the last compile buffer
-	  (next-error-select-buffer (current-buffer))
+          ;; Jump to errors here rather than in the last compilation buffer.
+          (next-error-select-buffer (current-buffer))
           (let* ((code (process-exit-status proc))
                  (failure (cond ((eq status 'signal)
                                  (format "terminated by signal %d" code))
@@ -4169,13 +4156,50 @@ STATE is the event description supplied to the process sentinel."
                         "C-cC-v or [F10]= LST file, [F11]= OUTLINE.")))))))))))
 
 ;; Error detection in process buffer using compile mode
+(defun gams-process--message-regexp (message-regexp)
+  "Match a GAMS log line whose message matches MESSAGE-REGEXP.
+Skip nesting markers and the optional IDE=1 suffix.  Groups 1 and 2
+capture the file name (which may contain spaces) and line number."
+  (concat "^--- +\\(?:>+ +\\)?\\(?:\\.+ +\\)*"
+          "\\(.+\\)(\\([0-9]+\\)) +" message-regexp
+          "\\(?:\\[FIL:.*\\]\\)?$"))
+
 (defvar gams-process-error-regexp
-  '("^--- \\(.*\\)(\\([0-9]+\\)) .*Error\\(s?\\)\\(?:\\[FIL:.*\\]\\)?$" 1 2)
-  "Regexp to detect errors in GAMS process using compile mode.
-With the option IDE=1, GAMS adds text such as [FIL:\"foo.gms\",2,0] to
-the end of the line.")
+  (list (gams-process--message-regexp ".*Errors?") 1 2)
+  "Compilation matcher for errors in the GAMS process buffer.")
+
+(defvar gams-process-note-regexp
+  (list (gams-process--message-regexp "[0-9]+ Mb\\(?: +[0-9]+ secs\\)?") 1 2 nil 0)
+  "Compilation matcher for GAMS memory and timing notes.")
+
+;; `gams-error' and `gams-note' distinguish errors from memory/timing notes.
 (add-to-list 'compilation-error-regexp-alist-alist
-             (cons 'gams gams-process-error-regexp))
+             (cons 'gams-error gams-process-error-regexp))
+(add-to-list 'compilation-error-regexp-alist-alist
+             (cons 'gams-note gams-process-note-regexp))
+
+(defun gams--set-compilation-matchers (symbol value)
+  "Set SYMBOL to VALUE and update the global GAMS compilation matchers."
+  (set-default symbol value)
+  (with-eval-after-load 'compile
+    (if (default-value symbol)
+        (dolist (rule '(gams-note gams-error))
+          (add-to-list 'compilation-error-regexp-alist rule))
+      (setq-default compilation-error-regexp-alist
+                    (cl-remove-if (lambda (rule) (memq rule '(gams-error gams-note)))
+                                  (default-value 'compilation-error-regexp-alist))))))
+
+(defcustom gams-enable-compilation-matchers nil
+  "Non-nil means recognize GAMS errors and notes in all compilation buffers.
+When nil, GAMS output is parsed only in the GAMS process buffer.  When
+non-nil, GAMS errors and memory/timing notes are also recognized in
+buffers such as those of \\[compile], for example when GAMS is run
+through a Makefile.  Set this variable with Customize or `setopt' so
+that the change takes effect."
+  :type 'boolean
+  :set #'gams--set-compilation-matchers
+  :initialize #'custom-initialize-reset
+  :group 'gams)
 
 (defun gams-process-error-exist-p ()
   "Return non-nil if the GAMS process in the current buffer ended with errors.
@@ -4274,9 +4298,7 @@ COMMAND is command line string."
              (start-process "execute" pbuff-name shell-file-name
                             gams-shell-c command)))
      'gams-process-sentinel)
-    (if gams-use-process-filter
-        (set-process-filter p 'gams-process-filter)
-      (set-process-filter p nil))
+    (set-process-filter p 'compilation-filter)
     (message "Running GAMS.  Type C-cC-l to popup the GAMS process buffer.")
     (set-marker (process-mark p) (1- (point)))
     (select-window sw)))
@@ -4313,7 +4335,17 @@ PROC is process name and STRING is output string from process."
   (setq gams-ps-orig-frame-title (frame-parameter nil 'name))
   (make-local-variable 'gams-ps-frame)
   (setq gams-ps-frame (selected-frame))
-  (font-lock-mode -1))
+  ;; Set up parsing before `compilation-filter' receives the first output.
+  ;; The `cucumber' matcher would treat lines such as "v:2" as errors.
+  (setq-local compilation-error-regexp-alist
+              (append '(gams-error gams-note)
+                      (cl-remove-if (lambda (rule)
+                                      (memq rule '(gams-error gams-note cucumber)))
+                                    compilation-error-regexp-alist)))
+  (compilation-minor-mode 1)
+  ;; Compilation marks notes and errors with `font-lock-face'.
+  (when global-font-lock-mode
+    (font-lock-mode 1)))
 
 (defun gams-ps-back-to-gms ()
   "Jump back to gms buffer from GAMS process buffer."

@@ -392,8 +392,10 @@ Emacs in batch mode that loads only gams-mode."
 (ert-deftest gams-mode-test-no-global-side-effects ()
   (should-not (featurep 'org))
   (should (eq (face-attribute 'gams-title-face :inherit) 'outline-1))
-  (should-not (memq 'gams (default-value 'compilation-error-regexp-alist)))
-  (should (assq 'gams compilation-error-regexp-alist-alist))
+  (should-not (memq 'gams-error (default-value 'compilation-error-regexp-alist)))
+  (should-not (memq 'gams-note (default-value 'compilation-error-regexp-alist)))
+  (should (assq 'gams-error compilation-error-regexp-alist-alist))
+  (should (assq 'gams-note compilation-error-regexp-alist-alist))
   (should-not (member '(undo discard-info)
                       (bound-and-true-p warning-suppress-types))))
 
@@ -1682,6 +1684,32 @@ GAMS writes the number of a line before the item."
         (insert "B 1 x\r\nI 2 \"" (cdr case) "...\"\r\nI 3 p\r\n"))
       (should (equal (gams-lxi-create-lxi-alist file (car case))
                      '(("I" "2" "\"\u65e5\u672c\u8a9e...\"") ("I" "3" "p")))))))
+
+(ert-deftest gams-mode-test-process-note-highlighting ()
+  "GAMS notes in the process buffer are highlighted, not just parsed."
+  ;; Font Lock normally disables itself in batch mode and hidden buffers.
+  (let ((noninteractive nil)
+        (global-font-lock-mode t))
+    (gams-mode-test--with-buffer
+      (gams-ps-mode)
+      (insert "--- > values.inc(1) 2 Mb\n")
+      (font-lock-ensure)
+      (goto-char (point-min))
+      (search-forward "values")
+      (should (get-text-property (point) 'compilation-message))
+      (let ((face (get-text-property (point) 'face)))
+        (should (memq compilation-info-face
+                      (if (listp face) face (list face))))))))
+
+(ert-deftest gams-mode-test-global-compilation-matchers ()
+  "`gams-enable-compilation-matchers' toggles the global GAMS matchers."
+  (let ((compilation-error-regexp-alist '(gnu))
+        (gams-enable-compilation-matchers nil))
+    (customize-set-variable 'gams-enable-compilation-matchers t)
+    (should (memq 'gams-error compilation-error-regexp-alist))
+    (should (memq 'gams-note compilation-error-regexp-alist))
+    (customize-set-variable 'gams-enable-compilation-matchers nil)
+    (should (equal compilation-error-regexp-alist '(gnu)))))
 
 (ert-deftest gams-mode-test-process-error-regexp ()
   "Errors are found in the log with and without the option IDE=1."

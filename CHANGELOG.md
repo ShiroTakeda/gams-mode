@@ -35,6 +35,33 @@ Version 8.1
   Wrong default values and old descriptions are also corrected.
 * Correct the variable name `jit-lock-chunk-size` in an example in
   README.md. It was `jit-log-chunk-size`, which has no effect.
+* The GAMS process buffer now finds errors while GAMS is running. They
+  were found only after GAMS had ended.
+* The line that GAMS updates while it runs, such as
+  `--- model.gms(12) 68 Mb  5 secs`, now stays on one line in the GAMS
+  process buffer. GAMS rewrites this line after a carriage return, which
+  was kept in the buffer, so each update was added to the line or shown
+  on a new line.
+* In the GAMS process buffer, lines that show the memory use and the
+  time of GAMS, such as `--- model.gms(12) 4 Mb`, are now shown as notes.
+  `next-error` skips them unless `compilation-skip-threshold` is 0.
+* Errors in files included with `$include` or `$batInclude` now lead to
+  the included file. The markers of nested files (`>` and dots) at the
+  beginning of the line were taken as a part of the file name.
+* Errors and notes are now highlighted in the GAMS process buffer when
+  `global-font-lock-mode` is enabled. `gams-ps-mode` disabled Font Lock.
+* Add the option `gams-enable-compilation-matchers`. If it is non-nil,
+  GAMS errors and notes are also recognized in other compilation
+  buffers, for example when GAMS is run through a Makefile with
+  `M-x compile`. By default, they are recognized only in the GAMS process
+  buffer, as in version 8.0. Set the option with Customize or `setopt`.
+  It takes effect when gams-mode.el is loaded. To use it before a GMS
+  file is opened, add this to your settings:
+  `(with-eval-after-load 'compile (require 'gams-mode))`.
+* The error matcher is renamed from `gams` to `gams-error`, and the new
+  matcher of notes is named `gams-note`. If you added `gams` to
+  `compilation-error-regexp-alist` as described for version 8.0, set
+  `gams-enable-compilation-matchers` to t instead.
 
 
 Version 8.0
