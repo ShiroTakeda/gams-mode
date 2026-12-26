@@ -44,6 +44,9 @@ Version 8.2
   `* gams-master-file:`, for example after `gams-lst-jump-to-source` has
   jumped to an error in an include file.
 * Correct the master file in `include-sample-2.gms`.
+* Update the reference card (`doc/refcard-gams.tex` and `.pdf`). Add
+  `C-c C-u` in GAMS mode, and correct the descriptions of `b` and `i` in
+  GAMS-LST mode.
 
 Version 8.1
 ----------------------------------

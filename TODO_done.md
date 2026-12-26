@@ -354,6 +354,19 @@ Found in group 7 (LXI):
   compared with the echo print ($offlisting, or `%v%` replaced by its value), the
   file is correct but the line is only estimated. A message tells this.
 
+### TODO 33. The nesting level is missing in the Include File Summary (fixed)
+
+- (Fixed in gams-mode.el, 2026-12-26) `gams-lst-file-summary` did not show the
+  nesting level of include files for the LST files of GAMS 53 and later. Older
+  versions print dots before the file name, but new versions print the column
+  INCLVL, which was skipped (see TODO 32). `gams-lst-create-file-list` now returns
+  the level as the seventh element, and the summary shows it in the column INCLVL
+  for both formats. The dots are removed from the file name.
+- (Fixed in gams-mode.el, 2026-12-26) `gams-lst-file-summary` showed an existing
+  summary buffer again without updating it, even if the LST file had been changed.
+  The summary is now made again each time.
+- Added two ERT tests and changed two tests for the new element.
+
 <!--
 --------------------
 Local Variables:

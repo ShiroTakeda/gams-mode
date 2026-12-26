@@ -1,7 +1,7 @@
 %#!pdflatex 
 % Reference Card for GAMS mode.
 
-% Time-stamp: <2026-12-07 13:36:28 st>
+% Time-stamp: <2026-12-27 00:08:53 st>
 
 % This file is based on gnusref.tex distriubted with T-Gnus.  Shiro Takeda
 % has modified it and created this file.
@@ -26,8 +26,8 @@
 % Two columns, footnote size.
 \twocolumn\footnotesize\pagestyle{empty}
 
-\def\version{8.0}
-\def\date{2026-12-17}
+\def\version{8.2}
+\def\date{2026-12-27}
 \def\year{2001--2026\ }
 
 \def\author{Shiro Takeda \\{\tt https://github.com/ShiroTakeda/gams-mode}}
@@ -101,6 +101,7 @@ the {\it default} key bindings and you can change them freely.
 \key{C-c C-o} Insert a comment template.
 \key{C-c C-e} Start the GAMS-TEMPLATE mode.
 \key{C-c C-w} Open the included subroutine file.
+\key{C-c C-u} Jump to the master file of an included file.
 \key{} 
 \key{C-c C-v/F10} Switch to the LST file and show errors.
 \key{C-c C-j} Switch to the LST file.
@@ -143,8 +144,8 @@ the {\it default} key bindings and you can change them freely.
 
 \key{y}   Jump to the error and show its meaning.
 \key{u}  Jump back to the error place in the program file.
-\key{i}  Jump to the input (gms) file.
-\key{b}  Jump to the same place in the gms file.
+\key{i}  Jump to the main input (gms) file.
+\key{b}  Jump to the matching line in the program file.
 \key{o}  Start the GAMS-OUTLINE mode.
 \key{.}  Show the Include File Summary.
 \key{C-c C-x}  Open a GDX file with GAMS Studio.
