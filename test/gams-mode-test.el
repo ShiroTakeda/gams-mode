@@ -2499,8 +2499,10 @@ mistaken for an item, and the items after the strings are found."
 
 (defun gams-mode-test--file-summary (inclvl &rest rows)
   "Return an Include File Summary made of ROWS.
-Each row is a list (GLOBAL TYPE PARENT LOCAL FILENAME).  If INCLVL is
-non-nil, add the INCLVL column as GAMS 53 and later do."
+Each row is a list (GLOBAL TYPE PARENT LOCAL FILENAME LEVEL).  LEVEL
+is the nesting level, which is 0 if omitted.  If INCLVL is non-nil,
+add the INCLVL column as GAMS 53 and later do.  Otherwise, add dots
+before the file name as older versions do."
   (let ((seq 0))
     (concat
      "GAMS test\nInclude File Summary\n\n\n"
@@ -2511,7 +2513,9 @@ non-nil, add the INCLVL column as GAMS 53 and later do."
         (setq seq (1+ seq))
         (format "%6d %8d %-10s %5d %7d%s  %s\n"
                 seq (nth 0 row) (nth 1 row) (nth 2 row) (nth 3 row)
-                (if inclvl "       1" "") (nth 4 row)))
+                (if inclvl (format "%8d" (or (nth 5 row) 0)) "")
+                (concat (unless inclvl (make-string (or (nth 5 row) 0) ?.))
+                        (nth 4 row))))
       rows "")
      "\n\nCOMPILATION TIME     =        0.000 SECONDS\n")))
 
@@ -2558,10 +2562,58 @@ a list of the file name, the line number, and the last message."
     (with-temp-buffer
       (insert (gams-mode-test--file-summary
                inclvl '(1 "INPUT" 0 0 "c:\\w\\a.gms")
-               '(7 "INCLUDE" 1 7 "c:\\w\\1 b.gms")))
+               '(7 "INCLUDE" 1 7 "c:\\w\\1 b.gms" 1)
+               '(9 "BATINCLUDE" 2 2 "c:\\w\\c.gms" 2)
+               '(15 "CALL" 1 8 "echo 1")))
       (should (equal (gams-lst-create-file-list)
-                     '(("1" "1" "INPUT" "0" "0" "c:\\w\\a.gms")
-                       ("2" "7" "INCLUDE" "1" "7" "c:\\w\\1 b.gms")))))))
+                     '(("1" "1" "INPUT" "0" "0" "c:\\w\\a.gms" "0")
+                       ("2" "7" "INCLUDE" "1" "7" "c:\\w\\1 b.gms" "1")
+                       ("3" "9" "BATINCLUDE" "2" "2" "c:\\w\\c.gms" "2")
+                       ("4" "15" "CALL" "1" "8" "echo 1" "0")))))))
+
+(ert-deftest gams-mode-test-lst-create-file-list-continued-name ()
+  "File names that continue on the next line are joined."
+  (dolist (ele '(("" "" "") ("  INCLVL" "       1" "        ")))
+    (with-temp-buffer
+      (insert "Include File Summary\n\n"
+              "   SEQ   GLOBAL TYPE      PARENT   LOCAL" (nth 0 ele) "  FILENAME\n\n"
+              "     1        1 INPUT          0       0"
+              (if (equal (nth 0 ele) "") "" "       0") "  c:\\w\\a.gms\n"
+              "     2        7 INCLUDE        1       7" (nth 1 ele)
+              (if (equal (nth 0 ele) "") "  ." "  ") "c:\\w\\lo\n"
+              (make-string 42 ?\s) (nth 2 ele)
+              (if (equal (nth 0 ele) "") " " "") "ng.gms\n\n")
+      (should (equal (nth 1 (gams-lst-create-file-list))
+                     '("2" "7" "INCLUDE" "1" "7" "c:\\w\\long.gms" "1"))))))
+
+(ert-deftest gams-mode-test-lst-file-summary ()
+  "Show the same summary for old and new versions of GAMS."
+  (gams-mode-test--with-include-files
+      '(("sum-main.gms" . "$include sum-1.gms\n") ("sum-1.gms" . "set i;\n"))
+    (let (texts)
+      (dolist (inclvl '(nil t))
+        (gams-mode-test--with-lst "sum-main.lst"
+            (gams-mode-test--file-summary
+             inclvl (list 1 "INPUT" 0 0 (nth 0 names))
+             (list 1 "INCLUDE" 1 1 (nth 1 names) 1))
+          (save-window-excursion
+            (switch-to-buffer lst-buf)
+            ;; The summary buffer of the previous LST file is updated.
+            (with-current-buffer (get-buffer-create
+                                  "*Include File Summary of sum-main.lst*")
+              (let ((inhibit-read-only t))
+                (insert "old")))
+            (gams-lst-file-summary)
+            (should (eq major-mode 'gams-ifs-mode))
+            (push (buffer-string) texts)
+            (goto-char (point-min))
+            (re-search-forward "INCLUDE[ \t].* 1  .*sum-1\\.gms$")
+            (gams-ifs-open-file)
+            (should (equal (file-name-nondirectory (buffer-file-name))
+                           "sum-1.gms")))))
+      (kill-buffer "*Include File Summary of sum-main.lst*")
+      (should-not (string-match-p "old" (car texts)))
+      (should (equal (nth 0 texts) (nth 1 texts))))))
 
 (ert-deftest gams-mode-test-lst-create-file-list-truncated ()
   "A summary that ends at the end of the buffer does not cause a loop."
@@ -2579,8 +2631,8 @@ a list of the file name, the line number, and the last message."
                      (error "Infinite loop"))
                    (apply func args))))
         (should (equal (gams-lst-create-file-list)
-                       '(("1" "1" "INPUT" "0" "0" "c:\\w\\a.gms")
-                         ("2" "7" "INCLUDE" "1" "7" "c:\\w\\b.gms"))))))))
+                       '(("1" "1" "INPUT" "0" "0" "c:\\w\\a.gms" "0")
+                         ("2" "7" "INCLUDE" "1" "7" "c:\\w\\b.gms" "0"))))))))
 
 (ert-deftest gams-mode-test-lst-jump-to-include-file ()
   "Jump to execution errors in the main file and nested include files."

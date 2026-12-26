@@ -34,6 +34,11 @@ Version 8.2
   53 and later, which have the new column INCLVL. The column was taken
   for a part of the file name. An LST file that ends in the middle of
   the table no longer causes an infinite loop.
+* `gams-lst-file-summary` now shows the nesting level of include files
+  in the column INCLVL for the LST files of both old and new versions of
+  GAMS. Old versions show the level with dots before the file name.
+* `gams-lst-file-summary` now updates the summary buffer each time. It
+  showed the old summary again even if the LST file had been changed.
 * Add the new command `gams-jump-to-master-file` (`C-c C-u` in GAMS
   mode). It jumps from an included file to the master file specified by
   `* gams-master-file:`, for example after `gams-lst-jump-to-source` has

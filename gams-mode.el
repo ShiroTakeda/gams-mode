@@ -7560,8 +7560,8 @@ Then turn on `gams-ifs-mode' and set `gams-ifs-lst-buffer' to BUF."
   (insert (format "Include File Summary of %s\n" buf))
   (insert "Key: [ENT]=open, [q]=quit, [b]=return to LST buffer\n")
   (insert "---------------------------------------------------\n")
-  (insert "   SEQ   GLOBAL TYPE      PARENT   LOCAL  FILENAME\n")
-  (let (v-seq v-gol v-type v-pare v-loc v-fname f-list)
+  (insert "   SEQ   GLOBAL TYPE      PARENT   LOCAL  INCLVL  FILENAME\n")
+  (let (v-seq v-gol v-type v-pare v-loc v-fname v-lvl f-list)
     (while falist
       (setq f-list (car falist))
       (setq v-seq (nth 0 f-list))
@@ -7570,6 +7570,7 @@ Then turn on `gams-ifs-mode' and set `gams-ifs-lst-buffer' to BUF."
       (setq v-pare (nth 3 f-list))
       (setq v-loc (nth 4 f-list))
       (setq v-fname (nth 5 f-list))
+      (setq v-lvl (or (nth 6 f-list) ""))
       (move-to-column (- 6 (length v-seq)) t)
       (insert v-seq)
       (move-to-column (- 15 (length v-gol)) t)
@@ -7580,6 +7581,8 @@ Then turn on `gams-ifs-mode' and set `gams-ifs-lst-buffer' to BUF."
       (insert v-pare)
       (move-to-column (- 40 (length v-loc)) t)
       (insert v-loc)
+      (move-to-column (- 48 (length v-lvl)) t)
+      (insert v-lvl)
       (insert (concat "  " v-fname "\n"))
       (backward-char 1)
 
@@ -7614,8 +7617,8 @@ The Include File Summary buffer is not killed."
   "Show the Include File Summary of the LST file in another window.
 The list of include files is made from the \"Include File Summary\"
 parts of the LST file.  In the summary buffer, RET opens the file on
-the current line.  If the summary buffer already exists, it is shown
-again without being updated."
+the current line.  If the summary buffer already exists, it is
+updated, because the LST file may have been changed."
   (interactive)
   (let* ((cur-buf (buffer-name))
          (buf-name (concat "*Include File Summary of " cur-buf "*"))
@@ -7623,12 +7626,9 @@ again without being updated."
     (delete-other-windows)
     (split-window-vertically)
     (other-window 1)
-    (if (get-buffer buf-name)
-        (switch-to-buffer buf-name)
-      (setq f-alist (gams-lst-create-file-list))
-      (get-buffer-create buf-name)
-      (switch-to-buffer buf-name)
-      (gams-lst-file-summary-display-list cur-buf f-alist))))
+    (setq f-alist (gams-lst-create-file-list))
+    (switch-to-buffer (get-buffer-create buf-name))
+    (gams-lst-file-summary-display-list cur-buf f-alist)))
 
 (defun gams-ifs-open-file ()
   "Open the include file on the current line.
@@ -7671,14 +7671,18 @@ The buffer is made by `gams-lst-file-summary'.
 The list is made from the \"Include File Summary\" parts of the LST
 file.  Each element is a list of strings
 
-  (SEQ GLOBAL TYPE PARENT LOCAL FILENAME)
+  (SEQ GLOBAL TYPE PARENT LOCAL FILENAME INCLVL)
 
 that holds the columns of the summary.  A file name that continues
-on the following lines is joined."
+on the following lines is joined.
+
+INCLVL is the nesting level of the include file.  GAMS 53 and later
+print it in a column.  Older versions of GAMS print as many dots
+before the file name, which are not included in FILENAME."
   (let (f-alist
         col-fn v-seq
         v-gol v-type v-pare
-        v-loc v-fname f-info f-info-prev co-nest inclvl)
+        v-loc v-fname v-lvl f-info f-info-prev co-nest inclvl)
     (save-excursion
       (goto-char (point-min))
       (while (re-search-forward "^Include File Summary" nil t)
@@ -7696,7 +7700,7 @@ on the following lines is joined."
         (catch 'found
           (while t
             (when (or (eobp) (looking-at "[ \t\]*[\n\f]+"))
-              (setq f-info-prev (append f-info-prev (list v-fname)))
+              (setq f-info-prev (append f-info-prev (list v-fname v-lvl)))
               (when f-alist
                 (setq f-alist (cons f-info-prev f-alist)))
               (setq v-fname nil)
@@ -7714,16 +7718,20 @@ on the following lines is joined."
                         v-pare (gams-buffer-substring (match-beginning 4) (match-end 4))
                         v-loc (gams-buffer-substring (match-beginning 5) (match-end 5)))
                   (setq f-info (list v-seq v-gol v-type v-pare v-loc))
-                  (setq f-info-prev (append f-info-prev (list v-fname)))
+                  (setq f-info-prev (append f-info-prev (list v-fname v-lvl)))
                   (when v-fname
                     (setq f-alist (cons f-info-prev f-alist)))
                   (setq f-info-prev f-info)
-                  (when (and inclvl (looking-at "[0-9]+[ \t]+"))
-                    (goto-char (match-end 0)))
                   (setq co-nest 0)
-                  (when (looking-at "[.]+")
-                    (setq co-nest (length (gams-buffer-substring (match-beginning 0)
-                                                                 (match-end 0)))))
+                  (if inclvl
+                      (when (looking-at "\\([0-9]+\\)[ \t]+")
+                        (setq v-lvl (gams-buffer-substring (match-beginning 1)
+                                                           (match-end 1)))
+                        (goto-char (match-end 0)))
+                    (when (looking-at "[.]+")
+                      (setq co-nest (- (match-end 0) (match-beginning 0)))
+                      (goto-char (match-end 0)))
+                    (setq v-lvl (number-to-string co-nest)))
                   (setq v-fname (gams-buffer-substring (point) (line-end-position)))
                   (forward-line 1))
               (move-to-column (+ co-nest col-fn))
