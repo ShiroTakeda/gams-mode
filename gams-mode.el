@@ -701,7 +701,7 @@ Used for candidate of MPSGE dollar control inserting.")
   :group 'gams-keys)
 
 (defcustom gams-lk-4 "b"
-  "Key for `gams-lst-jump-to-input-file-2'."
+  "Key for `gams-lst-jump-to-source'."
   :type 'string
   :group 'gams-keys)
 
@@ -6121,7 +6121,7 @@ onto the `gams-invisible-areas-list' list."
   (define-key map "w" 'gams-lst-resize-frame)
   (define-key map "z" 'gams-lst-move-cursor)
 
-  (define-key map gams-lk-4 'gams-lst-jump-to-input-file-2)
+  (define-key map gams-lk-4 'gams-lst-jump-to-source)
 
   (define-key map "d" 'gams-lst-scroll-1)
   (define-key map "f" 'gams-lst-scroll-down-1)
@@ -6222,7 +6222,7 @@ The following commands are available in the GAMS-LST mode:
 
 \\[gams-lst-query-jump-to-line]         Jump to a line you specify.
 \\[gams-lst-jump-to-line]         Jump to the line referred to by \"at line N\" on the current line.
-\\[gams-lst-jump-to-input-file-2]         Jump to the place in the input file that matches the current line.
+\\[gams-lst-jump-to-source]         Jump to the place in the program file that matches the current line.
 
 \\[scroll-up]       Scroll up.
 \\[scroll-down]       Scroll down.
@@ -6985,7 +6985,7 @@ found."
       (beginning-of-line)
       err-gms)))
 
-(defun gams-lst-jump-to-input-file-2 ()
+(defun gams-lst-jump-to-source ()
   "Jump to the place in the program file that matches the current line.
 The current line must be a program line in the echo print, or a line
 that contains \"at line N\" such as
@@ -7027,6 +7027,9 @@ the point in the input file buffer is not changed."
                    (nth 2 place))
           (gams--lst-visit-place place))))
      (t (gams--lst-search-input-file)))))
+
+(define-obsolete-function-alias 'gams-lst-jump-to-input-file-2
+  'gams-lst-jump-to-source "8.2")
 
 (defun gams-lst-jump-item (item &optional flag)
   "Jump to the next ITEM in the LST buffer.
@@ -7197,7 +7200,7 @@ If you execute this command on a line like
 **** Exec Error 0 at line 32 .. Division by zero
 
 you jump to line 32 of the echo print.  Then
-\\[gams-lst-jump-to-input-file-2] jumps to the same place in the
+\\[gams-lst-jump-to-source] jumps to the same place in the
 program file.  If the line is not shown in the echo print, the
 cursor is not moved."
   (interactive)

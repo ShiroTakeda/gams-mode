@@ -16,12 +16,16 @@ Version 8.2
   took the quoted line for an error and showed "Error place is not
   found!". `gams-lst-jump-to-error` now finds error lines only at the
   beginning of a line, as `gams-lst-view-error` does.
-* `gams-lst-jump-to-input-file-2` (`b` in GAMS-LST mode) can now jump to
-  an execution error in an include file. It finds the file and the line
-  from the Include File Summary of the LST file. It searched only the
-  main input file. It also works directly on a line such as
-  `**** Exec Error at line 32`. If the line cannot be checked with the
-  LST file, a message tells that it may be different.
+* Rename `gams-lst-jump-to-input-file-2` (`b` in GAMS-LST mode) to
+  `gams-lst-jump-to-source`, because it no longer jumps only to the main
+  input file (see the next item). The old name still works as an
+  obsolete alias.
+* `gams-lst-jump-to-source` can now jump to an execution error in an
+  include file. It finds the file and the line from the Include File
+  Summary of the LST file. It searched only the main input file. It also
+  works directly on a line such as `**** Exec Error at line 32`. If the
+  line cannot be checked with the LST file, a message tells that it may
+  be different.
 * `gams-lst-jump-to-line` no longer jumps to a number in a comment or to
   a longer number that starts with the same digits. If the line is not
   shown in the LST file, it now shows a message and does not move the

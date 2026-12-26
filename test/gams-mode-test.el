@@ -2529,7 +2529,7 @@ The buffers that visit the files are killed afterwards."
            (when buf (kill-buffer buf)))))))
 
 (defun gams-mode-test--jump-from (lst-buf regexp &optional via-line)
-  "Call `gams-lst-jump-to-input-file-2' on the line REGEXP of LST-BUF.
+  "Call `gams-lst-jump-to-source' on the line REGEXP of LST-BUF.
 If VIA-LINE is non-nil, call `gams-lst-jump-to-line' first.  Return
 a list of the file name, the line number, and the last message."
   (let (mess)
@@ -2542,7 +2542,7 @@ a list of the file name, the line number, and the last message."
                    (setq mess (and fmt (apply #'format fmt args))))))
         (when via-line (gams-lst-jump-to-line))
         (setq mess nil)
-        (gams-lst-jump-to-input-file-2))
+        (gams-lst-jump-to-source))
       (list (file-name-nondirectory (buffer-file-name))
             (line-number-at-pos) mess))))
 
@@ -2668,7 +2668,7 @@ a list of the file name, the line number, and the last message."
         (should (equal (car result) "miss-main.lst"))
         (should (string-match-p "does not exist" (nth 2 result)))))))
 
-(ert-deftest gams-mode-test-lst-jump-to-input-file-2-no-summary ()
+(ert-deftest gams-mode-test-lst-jump-to-source-no-summary ()
   "Without the Include File Summary, search the input file."
   (gams-mode-test--with-include-files
       '(("nosum.gms" . "z = 0;\n$offlisting\na = 1/z;\n$onlisting\na = 2/z;\n"))
@@ -2716,6 +2716,17 @@ a list of the file name, the line number, and the last message."
     (let ((pos (point)))
       (gams-lst-jump-to-line)
       (should (= (point) pos)))))
+
+(ert-deftest gams-mode-test-lst-jump-to-source-old-name ()
+  "The old name of `gams-lst-jump-to-source' can still be used."
+  (let ((old 'gams-lst-jump-to-input-file-2))
+    (should (commandp old))
+    (should (eq (indirect-function old)
+                (indirect-function 'gams-lst-jump-to-source)))
+    (should (equal (get old 'byte-obsolete-info)
+                   '(gams-lst-jump-to-source nil "8.2"))))
+  (should (eq (lookup-key gams-lst-mode-map gams-lk-4)
+              'gams-lst-jump-to-source)))
 
 (provide 'gams-mode-test)
 

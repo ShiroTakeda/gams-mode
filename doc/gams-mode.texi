@@ -530,9 +530,12 @@ jump to line N of the echo print.
 Ask for a line number and jump to that line of the echo print.
 
 @item b
-@findex gams-lst-jump-to-input-file-2
-Jump to the place in the input (GMS) file that matches the current line
-of the echo print.  This is useful after @kbd{l}.
+@findex gams-lst-jump-to-source
+Jump to the place in the program file that matches the current line of
+the echo print.  The place may be in an include file.  You can use this
+after @kbd{l}, or directly on a line that contains @samp{at line N},
+such as an execution error.  If the line cannot be checked with the LST
+file, a message tells that it may be different.
 @end table
 
 @subsection Navigation within the listing
