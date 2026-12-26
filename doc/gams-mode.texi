@@ -366,6 +366,19 @@ Open the file referenced in an @code{$include} or @code{$batinclude}
 directive at point.  Place the cursor on or near the file name and invoke
 this command to visit the included file.
 
+@item C-c C-u
+@findex gams-jump-to-master-file
+Jump from an included file to its master file, that is, the top-level GMS
+file.  Specify the master file in a comment line of the included file:
+
+@example
+* gams-master-file: main.gms
+@end example
+
+A relative name is relative to the directory of the included file.  This
+is useful after @kbd{b} in GAMS-LST mode has jumped to an error in an
+included file.
+
 @item f8
 @findex gams-goto-matched-paren
 Jump to the matching parenthesis.  This command works when point is on an

@@ -2801,6 +2801,7 @@ This is called once when GAMS mode is loaded, not each time
       (define-key map [f11] 'gams-from-gms-to-outline)
       (define-key map [f8] 'gams-goto-matched-paren)
       (define-key map "\C-c\C-w" 'gams-open-included-file)
+      (define-key map "\C-c\C-u" 'gams-jump-to-master-file)
       (define-key map [(control c) (control \;)] 'gams-comment-or-uncomment-region)
       (define-key map "\C-c\C-n" 'gams-insert-statement-extended)
       (define-key map [?\C-c ?\C-.] 'gams-show-identifier)
@@ -2835,6 +2836,7 @@ This is called once when GAMS mode is loaded, not each time
     ["Show the identifier declaration place" gams-show-identifier t]
     ["Show the identifier list" gams-show-identifier-list t]
     ["Open included file" gams-open-included-file t]
+    ["Jump to the master file" gams-jump-to-master-file t]
     "--"
     ["Switch to the LST file and show error" gams-view-lst t]
     ["Switch to the LST file" gams-jump-to-lst t]
@@ -3769,6 +3771,35 @@ The name is taken from a \"gams-master-file:\" comment line."
         (setq mfile (buffer-file-name))))
     (when mfile
       (expand-file-name mfile))))
+
+(defun gams-jump-to-master-file ()
+  "Switch to the master file of the current file.
+The master file is the top-level GMS file that includes the current
+file.  Its name is taken from a comment line such as
+
+* gams-master-file: main.gms
+
+A relative name is relative to the directory of the current file.  If
+the master file is not specified or does not exist, only show a
+message."
+  (interactive)
+  (let ((file (save-restriction
+                (widen)
+                (gams-get-master-file)))
+        buf)
+    (cond
+     ;; `gams-get-master-file' returns the current file if there is no
+     ;; specification.
+     ((or (null file)
+          (and buffer-file-name
+               (file-equal-p file buffer-file-name)))
+      (message "No other master file is specified by `gams-master-file:' in this file."))
+     ((setq buf (find-buffer-visiting file))
+      (switch-to-buffer buf))
+     ((file-regular-p file)
+      (find-file file))
+     (t
+      (message "The master file `%s' does not exist!" file)))))
 
 (defun gams-get-lst-filename-sub ()
 "Return the LST file name corresponding to the current GMS file buffer."

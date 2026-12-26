@@ -34,6 +34,11 @@ Version 8.2
   53 and later, which have the new column INCLVL. The column was taken
   for a part of the file name. An LST file that ends in the middle of
   the table no longer causes an infinite loop.
+* Add the new command `gams-jump-to-master-file` (`C-c C-u` in GAMS
+  mode). It jumps from an included file to the master file specified by
+  `* gams-master-file:`, for example after `gams-lst-jump-to-source` has
+  jumped to an error in an include file.
+* Correct the master file in `include-sample-2.gms`.
 
 Version 8.1
 ----------------------------------

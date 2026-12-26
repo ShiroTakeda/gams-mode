@@ -299,6 +299,7 @@ Here are essential key bindings. For details, please see the help in both modes.
 | **Navigation** | `C-c C-.`     | Show the identifier declaration part.                               |
 |                | `C-c C-a`     | Show the identifier list in the buffer.                             |
 |                | `C-c C-w`     | Open included file.                                                 |
+|                | `C-c C-u`     | Jump to the master file set by `gams-master-file:`.                 |
 |                | `C-l`         | Recenter.                                                           |
 | **Execution**  | `C-c C-s`     | Start GAMS.                                                         |
 |                | `C-c C-t`     | Evoke process menu.                                                 |

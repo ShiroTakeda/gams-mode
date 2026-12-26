@@ -1,6 +1,6 @@
-* gams-master-file: gams-sample.gms
+* gams-master-file: ../gams-sample.gms
 $ontext
-Time-stamp: 	<2010-07-24 01:06:53 >
+Time-stamp: 	<2026-12-26 23:31:56 st>
 First-written:	<2010/06/28>
 $offtext
 

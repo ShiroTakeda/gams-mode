@@ -2728,6 +2728,69 @@ a list of the file name, the line number, and the last message."
   (should (eq (lookup-key gams-lst-mode-map gams-lk-4)
               'gams-lst-jump-to-source)))
 
+;;; Jump to the master file.
+
+(defun gams-mode-test--jump-to-master (file)
+  "Visit FILE and call `gams-jump-to-master-file'.
+Return a list of the name of the current file and the last message."
+  (let (mess)
+    (save-window-excursion
+      (find-file file)
+      (cl-letf (((symbol-function 'message)
+                 (lambda (fmt &rest args)
+                   (setq mess (and fmt (apply #'format fmt args))))))
+        (gams-jump-to-master-file))
+      (list (file-name-nondirectory (buffer-file-name)) mess))))
+
+(ert-deftest gams-mode-test-jump-to-master-file ()
+  "Jump to the file specified by `gams-master-file:'."
+  (make-directory (gams-mode-test--file "master-sub") t)
+  (gams-mode-test--with-include-files
+      '(("master-main.gms" . "set i;\n$include master-sub/inc-1.gms\nset j;\n")
+        ("master-sub/inc-1.gms" . "$title x\n* gams-master-file: ../master-main.gms  \nset k;\n")
+        ("master-inc-2.gms" . "* gams-master-file: \"master-main.gms\"\nset k;\n"))
+    ;; The master file is not visited yet.
+    (should (equal (car (gams-mode-test--jump-to-master (nth 1 names)))
+                   "master-main.gms"))
+    ;; The point is kept if the master file is already visited.
+    (with-current-buffer (find-buffer-visiting (nth 0 names))
+      (goto-char (point-max)))
+    ;; Do not use the point that the window remembers.
+    (let ((switch-to-buffer-preserve-window-point nil))
+      (should (equal (gams-mode-test--jump-to-master (nth 2 names))
+                     '("master-main.gms" nil))))
+    (with-current-buffer (find-buffer-visiting (nth 0 names))
+      (should (eobp)))
+    ;; The comment line is found in a narrowed buffer, too.
+    (with-current-buffer (find-buffer-visiting (nth 2 names))
+      (goto-char (point-max))
+      (narrow-to-region (line-beginning-position 0) (point-max)))
+    (should (equal (car (gams-mode-test--jump-to-master (nth 2 names)))
+                   "master-main.gms"))))
+
+(ert-deftest gams-mode-test-jump-to-master-file-not-available ()
+  "Stay in the buffer if there is no master file to jump to."
+  (gams-mode-test--with-include-files
+      '(("master-none.gms" . "set i;\n")
+        ("master-self.gms" . "* gams-master-file: master-self.gms\nset i;\n")
+        ("master-missing.gms" . "* gams-master-file: no-such.gms\nset i;\n"))
+    (dolist (ele '((0 "master-none.gms" "No other master file")
+                   (1 "master-self.gms" "No other master file")
+                   (2 "master-missing.gms" "does not exist")))
+      (let ((result (gams-mode-test--jump-to-master (nth (car ele) names))))
+        (should (equal (car result) (nth 1 ele)))
+        (should (string-match-p (nth 2 ele) (nth 1 result))))))
+  ;; A buffer that does not visit a file.
+  (gams-mode-test--with-gms "set i;\n"
+    (let ((buf (current-buffer)))
+      (gams-jump-to-master-file)
+      (should (eq (current-buffer) buf)))))
+
+(ert-deftest gams-mode-test-jump-to-master-file-key ()
+  "`gams-jump-to-master-file' is bound to C-c C-u."
+  (should (eq (lookup-key gams-mode-map (kbd "C-c C-u"))
+              'gams-jump-to-master-file)))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here
