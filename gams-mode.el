@@ -6436,7 +6436,9 @@ is found, do not move and return nil."
   (let ((current-point (point))
         beg end err-num)
     (goto-char (point-min))
-    (if (re-search-forward "\\*\\*\\*\\* [ ]+\\(\\$\\)\\([0-9]+\\)[$]?" nil t)
+    ;; Match only at the beginning of a line.  The text of the program in
+    ;; the echo print may contain "****  $140", but it is indented.
+    (if (re-search-forward "^\\*\\*\\*\\* [ ]+\\(\\$\\)\\([0-9]+\\)[$]?" nil t)
         (progn (setq beg (match-beginning 2))
                (setq end (match-end 2))
                (goto-char (match-beginning 1))

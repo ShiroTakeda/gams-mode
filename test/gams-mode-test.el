@@ -2436,6 +2436,65 @@ mistaken for an item, and the items after the strings are found."
              "            VARIABLE y.L  =  2.000  Var y" ""))
     '("VAR"))))
 
+;;; Error lines quoted in the program text of the LST file.
+
+(defconst gams-mode-test--quoted-error-lst
+  (concat "GAMS test\n\n"
+          "       The LST file shows a message such as\n"
+          "        \n"
+          "           105  Error is here.\n"
+          "          ****                  $140 $36\n"
+          "          **** 140  Unknown symbol\n"
+          "   4  $include sub.gms\n")
+  "Beginning of an LST file with a comment that quotes an error line.")
+
+(ert-deftest gams-mode-test-lst-jump-to-error-quoted-error ()
+  "`gams-lst-jump-to-error' skips an error line quoted in a comment."
+  (with-temp-buffer
+    (insert gams-mode-test--quoted-error-lst
+            "   8  -n = - m;\n"
+            "****  $409\n")
+    (goto-char (point-min))
+    (should (equal (gams-lst-jump-to-error) "409"))
+    (should (looking-at-p "\\$409$"))
+    (should (= (line-beginning-position) (- (point) 6)))))
+
+(ert-deftest gams-mode-test-lst-jump-to-error-only-quoted-error ()
+  "`gams-lst-jump-to-error' returns nil if the only error line is quoted."
+  (with-temp-buffer
+    (insert gams-mode-test--quoted-error-lst)
+    (goto-char 5)
+    (should-not (gams-lst-jump-to-error))
+    (should (= (point) 5))))
+
+(ert-deftest gams-mode-test-lst-jump-to-error-file-nested-include ()
+  "Jump to an error in a nested include file in spite of a quoted error."
+  (let* ((main (gams-mode-test--file "nest-main.gms" "$include nest-1.gms\n"))
+         (inc-1 (gams-mode-test--file "nest-1.gms" "$include nest-2.gms\n"))
+         (inc-2 (gams-mode-test--file "nest-2.gms"
+                                      "parameter m, n;\nm = 10;\n-n = - m;\n")))
+    (unwind-protect
+        (gams-mode-test--with-lst "nest-main.lst"
+            (concat gams-mode-test--quoted-error-lst
+                    "   6  parameter m, n;\n"
+                    "   7  m = 10;\n"
+                    "   8  -n = - m;\n"
+                    "****  $409\n"
+                    "**** LINE      3 INCLUDE     " inc-2 "\n"
+                    "**** LINE      1 INCLUDE     " inc-1 "\n"
+                    "**** LINE      1 INPUT       " main "\n"
+                    "**** 409  Unrecognizable item\n"
+                    "\n**** FILE SUMMARY\n\n"
+                    "Input      " main "\n")
+          (save-window-excursion
+            (switch-to-buffer lst-buf)
+            (gams-lst-jump-to-error-file)
+            (should (eq (current-buffer) (find-buffer-visiting inc-2)))
+            (should (= (line-number-at-pos) 3))))
+      (dolist (file (list main inc-1 inc-2))
+        (let ((buf (find-buffer-visiting file)))
+          (when buf (kill-buffer buf)))))))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here

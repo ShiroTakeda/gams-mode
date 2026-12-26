@@ -8,6 +8,15 @@ Maintainer: Shiro Takeda
 Change logs of GAMS mode.
 ====================================================
 
+Version 8.2
+----------------------------------
+
+* `gams-lst-jump-to-error-file` now jumps to the real error even if a
+  comment in the program quotes an error line such as `****  $140`. It
+  took the quoted line for an error and showed "Error place is not
+  found!". `gams-lst-jump-to-error` now finds error lines only at the
+  beginning of a line, as `gams-lst-view-error` does.
+
 Version 8.1
 ----------------------------------
 

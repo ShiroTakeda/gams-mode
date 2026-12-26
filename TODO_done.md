@@ -328,6 +328,15 @@ Found in group 7 (LXI):
   user has bound to other commands. `gams-mode-key-update` was kept, and sets all
   the keys to the default. Added five ERT tests.
 
+### TODO 31. `gams-lst-jump-to-error-file` stops at an error line quoted in a comment (fixed)
+
+- (Fixed in gams-mode.el, 2026-12-26) The regexp in `gams-lst-jump-to-error`
+  had no `^`, so it matched an indented text such as `****  $140` in a comment of
+  the program in the echo print. `gams-lst-jump-to-error-file` then did not find
+  the `**** LINE` line of the real error, and showed "Error place is not found!".
+  The regexp now matches only at the beginning of a line, as in
+  `gams-lst-view-error`. Added three ERT tests (test/gams-mode-test.el).
+
 <!--
 --------------------
 Local Variables:
