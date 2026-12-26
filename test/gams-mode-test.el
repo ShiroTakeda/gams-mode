@@ -2495,6 +2495,228 @@ mistaken for an item, and the items after the strings are found."
         (let ((buf (find-buffer-visiting file)))
           (when buf (kill-buffer buf)))))))
 
+;;; Jump to the place of an execution error in an include file.
+
+(defun gams-mode-test--file-summary (inclvl &rest rows)
+  "Return an Include File Summary made of ROWS.
+Each row is a list (GLOBAL TYPE PARENT LOCAL FILENAME).  If INCLVL is
+non-nil, add the INCLVL column as GAMS 53 and later do."
+  (let ((seq 0))
+    (concat
+     "GAMS test\nInclude File Summary\n\n\n"
+     "   SEQ   GLOBAL TYPE      PARENT   LOCAL"
+     (if inclvl "  INCLVL" "") "  FILENAME\n\n"
+     (mapconcat
+      (lambda (row)
+        (setq seq (1+ seq))
+        (format "%6d %8d %-10s %5d %7d%s  %s\n"
+                seq (nth 0 row) (nth 1 row) (nth 2 row) (nth 3 row)
+                (if inclvl "       1" "") (nth 4 row)))
+      rows "")
+     "\n\nCOMPILATION TIME     =        0.000 SECONDS\n")))
+
+(defmacro gams-mode-test--with-include-files (files &rest body)
+  "Write FILES, an alist of names and contents, and run BODY.
+The buffers that visit the files are killed afterwards."
+  (declare (indent 1))
+  `(let ((names (mapcar (lambda (ele)
+                          (gams-mode-test--file (car ele) (cdr ele)))
+                        ,files)))
+     (unwind-protect
+         (progn ,@body)
+       (dolist (name names)
+         (let ((buf (find-buffer-visiting name)))
+           (when buf (kill-buffer buf)))))))
+
+(defun gams-mode-test--jump-from (lst-buf regexp &optional via-line)
+  "Call `gams-lst-jump-to-input-file-2' on the line REGEXP of LST-BUF.
+If VIA-LINE is non-nil, call `gams-lst-jump-to-line' first.  Return
+a list of the file name, the line number, and the last message."
+  (let (mess)
+    (save-window-excursion
+      (switch-to-buffer lst-buf)
+      (goto-char (point-min))
+      (re-search-forward regexp)
+      (cl-letf (((symbol-function 'message)
+                 (lambda (fmt &rest args)
+                   (setq mess (and fmt (apply #'format fmt args))))))
+        (when via-line (gams-lst-jump-to-line))
+        (setq mess nil)
+        (gams-lst-jump-to-input-file-2))
+      (list (file-name-nondirectory (buffer-file-name))
+            (line-number-at-pos) mess))))
+
+(defconst gams-mode-test--exec-files
+  '(("exec-main.gms" . "parameter z; z = 0;\n$include exec-1.gms\na = 5/z;\n")
+    ("exec-1.gms" . "b = 1/z;\n$include exec-2.gms\nb = 2/z;\n")
+    ("exec-2.gms" . "* comment\nm = 3/z;"))
+  "A main file and two nested include files.")
+
+(ert-deftest gams-mode-test-lst-create-file-list-inclvl ()
+  "The INCLVL column is not included in the file name."
+  (dolist (inclvl '(nil t))
+    (with-temp-buffer
+      (insert (gams-mode-test--file-summary
+               inclvl '(1 "INPUT" 0 0 "c:\\w\\a.gms")
+               '(7 "INCLUDE" 1 7 "c:\\w\\1 b.gms")))
+      (should (equal (gams-lst-create-file-list)
+                     '(("1" "1" "INPUT" "0" "0" "c:\\w\\a.gms")
+                       ("2" "7" "INCLUDE" "1" "7" "c:\\w\\1 b.gms")))))))
+
+(ert-deftest gams-mode-test-lst-create-file-list-truncated ()
+  "A summary that ends at the end of the buffer does not cause a loop."
+  (with-temp-buffer
+    (insert "Include File Summary\n\n"
+            "   SEQ   GLOBAL TYPE      PARENT   LOCAL  FILENAME\n\n"
+            "     1        1 INPUT          0       0  c:\\w\\a.gms\n"
+            "     2        7 INCLUDE        1       7  c:\\w\\b.gms\n")
+    ;; Signal an error instead of looping forever.
+    (let ((count 0)
+          (func (symbol-function 'gams-buffer-substring)))
+      (cl-letf (((symbol-function 'gams-buffer-substring)
+                 (lambda (&rest args)
+                   (when (> (setq count (1+ count)) 100)
+                     (error "Infinite loop"))
+                   (apply func args))))
+        (should (equal (gams-lst-create-file-list)
+                       '(("1" "1" "INPUT" "0" "0" "c:\\w\\a.gms")
+                         ("2" "7" "INCLUDE" "1" "7" "c:\\w\\b.gms"))))))))
+
+(ert-deftest gams-mode-test-lst-jump-to-include-file ()
+  "Jump to execution errors in the main file and nested include files."
+  (gams-mode-test--with-include-files gams-mode-test--exec-files
+    (dolist (inclvl '(nil t))
+      (gams-mode-test--with-lst "exec-main.lst"
+          (concat "GAMS test\nC o m p i l a t i o n\n\n"
+                  "   1  parameter z; z = 0;\n"
+                  "INCLUDE    " (nth 1 names) "\n"
+                  "   3  b = 1/z;\n"
+                  "INCLUDE    " (nth 2 names) "\n"
+                  "   5  * comment\n   6  m = 3/z;\n"
+                  "   7  b = 2/z;\n   8  a = 5/z;\n"
+                  (gams-mode-test--file-summary
+                   inclvl
+                   (list 1 "INPUT" 0 0 (nth 0 names))
+                   (list 2 "INCLUDE" 1 2 (nth 1 names))
+                   (list 4 "INCLUDE" 2 2 (nth 2 names)))
+                  "E x e c u t i o n\n\n"
+                  (mapconcat
+                   (lambda (n)
+                     (format "**** Exec Error at line %d: division by zero (0)\n"
+                             n))
+                   '(3 6 7 8) ""))
+        (dolist (ele '((3 "exec-1.gms" 1) (6 "exec-2.gms" 2)
+                       (7 "exec-1.gms" 3) (8 "exec-main.gms" 3)))
+          (let ((regexp (format "Error at line %d:" (car ele)))
+                (result (append (cdr ele) '(nil))))
+            ;; From the error line, and from the echo print.
+            (should (equal (gams-mode-test--jump-from lst-buf regexp) result))
+            (should (equal (gams-mode-test--jump-from lst-buf regexp t)
+                           result))))))))
+
+(ert-deftest gams-mode-test-lst-jump-to-include-file-skipped-lines ()
+  "Lines that GAMS skipped or did not print are handled."
+  (gams-mode-test--with-include-files
+      '(("skip-main.gms" . "z = 0;\n$include skip-1.gms\na = 9/z;\n")
+        ("skip-1.gms" . "$ifthen set x\na = 1;\na = 2;\n$endif\na = 3/z;\na = 4/z;\n"))
+    (gams-mode-test--with-lst "skip-main.lst"
+        (concat "GAMS test\n\n   1  z = 0;\n"
+                ;; Lines 2 and 3 of the include file have no number.
+                "   5  a = 3/z;\n   7  a = 9/z;\n"
+                (gams-mode-test--file-summary
+                 t (list 1 "INPUT" 0 0 (nth 0 names))
+                 (list 2 "INCLUDE" 1 2 (nth 1 names)))
+                "**** Exec Error at line 5: division by zero (0)\n"
+                "**** Exec Error at line 6: division by zero (0)\n"
+                "**** Exec Error at line 7: division by zero (0)\n")
+      (should (equal (gams-mode-test--jump-from lst-buf "at line 5:")
+                     '("skip-1.gms" 5 nil)))
+      (should (equal (gams-mode-test--jump-from lst-buf "at line 7:")
+                     '("skip-main.gms" 3 nil)))
+      ;; Line 6 is not in the echo print.  The place is only estimated.
+      (let ((result (gams-mode-test--jump-from lst-buf "at line 6:")))
+        (should (equal (car result) "skip-1.gms"))
+        (should (string-match-p "could not be checked" (nth 2 result)))))))
+
+(ert-deftest gams-mode-test-lst-file-candidates-other-types ()
+  "CALL and EXIT in the summary show the line number in the parent."
+  (gams-mode-test--with-include-files
+      '(("type-main.gms" . "1\n2\n3\n4\n5\n6\n7\n8\n")
+        ("type-bat.gms" . "x\n$exit\nx\nx\n"))
+    (let ((file-list
+           (list (list "1" "1" "INPUT" "0" "0" (nth 0 names))
+                 (list "2" "4" "CALL" "1" "3" "echo hi")
+                 (list "3" "6" "BATINCLUDE" "1" "5" (nth 1 names))
+                 (list "4" "8" "EXIT" "3" "2" (nth 1 names)))))
+      (dolist (ele '((5 "type-main.gms" 4) (7 "type-bat.gms" 1)
+                     (9 "type-main.gms" 6)))
+        (let ((place (gams--lst-locate-program-line (car ele) nil file-list)))
+          (should (equal (list (file-name-nondirectory (nth 0 place))
+                               (nth 1 place))
+                         (cdr ele))))))))
+
+(ert-deftest gams-mode-test-lst-jump-to-include-file-missing ()
+  "If the include file does not exist, stay in the LST buffer."
+  (gams-mode-test--with-include-files '(("miss-main.gms" . "$include x.gms\n"))
+    (gams-mode-test--with-lst "miss-main.lst"
+        (concat "GAMS test\n\n   2  a = 3/z;\n"
+                (gams-mode-test--file-summary
+                 t (list 1 "INPUT" 0 0 (nth 0 names))
+                 (list 1 "INCLUDE" 1 1 (gams-mode-test--file "miss-x.gms")))
+                "**** Exec Error at line 2: division by zero (0)\n")
+      (let ((result (gams-mode-test--jump-from lst-buf "at line 2:")))
+        (should (equal (car result) "miss-main.lst"))
+        (should (string-match-p "does not exist" (nth 2 result)))))))
+
+(ert-deftest gams-mode-test-lst-jump-to-input-file-2-no-summary ()
+  "Without the Include File Summary, search the input file."
+  (gams-mode-test--with-include-files
+      '(("nosum.gms" . "z = 0;\n$offlisting\na = 1/z;\n$onlisting\na = 2/z;\n"))
+    (gams-mode-test--with-lst "nosum.lst"
+        (concat "GAMS test\n\n   1  z = 0;\n   5  a = 2/z;\n\n"
+                "COMPILATION TIME     =        0.000 SECONDS\n"
+                "**** Exec Error at line 3: division by zero (0)\n"
+                "**** Exec Error at line 5: division by zero (0)\n"
+                "\n**** FILE SUMMARY\n\nInput      " (car names) "\n")
+      (should (equal (gams-mode-test--jump-from lst-buf "at line 5:" t)
+                     '("nosum.gms" 5 nil)))
+      (should (equal (gams-mode-test--jump-from lst-buf "at line 5:")
+                     '("nosum.gms" 5 nil)))
+      ;; Line 3 is not in the echo print.
+      (should (equal (butlast (gams-mode-test--jump-from
+                               lst-buf "at line 3:"))
+                     '("nosum.gms" 3)))))
+  ;; Lines 3 and 4 have no line number, because GAMS skipped them.
+  (gams-mode-test--with-include-files
+      '(("nosum-2.gms" . "z = 0;\n$ifthen set x\na = 1;\na = 2;\n$endif\na = 3/z;\n"))
+    (gams-mode-test--with-lst "nosum-2.lst"
+        (concat "GAMS test\n\n   1  z = 0;\n   4  a = 3/z;\n\n"
+                "COMPILATION TIME     =        0.000 SECONDS\n"
+                "**** Exec Error at line 4: division by zero (0)\n"
+                "\n**** FILE SUMMARY\n\nInput      " (car names) "\n")
+      (should (equal (gams-mode-test--jump-from lst-buf "at line 4:" t)
+                     '("nosum-2.gms" 6 nil))))))
+
+(ert-deftest gams-mode-test-lst-jump-to-line-exact-number ()
+  "`gams-lst-jump-to-line' finds only the line with the same number."
+  (with-temp-buffer
+    (insert "GAMS test\n\n"
+            "           105  quoted in a comment\n"
+            "1050  a = 0;\n 105  a = 1/z;\n\n"
+            "COMPILATION TIME     =        0.000 SECONDS\n"
+            "   7  not a program line\n"
+            "**** Exec Error at line 105: division by zero (0)\n"
+            "**** Exec Error at line 7: division by zero (0)\n")
+    (goto-char (point-min))
+    (search-forward "at line 105")
+    (gams-lst-jump-to-line)
+    (should (looking-at-p " 105  a = 1/z;"))
+    ;; Do not move if the line is not in the echo print.
+    (search-forward "at line 7")
+    (let ((pos (point)))
+      (gams-lst-jump-to-line)
+      (should (= (point) pos)))))
+
 (provide 'gams-mode-test)
 
 ;;; gams-mode-test.el ends here

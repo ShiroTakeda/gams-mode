@@ -5,7 +5,7 @@
 ;; Maintainer: Shiro Takeda
 ;; Copyright (C) 2001-2026 Shiro Takeda
 ;; First Created: Sun Aug 19, 2001 12:48 PM
-;; Version: 8.1
+;; Version: 8.2
 ;; Package-Requires: ((emacs "27.1"))
 ;; Keywords: languages, tools, GAMS
 ;; URL: https://github.com/ShiroTakeda/gams-mode
@@ -85,7 +85,7 @@
 ;;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(defconst gams-mode-version "8.1"
+(defconst gams-mode-version "8.2"
   "Version of GAMS mode.")
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -6782,14 +6782,180 @@ visited yet."
         (find-file file-gms)))
     (recenter)))
 
-(defun gams-lst-jump-to-input-file-2 ()
-  "Jump to the place in the input file that matches the current line.
+(defun gams--lst-compilation-end ()
+  "Return the end position of the echo print in the LST buffer.
+The echo print is followed by the Include File Summary, the
+compilation time, or the output of the execution."
+  (save-excursion
+    (goto-char (point-min))
+    (if (re-search-forward
+         "^\\(Include File Summary\\|COMPILATION TIME\\|E x e c u t i o n\\)"
+         nil t)
+        (match-beginning 0)
+      (point-max))))
+
+(defun gams--lst-find-program-line (line)
+  "Return the position of the program line LINE in the echo print.
+LINE is a line number in the LST file.  Return nil if the line is
+not shown, for example because of $offlisting.  Text in comments is
+indented by six columns, so a number in it is not taken for a line
+number."
+  (let ((end (gams--lst-compilation-end)))
+    (save-excursion
+      (goto-char (point-min))
+      (when (re-search-forward (format "^ \\{0,3\\}%d  " line) end t)
+        (match-beginning 0)))))
+
+(defun gams--lst-current-program-line ()
+  "Return the program line number that the current line refers to.
+It is the number of a line of the echo print, or N in a line that
+contains \"at line N\".  Return nil if there is no such number."
+  (save-excursion
+    (beginning-of-line)
+    (cond
+     ((and (< (point) (gams--lst-compilation-end))
+           (looking-at " \\{0,3\\}\\([0-9]+\\)  "))
+      (string-to-number (match-string 1)))
+     ((re-search-forward "at line \\([0-9]+\\)" (line-end-position) t)
+      (string-to-number (match-string 1))))))
+
+(defun gams--lst-program-line-text (pos)
+  "Return the program text of the echo print line at POS."
+  (save-excursion
+    (goto-char pos)
+    (looking-at " *[0-9]+  ")
+    (gams-buffer-substring (match-end 0) (line-end-position))))
+
+(defun gams--lst-existing-file (file)
+  "Return the name of an existing file for FILE, or nil.
+Try FILE, its name converted by `gams-convert-filename-gnupack', and
+the file with the same name in `default-directory'."
+  (let ((converted (gams-convert-filename-gnupack file))
+        (local (expand-file-name
+                (file-name-nondirectory
+                 (replace-regexp-in-string "\\\\" "/" file)))))
+    (cond ((file-exists-p file) file)
+          ((file-exists-p converted) converted)
+          ((file-regular-p local) local))))
+
+(defun gams--file-lines (file)
+  "Return the list of the lines of FILE.
+If FILE is visited, the lines are taken from its buffer."
+  (let* ((buf (find-buffer-visiting file))
+         (text (if buf
+                   (with-current-buffer buf
+                     (save-restriction
+                       (widen)
+                       (buffer-substring-no-properties
+                        (point-min) (point-max))))
+                 (with-temp-buffer
+                   (insert-file-contents file)
+                   (buffer-string)))))
+    (split-string (replace-regexp-in-string "\n\\'" "" text) "\n")))
+
+(defun gams--lst-file-candidates (line file-list)
+  "Return the places that the program line LINE may come from.
+FILE-LIST is the list returned by `gams-lst-create-file-list'.  Each
+element of the value is a list (FILE LOCAL LINES), where LOCAL is the
+estimated line number in FILE and LINES is the list of the lines of
+FILE.  The innermost include file comes first, and the files that
+include it follow.  If a file does not exist, its LINES is nil and
+the list ends there."
+  (let (entry type offset local candidates)
+    ;; The last entry above LINE.  The line of $include itself belongs to
+    ;; the parent file.
+    (dolist (ele file-list)
+      (when (or (null entry) (< (string-to-number (nth 1 ele)) line))
+        (setq entry ele)))
+    (setq type (nth 2 entry)
+          offset (- line (string-to-number (nth 1 entry))))
+    (cond
+     ((equal type "INPUT") (setq local (1+ offset)))
+     ((string-match-p "INCLUDE\\'" type) (setq local offset))
+     (t
+      ;; GDXIN, CALL and so on are not include files, but show the line
+      ;; number in the parent file.
+      (setq local (+ (string-to-number (nth 4 entry)) offset))
+      (let ((parent (assoc (nth 3 entry) file-list)))
+        ;; After EXIT, GAMS returns to the file that includes the parent.
+        (when (and parent (equal type "EXIT"))
+          (setq local (+ (string-to-number (nth 4 parent)) offset)
+                parent (assoc (nth 3 parent) file-list)))
+        (setq entry parent))))
+    (while entry
+      (let* ((name (replace-regexp-in-string "\\`[.]+" "" (nth 5 entry)))
+             (file (gams--lst-existing-file name))
+             (lines (and file (gams--file-lines file))))
+        (push (list (or file name) local lines) candidates)
+        ;; Lines after the end of the file belong to the parent file.
+        (setq local (+ (string-to-number (nth 4 entry))
+                       (max 0 (- local (length lines))))
+              entry (and lines (assoc (nth 3 entry) file-list)))))
+    (nreverse candidates)))
+
+(defun gams--lst-locate-program-line (line text file-list)
+  "Return the place in the program files of the program line LINE.
+TEXT is the text of the line in the echo print, or nil if it is not
+shown.  FILE-LIST is the list returned by `gams-lst-create-file-list'.
+
+The value is a list (FILE LOCAL VERIFIED).  VERIFIED is non-nil if
+line LOCAL of FILE is the same as TEXT except for spaces.  The line
+number calculated from FILE-LIST is not exact if GAMS skipped lines,
+for example with $goto or $ifthen, so the nearest line that is the
+same as TEXT is used if the calculated line is different.  If there
+is no such line, the calculated place is returned."
+  (let* ((candidates (gams--lst-file-candidates line file-list))
+         (normalize (lambda (str)
+                      (mapconcat #'identity
+                                 (split-string str "[ \t\r]+" t) " ")))
+         (text (and text (funcall normalize text)))
+         (rest candidates)
+         estimate best best-distance)
+    ;; The first file that has the calculated line, or the last file.
+    (while (and (cdr rest)
+                (> (nth 1 (car rest)) (length (nth 2 (car rest)))))
+      (setq rest (cdr rest)))
+    (setq estimate (car rest))
+    (when text
+      (if (equal text (funcall normalize
+                               (or (nth (1- (nth 1 estimate))
+                                        (nth 2 estimate))
+                                   "")))
+          (setq best (list (nth 0 estimate) (nth 1 estimate) t))
+        (dolist (ele candidates)
+          (let ((num 0))
+            (dolist (str (nth 2 ele))
+              (setq num (1+ num))
+              (let ((distance (abs (- num (nth 1 ele)))))
+                (when (and (or (null best) (< distance best-distance))
+                           (equal text (funcall normalize str)))
+                  (setq best (list (nth 0 ele) num t)
+                        best-distance distance))))))))
+    (or best
+        (and estimate (list (nth 0 estimate) (nth 1 estimate) nil)))))
+
+(defun gams--lst-visit-place (place)
+  "Visit PLACE, a list (FILE LOCAL VERIFIED).
+See `gams--lst-locate-program-line'."
+  (let ((file (nth 0 place)))
+    (if (not (file-exists-p file))
+        (message "The file `%s' does not exist!" file)
+      (if (find-buffer-visiting file)
+          (switch-to-buffer (find-buffer-visiting file))
+        (find-file file))
+      (widen)
+      (goto-char (point-min))
+      (forward-line (1- (nth 1 place)))
+      (unless (nth 2 place)
+        (message "The line may be different, because it could not be checked with the LST file.")))))
+
+(defun gams--lst-search-input-file ()
+  "Search the input file for the program lines at the current line.
 Take up to four program lines of the echo print that end at the
 current line, and search for them in the input file (see
 `gams-lst-save-error-string').  If they are not found, the point in
-the input file buffer is not changed.  This is useful after
-\\[gams-lst-jump-to-line]."
-  (interactive)
+the input file buffer is not changed.  Return non-nil if they are
+found."
   (let ((file-gms (gams-lst-get-input-filename))
         fl-open string point-here err-gms)
     (forward-line 1)
@@ -6816,7 +6982,51 @@ the input file buffer is not changed.  This is useful after
         (when (setq err-gms (gams-lst-search-error-place-in-gms string))
           (setq point-here err-gms)))
       (goto-char point-here)
-      (beginning-of-line))))
+      (beginning-of-line)
+      err-gms)))
+
+(defun gams-lst-jump-to-input-file-2 ()
+  "Jump to the place in the program file that matches the current line.
+The current line must be a program line in the echo print, or a line
+that contains \"at line N\" such as
+
+**** Exec Error at line 32: division by zero (0)
+
+If the LST file has the Include File Summary, find the file and the
+line from it, so that the place may be in an include file.  If the
+line cannot be checked with the echo print, a message tells that the
+place is estimated.
+
+If there is no Include File Summary, find the line in the input file.
+If the line with the same number is different, take up to four
+program lines of the echo print that end at the line, and search for
+them (see `gams-lst-save-error-string').  If the place is not found,
+the point in the input file buffer is not changed."
+  (interactive)
+  (let* ((line (gams--lst-current-program-line))
+         (pos (and line (gams--lst-find-program-line line)))
+         (text (and pos (gams--lst-program-line-text pos)))
+         (file-list (and line (gams-lst-create-file-list)))
+         (input-file (and line (null file-list)
+                          (gams-lst-get-input-filename)))
+         place)
+    (cond
+     (file-list
+      (gams--lst-visit-place
+       (gams--lst-locate-program-line line text file-list)))
+     (input-file
+      ;; GAMS does not print the summary if there are no include files or
+      ;; $offinclude is used.
+      (setq place (gams--lst-locate-program-line
+                   line text (list (list "1" "1" "INPUT" "0" "0" input-file))))
+      (if (or (null pos)
+              (and (nth 2 place) (= (nth 1 place) line)))
+          (gams--lst-visit-place place)
+        (goto-char pos)
+        (when (and (not (gams--lst-search-input-file))
+                   (nth 2 place))
+          (gams--lst-visit-place place))))
+     (t (gams--lst-search-input-file)))))
 
 (defun gams-lst-jump-item (item &optional flag)
   "Jump to the next ITEM in the LST buffer.
@@ -6988,27 +7198,28 @@ If you execute this command on a line like
 
 you jump to line 32 of the echo print.  Then
 \\[gams-lst-jump-to-input-file-2] jumps to the same place in the
-input file."
+program file.  If the line is not shown in the echo print, the
+cursor is not moved."
   (interactive)
   (let ((cur-point (point))
         (end-point (line-end-position))
-        line-num)
+        line-num line-pos)
     ;;  Get the line number.
     (beginning-of-line)
     (if (re-search-forward "at line \\([0-9]+\\)" end-point t)
         (progn
-          (setq line-num
-                (concat "^[ ]*"
-                        (gams-buffer-substring
-                         (match-beginning 1)
-                         (match-end 1))))
-          ;; Go to the beginning of the buffer
-          (goto-char (point-min))
+          (setq line-num (string-to-number
+                          (gams-buffer-substring
+                           (match-beginning 1)
+                           (match-end 1))))
           ;; Search line.
-          (re-search-forward line-num nil t)
-          (beginning-of-line)
-          (message "If you want to jump to the GMS file, push `%s'."
-                   gams-lk-4))
+          (setq line-pos (gams--lst-find-program-line line-num))
+          (goto-char (or line-pos cur-point))
+          (if line-pos
+              (message "If you want to jump to the GMS file, push `%s'."
+                       gams-lk-4)
+            (message "Line %d is not shown in the LST file.  Push `%s' to jump to the GMS file."
+                     line-num gams-lk-4)))
       (goto-char cur-point)
       (message (concat "This command is valid only "
                        "if the cursor is on a line with line number!")))))
@@ -7433,7 +7644,7 @@ on the following lines is joined."
   (let (f-alist
         col-fn v-seq
         v-gol v-type v-pare
-        v-loc v-fname f-info f-info-prev co-nest)
+        v-loc v-fname f-info f-info-prev co-nest inclvl)
     (save-excursion
       (goto-char (point-min))
       (while (re-search-forward "^Include File Summary" nil t)
@@ -7443,10 +7654,14 @@ on the following lines is joined."
         (re-search-forward "FILENAME\n" nil t)
         (goto-char (match-beginning 0))
         (setq col-fn (current-column))
+        ;; New versions of GAMS have the INCLVL column before FILENAME.
+        (setq inclvl (save-excursion
+                       (beginning-of-line)
+                       (looking-at-p ".*[ \t]INCLVL[ \t]")))
         (forward-line 2)
         (catch 'found
           (while t
-            (when (looking-at "[ \t\]*[\n\f]+")
+            (when (or (eobp) (looking-at "[ \t\]*[\n\f]+"))
               (setq f-info-prev (append f-info-prev (list v-fname)))
               (when f-alist
                 (setq f-alist (cons f-info-prev f-alist)))
@@ -7469,6 +7684,8 @@ on the following lines is joined."
                   (when v-fname
                     (setq f-alist (cons f-info-prev f-alist)))
                   (setq f-info-prev f-info)
+                  (when (and inclvl (looking-at "[0-9]+[ \t]+"))
+                    (goto-char (match-end 0)))
                   (setq co-nest 0)
                   (when (looking-at "[.]+")
                     (setq co-nest (length (gams-buffer-substring (match-beginning 0)

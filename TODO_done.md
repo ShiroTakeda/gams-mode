@@ -337,6 +337,23 @@ Found in group 7 (LXI):
   The regexp now matches only at the beginning of a line, as in
   `gams-lst-view-error`. Added three ERT tests (test/gams-mode-test.el).
 
+### TODO 32. Jump to execution errors in include files (fixed)
+
+- (Fixed in gams-mode.el, 2026-12-26) `gams-lst-jump-to-input-file-2`
+  searched only the main input file. It now finds the file and the line from the
+  Include File Summary, so it can jump to a place in an include file. It also
+  works on a line such as `**** Exec Error at line N`.
+- (Fixed in gams-mode.el, 2026-12-26) `gams-lst-create-file-list` put the
+  INCLVL column of GAMS 53 and later into the file name, and looped forever if the
+  LST file ended in the middle of the table.
+- (Fixed in gams-mode.el, 2026-12-26) `gams-lst-jump-to-line` matched numbers
+  in comments and longer numbers that start with the same digits, and moved to
+  the beginning of the buffer if the line was not in the LST file.
+- Added eight ERT tests (test/gams-mode-test.el).
+- Remaining limitation: if GAMS skipped lines in the file and the line cannot be
+  compared with the echo print ($offlisting, or `%v%` replaced by its value), the
+  file is correct but the line is only estimated. A message tells this.
+
 <!--
 --------------------
 Local Variables:

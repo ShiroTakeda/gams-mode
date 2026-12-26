@@ -16,6 +16,20 @@ Version 8.2
   took the quoted line for an error and showed "Error place is not
   found!". `gams-lst-jump-to-error` now finds error lines only at the
   beginning of a line, as `gams-lst-view-error` does.
+* `gams-lst-jump-to-input-file-2` (`b` in GAMS-LST mode) can now jump to
+  an execution error in an include file. It finds the file and the line
+  from the Include File Summary of the LST file. It searched only the
+  main input file. It also works directly on a line such as
+  `**** Exec Error at line 32`. If the line cannot be checked with the
+  LST file, a message tells that it may be different.
+* `gams-lst-jump-to-line` no longer jumps to a number in a comment or to
+  a longer number that starts with the same digits. If the line is not
+  shown in the LST file, it now shows a message and does not move the
+  cursor.
+* `gams-lst-file-summary` can now open files with the LST files of GAMS
+  53 and later, which have the new column INCLVL. The column was taken
+  for a part of the file name. An LST file that ends in the middle of
+  the table no longer causes an infinite loop.
 
 Version 8.1
 ----------------------------------
