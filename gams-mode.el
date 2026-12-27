@@ -61,6 +61,7 @@
 (defvar w32-quote-process-args)
 (defvar compilation-error-regexp-alist)  ; From compile
 (defvar compilation-error-regexp-alist-alist)  ; From compile
+(defvar compilation-filter-start)  ; From compile
 (declare-function browse-url-file-url "browse-url" (file))
 (declare-function compilation-filter "compile" (proc string))
 
@@ -4155,18 +4156,22 @@ STATE is the event description supplied to the process sentinel."
 ;; Error detection in process buffer using compile mode
 (defun gams-process--message-regexp (message-regexp)
   "Match a GAMS log line whose message matches MESSAGE-REGEXP.
-Skip nesting markers and the optional IDE=1 suffix.  Groups 1 and 2
-capture the file name (which may contain spaces) and line number."
+Groups 1 and 2 capture the file name and line number, preferably from
+an IDE=1 [FIL:...] marker, otherwise from the log line's prefix.
+Group 3 captures a positive column number from the marker, if available."
   (concat "^--- +\\(?:>+ +\\)?\\(?:\\.+ +\\)*"
-          "\\(.+\\)(\\([0-9]+\\)) +" message-regexp
-          "\\(?:\\[FIL:.*\\]\\)?$"))
+          "\\(?:.+([0-9]+) +" message-regexp
+          " *\\[FIL:\"\\(?1:[^\"\n]+\\)\",\\(?2:[0-9]+\\),"
+          "\\(?:0\\|\\(?3:[1-9][0-9]*\\)\\)\\]"
+          "\\|\\(?1:.+\\)(\\(?2:[0-9]+\\)) +" message-regexp
+          "\\(?: *\\[FIL:.*\\]\\)?\\)$"))
 
 (defvar gams-process-error-regexp
-  (list (gams-process--message-regexp ".*Errors?") 1 2)
+  (list (gams-process--message-regexp ".*Errors?") 1 2 3)
   "Compilation matcher for errors in the GAMS process buffer.")
 
 (defvar gams-process-note-regexp
-  (list (gams-process--message-regexp "[0-9]+ Mb\\(?: +[0-9]+ secs\\)?") 1 2 nil 0)
+  (list (gams-process--message-regexp "[0-9]+ Mb\\(?: +[0-9]+ secs\\)?") 1 2 3 0)
   "Compilation matcher for GAMS memory and timing notes.")
 
 ;; `gams-error' and `gams-note' distinguish errors from memory/timing notes.
@@ -4198,6 +4203,31 @@ that the change takes effect."
   :set #'gams--set-compilation-matchers
   :initialize #'custom-initialize-reset
   :group 'gams)
+
+(defun gams--hide-ide-markers ()
+  "Hide GAMS FIL, ERR, and LST markers in newly inserted compilation output."
+  (when (or (derived-mode-p 'gams-ps-mode)
+            (and gams-enable-compilation-matchers
+                 (derived-mode-p 'compilation-mode)))
+    (let ((end (point))
+          (case-fold-search nil))
+      (save-excursion
+        (save-match-data
+          ;; A marker may start in one process chunk and end in the next.
+          (goto-char compilation-filter-start)
+          (beginning-of-line)
+          (remove-overlays (point) end 'invisible 'gams-ide-marker)
+          (while (re-search-forward
+                  (concat "\\[\\(?:\\(?:FIL\\|ERR\\):\"[^\"\n]*\",-?[0-9]+,-?[0-9]+"
+                          "\\|LST:-?[0-9]+\\)\\]")
+                  end t)
+            (add-to-invisibility-spec 'gams-ide-marker)
+            (let ((overlay (make-overlay (match-beginning 0) (match-end 0))))
+              (overlay-put overlay 'invisible 'gams-ide-marker)
+              (overlay-put overlay 'evaporate t))))))))
+
+(with-eval-after-load 'compile
+  (add-hook 'compilation-filter-hook #'gams--hide-ide-markers))
 
 (defun gams-process-error-exist-p ()
   "Return non-nil if the GAMS process in the current buffer ended with errors.

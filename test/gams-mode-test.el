@@ -2105,15 +2105,75 @@ GUI frames send `S-tab', and terminals send `backtab'."
 
 (ert-deftest gams-mode-test-process-error-regexp ()
   "Errors are found in the log with and without the option IDE=1."
-  (dolist (case '(("--- err.gms(2) 3 Mb 1 Error" "err.gms" "2")
-                  ("--- a b.gms(3) 3 Mb 2 Errors" "a b.gms" "3")
-                  ("--- err.gms(2) 3 Mb 1 Error[FIL:\"C:\\my (x86)\\err.gms\",2,0]"
-                   "err.gms" "2")
-                  ("--- err.gms(3) 3 Mb[FIL:\"C:\\x\\err.gms\",3,0]" nil nil)))
+  (dolist (case '(("--- err.gms(2) 3 Mb 1 Error" "err.gms" "2" nil)
+                  ("--- a b.gms(3) 3 Mb 2 Errors" "a b.gms" "3" nil)
+                  ("--- > . err.gms(2) 3 Mb 1 Error[FIL:\"C:\\my (x86)\\err.gms\",7,0]"
+                   "C:\\my (x86)\\err.gms" "7" nil)
+                  ("--- err.gms(3) 3 Mb[FIL:\"C:\\x\\err.gms\",3,0]")))
     (should (equal (and (string-match (car gams-process-error-regexp) (car case))
                         (list (match-string 1 (car case))
-                              (match-string 2 (car case))))
-                   (and (nth 1 case) (cdr case))))))
+                              (match-string 2 (car case))
+                              (match-string 3 (car case))))
+                   (cdr case)))))
+
+(ert-deftest gams-mode-test-process-compilation-location ()
+  "Compilation mode uses the locations in GAMS IDE markers."
+  (require 'compile)
+  (dolist (case '(("3 Mb 1 Error" 2)
+                  ("3 Mb 1 secs" 0)))
+    (with-temp-buffer
+      (compilation-mode)
+      (let ((inhibit-read-only t)
+            (compilation-first-column 1))
+        (insert (format "--- model.gms(2) %s[FIL:\"/tmp/my model.inc\",7,12]\n"
+                        (car case)))
+        (compilation-parse-errors (point-min) (point-max) 'gams-error 'gams-note))
+      (let* ((message (get-text-property (point-min) 'compilation-message))
+             (loc (compilation--message->loc message))
+             (file (compilation--loc->file-struct loc)))
+        (should (equal (car (compilation--file-struct->file-spec file))
+                       "/tmp/my model.inc"))
+        (should (= (compilation--loc->line loc) 7))
+        (should (= (compilation--loc->col loc) 12))
+        (should (= (compilation--message->type message) (cadr case)))))))
+
+(ert-deftest gams-mode-test-hide-ide-markers ()
+  "Hide GAMS markers in streamed output without affecting source locations."
+  (require 'compile)
+  (dolist (case '((gams-ps-mode nil t)
+                  (compilation-mode t t)
+                  (compilation-mode nil nil)))
+    (with-temp-buffer
+      (let ((gams-enable-compilation-matchers (nth 1 case))
+            (hidden (nth 2 case)))
+        (funcall (car case))
+        (let ((proc (make-pipe-process :name "gams-marker-test"
+                                       :buffer (current-buffer) :noquery t)))
+          (unwind-protect
+              (progn
+                (compilation-filter proc "--- model.gms(2) 3 Mb 1 Error[FIL:\"/tmp/my ")
+                (compilation-filter proc (concat
+                                          "[model].inc\",7,12]\n"
+                                          "*** Error 140[ERR:\"/tmp/my [model].inc\",7,12][LST:9]\n"))
+                (goto-char (point-min))
+                (dolist (marker '("[FIL:\"/tmp/my [model].inc\",7,12]"
+                                  "[ERR:\"/tmp/my [model].inc\",7,12]"
+                                  "[LST:9]"))
+                  (should (search-forward marker nil t))
+                  (should (eq (invisible-p (match-beginning 0)) hidden))
+                  (should (eq (invisible-p (1- (point))) hidden))
+                  (when (eolp)
+                    (should-not (invisible-p (point)))))
+                (let ((inhibit-read-only t))
+                  (compilation-parse-errors (point-min) (point-max) 'gams-error))
+                (let* ((message (get-text-property (point-min) 'compilation-message))
+                       (loc (compilation--message->loc message))
+                       (file (compilation--loc->file-struct loc)))
+                  (should (equal (car (compilation--file-struct->file-spec file))
+                                 "/tmp/my [model].inc"))
+                  (should (= (compilation--loc->line loc) 7))
+                  (should (= (compilation--loc->col loc) 12))))
+            (delete-process proc)))))))
 
 ;;; The default symbols of inline comments (TODO 24).
 
