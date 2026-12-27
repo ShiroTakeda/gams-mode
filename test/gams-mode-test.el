@@ -114,6 +114,33 @@ so undo is enabled in it."
   (let ((shell-file-name "/bin/bash"))
     (should-not (gams-command-dos-shell-p))))
 
+(ert-deftest gams-mode-test-start-processor-ide-default ()
+  "Supply IDE=1 before user options, but leave file commands alone."
+  (with-temp-buffer
+    (setq buffer-file-name "/tmp/model.gms")
+    (let ((gams-lst-file nil)
+          (gams-process-command-option "lo=3")
+          options builtin command)
+      (cl-letf (((symbol-function 'gams--confirm-kill-running-process) #'ignore)
+                ((symbol-function 'gams-set-lst-filename) #'ignore)
+                ((symbol-function 'basic-save-buffer) #'ignore)
+                ((symbol-function 'gams-command-dos-shell-p) #'ignore)
+                ((symbol-function 'gams-get-builtin) (lambda (_) builtin))
+                ((symbol-function 'gams-opt-return-option)
+                 (lambda (&optional executable)
+                   (if executable "gams" (or options gams-process-command-option))))
+                ((symbol-function 'gams-start-process-other-window)
+                 (lambda (arg) (setq command arg))))
+        (gams-start-processor)
+        (should (equal command "gams 'model.gms' IDE=1 lo=3"))
+        (should (equal gams-process-command-option "lo=3"))
+        (setq options "lo=2 IDE=0")
+        (gams-start-processor)
+        (should (equal command "gams 'model.gms' IDE=1 lo=2 IDE=0"))
+        (setq builtin "make model")
+        (gams-start-processor)
+        (should (equal command "make model"))))))
+
 ;;;; User data file.
 
 (ert-deftest gams-mode-test-check-user-data-value ()

@@ -257,9 +257,8 @@
 
 ;;;; Setting for GAMS-LXI mode.
 ;;
-;; GAMS-LXI mode needs the LXI file, which GAMS creates if it is run with the
-;; option IDE=1.
-;; (setq gams-process-command-option "logOption=3 pageWidth=100 IDE=1")
+;; GAMS mode normally passes IDE=1, so GAMS creates the LXI file without
+;; any extra settings.
 
 ;;;; Hook settings.  For example,
 ;;

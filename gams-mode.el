@@ -149,8 +149,9 @@ To be able to jump to errors from the process buffer, it is necessary to
 use logLine=1 (ll=1) or logLine=2 (the default).  With logLine=0, this
 feature is not available.
 
-To use GAMS-LXI mode (`gams-lxi'), add IDE=1, which makes GAMS create
-the LXI file.  You can also add it with `gams-option'.
+GAMS mode adds IDE=1 before these options when it builds the command,
+so GAMS writes IDE log markers and creates the LXI file for `gams-lxi'.
+Use IDE=0 here or in `gams-option' to override that default.
 
 For the details of GAMS command line options, see the following page:
 https://www.gams.com/latest/docs/UG_GamsCall.html#UG_GamsCall_ListOfCommandLineParameters"
@@ -4460,8 +4461,9 @@ If ASK is non-nil, you can edit command line."
             (or
              ;; if built-in processor specified, use it
              (and builtin (gams-get-builtin builtin))
+             ;; A later IDE setting in the user options overrides this default.
              (concat (gams-opt-return-option t) " "
-                     fname " "
+                     fname " IDE=1 "
                      (gams-opt-return-option)
                      out-opt)))
       (basic-save-buffer)
@@ -16430,10 +16432,9 @@ equations in the solution, and the equation and column listings in the
 LST file as trees.  If the GAMS-LXI buffer is up to date, just switch
 to it.
 
-The items are read from the LXI file, which GAMS creates if it is run
-with the option IDE=1.  Add the option to `gams-process-command-option'
-or with `gams-option'.  If there is no LXI file or it is older than the
-LST file, only a message is shown.
+The items are read from the LXI file, which GAMS creates when run with
+IDE=1.  GAMS mode normally supplies this option.  If there is no LXI
+file or it is older than the LST file, only a message is shown.
 
 For the details of GAMS-LXI mode, see the file gams-lxi-sample.gms in
 the sample_gams_code directory of the GitHub repository."
