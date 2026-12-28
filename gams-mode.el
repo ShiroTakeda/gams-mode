@@ -3213,17 +3213,8 @@ The following commands are available in GAMS mode:
   (setq fill-prefix "\t\t")
   (mapc
    'make-local-variable
-   '(fill-column
-     fill-prefix
-     paragraph-start
-     indent-line-function
+   '(indent-line-function
      comment-start
-     comment-start-skip
-     comment-column
-     company-backends
-     completion-at-point-functions
-     completion-ignore-case
-     font-lock-mark-block-function
      gams-comment-prefix
      gams-eolcom-symbol
      gams-inlinecom-symbol-start
@@ -3235,7 +3226,6 @@ The following commands are available in GAMS mode:
      gams-id-structure-light
      gams-id-list-for-completion
      gams-file-structure
-     comment-indent-function
      gams-invisible-exist-p
      gams-invisible-areas-list
      gams-lxi-buffer
@@ -3244,37 +3234,32 @@ The following commands are available in GAMS mode:
      gams-file-list
      gams-master-file
      gams-st-solve-model-default
-     gams-highlighted-keywords-in-comment-regexp
      gams-mode-line-displayed-p))
   ;; Variables.
-  (setq fill-column gams-fill-column
-        fill-prefix gams-fill-prefix
-        paragraph-start gams-paragraph-start
-        comment-indent-function 'comment-indent-default
-        comment-column gams-comment-column
-        comment-end ""
-        comment-start-skip (concat "^[" gams-comment-prefix "]+[ \t]*")
-	company-backends gams-company-backends
-	completion-at-point-functions '(gams-completion-at-point)
-	completion-ignore-case t)
+  (setq-local fill-column gams-fill-column
+              fill-prefix gams-fill-prefix
+              paragraph-start gams-paragraph-start
+              comment-indent-function 'comment-indent-default
+              comment-column gams-comment-column)
+  (setq comment-end "")
+  (setq-local comment-start-skip (concat "^[" gams-comment-prefix "]+[ \t]*")
+              company-backends gams-company-backends
+              completion-at-point-functions '(gams-completion-at-point)
+              completion-ignore-case t)
   ;; Various setting.
   (gams-init-setting)
   (gams-set-lst-filename)
   (gams-set-master-filename)
 
-  (mapc
-   'make-local-variable
-   '(outline-regexp))
-  (setq outline-regexp gams-outline-regexp)
+  (setq-local outline-regexp gams-outline-regexp)
 
-  (setq gams-highlighted-keywords-in-comment-regexp
-        (gams-regexp-opt gams-highlighted-keywords-in-comment))
+  (setq-local gams-highlighted-keywords-in-comment-regexp
+              (gams-regexp-opt gams-highlighted-keywords-in-comment))
 
   ;; Setting for font-lock.
-  (make-local-variable 'font-lock-defaults)
   (gams-update-font-lock-keywords "g" gams-font-lock-level)
-  (setq font-lock-defaults '(gams-font-lock-keywords t t))
-  (setq font-lock-mark-block-function 'gams-font-lock-mark-block-function)
+  (setq-local font-lock-defaults '(gams-font-lock-keywords t t)
+              font-lock-mark-block-function 'gams-font-lock-mark-block-function)
   ;; Local variables to store window configurations.
   (make-local-variable 'gams-temp-window)
   (when gams-display-small-logo
@@ -4311,7 +4296,7 @@ COMMAND is command line string."
     (setq gams-ps-compile-start-time
           (string-to-number (format-time-string "%s")))
     (goto-char (point-max))
-    (set (make-local-variable 'gams-process-command-name) "execute")
+    (setq-local gams-process-command-name "execute")
     (set-process-sentinel
      (setq p
            ;; cmd.exe parses its command string itself after /c.
@@ -4366,10 +4351,8 @@ COMMAND is command line string."
    'make-local-variable
    '(gams-ps-compile-start-time
      gams-ps-gms-buffer))
-  (make-local-variable 'gams-ps-orig-frame-title)
-  (setq gams-ps-orig-frame-title (frame-parameter nil 'name))
-  (make-local-variable 'gams-ps-frame)
-  (setq gams-ps-frame (selected-frame))
+  (setq-local gams-ps-orig-frame-title (frame-parameter nil 'name)
+              gams-ps-frame (selected-frame))
   ;; Set up parsing before `compilation-filter' receives the first output.
   ;; The `cucumber' matcher would treat lines such as "v:2" as errors.
   (setq-local compilation-error-regexp-alist
@@ -6330,12 +6313,10 @@ The following are page scroll commands.  Just changed to upper case letters.
 \\[gams-lst-scroll-page-1]/\\[gams-lst-scroll-page-down-1]       Scroll up/down the current buffer LST-1 by a page.
 \\[gams-lst-scroll-page-2]/\\[gams-lst-scroll-page-down-2]       Scroll up/down the next buffer LST-2 by a page.
 \\[gams-lst-scroll-page-double]/\\[gams-lst-scroll-page-down-double]       Scroll up/down two buffers LST-1 and LST-2 by a page."
-  (make-local-variable 'font-lock-defaults)
   (gams-update-font-lock-keywords "l" gams-lst-font-lock-level)
-  (setq font-lock-defaults '(gams-lst-font-lock-keywords t t))
+  (setq-local font-lock-defaults '(gams-lst-font-lock-keywords t t))
   ;; Create several buffer local variables for the OUTLINE mode.
-  (make-local-variable 'gams-ol-flag)
-  (setq gams-ol-flag nil)
+  (setq-local gams-ol-flag nil)
   ;; `gams-ol-alist' is the variable in which full items are stored.
   (make-local-variable 'gams-ol-alist)
 
@@ -8009,31 +7990,19 @@ another window.  The cursor stays in the template list."
   "Major mode for the buffer that shows the content of a template.
 The buffer is read-only.  If `gams-template-cont-color' is non-nil,
 the content is fontified as GAMS code."
-  (mapc
-   'make-local-variable
-   '(gams-comment-prefix
-     gams-eolcom-symbol
-     gams-inlinecom-symbol-start
-     gams-inlinecom-symbol-end))
-  ;; Make `gams-eolcom-symbol' a buffer-local variable.
-  (let (temp)
-    (if (setq temp (gams-search-dollar-com t))
-        (setq gams-eolcom-symbol temp)
-      (setq gams-eolcom-symbol gams-eolcom-symbol-default)))
-  ;; Make `gams-inlinecom-symbol-start' and `gams-inlinecom-symbol-end'
-  (let (temp)
-    (if (setq temp (gams-search-dollar-com))
-        (progn (setq gams-inlinecom-symbol-start (car temp))
-               (setq gams-inlinecom-symbol-end (cdr temp)))
-      (setq gams-inlinecom-symbol-start gams-inlinecom-symbol-start-default)
-      (setq gams-inlinecom-symbol-end gams-inlinecom-symbol-end-default)))
+  (make-local-variable 'gams-comment-prefix)
+  (setq-local gams-eolcom-symbol
+              (or (gams-search-dollar-com t) gams-eolcom-symbol-default))
+  (let ((temp (gams-search-dollar-com)))
+    (setq-local gams-inlinecom-symbol-start
+                (if temp (car temp) gams-inlinecom-symbol-start-default)
+                gams-inlinecom-symbol-end
+                (if temp (cdr temp) gams-inlinecom-symbol-end-default)))
   ;; Font-lock
   (when gams-template-cont-color
-    (make-local-variable 'font-lock-defaults)
-    (make-local-variable 'font-lock-keywords)
     (gams-update-font-lock-keywords "g" gams-font-lock-level)
-    (setq font-lock-keywords gams-font-lock-keywords)
-    (setq font-lock-defaults '(font-lock-keywords t t))
+    (setq-local font-lock-keywords gams-font-lock-keywords
+                font-lock-defaults '(font-lock-keywords t t))
     (setq font-lock-mark-block-function 'gams-font-lock-mark-block-function)
     ;; Turn on font-lock.
     (if (and (not (equal gams-font-lock-keywords nil))
@@ -8405,23 +8374,20 @@ Key bindings are almost the same as in GAMS mode.
   (setq fill-prefix "\t\t")
   (mapc
    'make-local-variable
-   '(fill-column
-     fill-prefix
-     indent-line-function
+   '(indent-line-function
      comment-start
      comment-start-skip
      gams-comment-prefix
      gams-eolcom-symbol
      gams-inlinecom-symbol-start
      gams-inlinecom-symbol-end))
-  (setq fill-column gams-fill-column
-        fill-prefix gams-fill-prefix
-        comment-end "")
+  (setq-local fill-column gams-fill-column
+              fill-prefix gams-fill-prefix)
+  (setq comment-end "")
   ;; Various setting.
   (gams-init-setting)
   ;; Font-lock
-  (make-local-variable 'font-lock-defaults)
-  (setq font-lock-defaults '(gams-font-lock-keywords t t))
+  (setq-local font-lock-defaults '(gams-font-lock-keywords t t))
   ;; set file name used for
   (make-local-variable 'gams-temp-edit-name)
   (setq buffer-read-only nil)
@@ -10787,14 +10753,9 @@ selection is made on `gams-sil-item-selection', a buffer-local copy of
 `gams-sil-view-item'."
   (setq buffer-read-only t)
   (make-local-variable 'gams-sil-silbuff)
-  ;; make local variable.  `gams-sil-item-selection' is a buffer local
-  ;; variable. when the select buffer is created, `gams-sil-item-selection' is
-  ;; given the same content as `gams-sil-view-item'.
-  ;; `gams-sil-item-selection' may be modified but `gams-sil-view-item'
-  ;; reserve its initial value.
-  (make-local-variable 'gams-sil-item-selection)
-  (setq gams-sil-item-selection
-        (gams-ol-check-func gams-sil-view-item)))
+  ;; Changes to the selection leave `gams-sil-view-item' intact.
+  (setq-local gams-sil-item-selection
+              (gams-ol-check-func gams-sil-view-item)))
 
 (defun gams-sil-make-list-view-item (alist)
   "Return a list of 1 and 0 that shows which item types ALIST shows.
@@ -13150,17 +13111,13 @@ the mode."
   ;; mode does not depend on `gams-ol-show'.
   (setq truncate-lines t)
   (setq buffer-read-only t)
-  (make-local-variable 'font-lock-defaults)
-  (make-local-variable 'font-lock-keywords)
   (gams-update-font-lock-keywords "o" gams-ol-font-lock-level)
-  (setq font-lock-keywords gams-ol-font-lock-keywords)
-  (setq font-lock-defaults '(font-lock-keywords t t))
+  (setq-local font-lock-keywords gams-ol-font-lock-keywords
+              font-lock-defaults '(font-lock-keywords t t))
   ;; The callers store the LST buffer in this local variable.
   (make-local-variable 'gams-ol-lstbuf)
-  ;; Create the local variable gams-ol-mark-flag.  gams-ol-mark-flag is
-  ;; assigned non-nil if an item is marked in the OUTLINE buffer.
-  (make-local-variable 'gams-ol-mark-flag)
-  (setq gams-ol-mark-flag nil)
+  ;; `gams-ol-mark-flag' is non-nil if an item is marked in the OUTLINE buffer.
+  (setq-local gams-ol-mark-flag nil)
   ;;
   (when (not gams-ol-create-alist-done)
     (setq gams-ol-item-alist
@@ -14231,14 +14188,9 @@ selection is kept in `gams-ol-item-selection'.
 \\{gams-ol-select-mode-map}"
   (setq buffer-read-only t)
   (make-local-variable 'gams-ol-olbuff)
-  ;; make local variable.  `gams-ol-item-selection' is a buffer local
-  ;; variable. when the select buffer is created, `gams-ol-item-selection' is
-  ;; given the same content as `gams-ol-view-item'.
-  ;; `gams-ol-item-selection' may be modified but `gams-ol-view-item'
-  ;; reserve its initial value.
-  (make-local-variable 'gams-ol-item-selection)
-  (setq gams-ol-item-selection
-        (gams-ol-check-func gams-ol-view-item)))
+  ;; Changes to the selection leave `gams-ol-view-item' intact.
+  (setq-local gams-ol-item-selection
+              (gams-ol-check-func gams-ol-view-item)))
 ;; gams-ol-select-mode ends here.
 
 (defun gams-ol-check-func (alist)
