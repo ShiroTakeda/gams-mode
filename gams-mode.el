@@ -16341,9 +16341,9 @@ show the item on the new line.")
 Return nil if the LXI file exists and is not older than LST."
   (cond
    ((not (gams-lxi-file-usable-p (gams-lxi-get-lxi-file-name lst)))
-    "The LXI file does not exist.  Run GAMS with the option IDE=1 to create it.")
+    "The LXI file does not exist.  Rerun GAMS with IDE=1 (the GAMS mode default).")
    ((gams-lxi-lst-modified-p lst)
-    "The LXI file is older than the LST file.  Run GAMS with the option IDE=1 to update it.")))
+    "The LXI file is older than the LST file.  Rerun GAMS with IDE=1 (the GAMS mode default).")))
 
 (defun gams-lxi-create-item-list ()
   "Create the list of items from the LXI file in the current buffer.

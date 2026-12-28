@@ -333,8 +333,8 @@ LST file view.
 
 @item C-c C-b
 @findex gams-lxi
-Show the items of the LST file in GAMS-LXI mode.  This needs the LXI
-file, which GAMS creates if it is run with the option @code{IDE=1}.
+Show the items of the LST file in GAMS-LXI mode.  GAMS creates the
+required LXI file with @code{IDE=1}, which GAMS mode supplies by default.
 @end table
 
 @subsection Navigation and inspection
@@ -711,18 +711,12 @@ listing file, such as displayed parameters and the variables and
 equations in the solution, as trees.  Type @key{RET} on an item to show
 it in the listing file, and @kbd{?} for the other keys.
 
-The items are read from the LXI file, which GAMS creates next to the
-listing file if it is run with the option @code{IDE=1}.  Add the option
-to @code{gams-process-command-option}:
-
-@lisp
-(setopt gams-process-command-option "logOption=3 pageWidth=100 IDE=1")
-@end lisp
-
-@noindent
-or register an option combination that includes it with
-@kbd{M-x gams-option}.  If there is no LXI file, or it is older than the
-listing file, a message asks you to run GAMS with this option.
+GAMS-LXI mode reads the items from the LXI file.  GAMS creates this file
+next to the listing file when run with @code{IDE=1}.  GAMS mode supplies
+this option by default when it builds the command.  If you run GAMS
+outside GAMS mode or use a custom command, pass @code{IDE=1} in that
+command.  If the LXI file is missing or older than the listing file,
+rerun GAMS with @code{IDE=1}.
 
 The sample file @file{sample_gams_code/gams-lxi-sample.gms} in the GitHub
 repository explains how to use GAMS-LXI mode.
@@ -748,9 +742,14 @@ is used to construct paths to documentation and auxiliary binaries.
 @end defopt
 
 @defopt gams-process-command-option "logOption=3 pageWidth=100"
-Default command-line options passed to the GAMS executable.  To enable
-@code{next-error} integration ensure that @code{logLine} is set to @code{1}
-or @code{2} (the default).
+Default command-line options passed to the GAMS executable.  GAMS mode
+adds @code{IDE=1} before these options to enable IDE log markers and LXI
+file creation.  Use @code{IDE=0} here or with @kbd{M-x gams-option} to
+override the default.  GAMS mode does not change custom commands
+registered for a file.
+
+To enable @code{next-error} integration, set @code{logLine} to @code{1}
+or leave it at its default of @code{2}.
 @end defopt
 
 @defopt gams-user-data-file

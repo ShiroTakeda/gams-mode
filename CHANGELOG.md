@@ -11,6 +11,9 @@ Change logs of GAMS mode.
 Version 8.1
 ----------------------------------
 
+* GAMS mode adds `IDE=1` by default so GAMS writes IDE log markers and
+  creates the LXI file. `IDE=0` in the user options overrides the default.
+  GAMS mode does not change custom commands registered for a file.
 * Keys that users change or remove in `gams-mode-map` are now kept. They
   were set to the default again each time a GMS file was opened. The
   default keys are now set once when gams-mode.el is loaded (item 2 of

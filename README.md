@@ -305,7 +305,7 @@ Here are essential key bindings. For details, please see the help in both modes.
 |                | `C-u C-c C-t` | Edit command and start GAMS.                                        |
 | **Output**     | `C-c C-v`     | Switch to the LST file and show errors if they exist.               |
 |                | `C-c C-j`     | Switch to the LST file.                                             |
-|                | `C-c C-b`     | Start GAMS-LXI mode (needs the GAMS option `IDE=1`).                |
+|                | `C-c C-b`     | Start GAMS-LXI mode using the LXI file.                              |
 |                | `C-c C-x`     | Open a GDX file with GAMS Studio (same name file or from prompt).   |
 | **Help**       | `C-c C-m`     | View GAMS manuals.                                                  |
 | **Display**    | `C-c C-f`     | Change the level of font-lock (colorization).                       |
@@ -366,7 +366,7 @@ Please also read the sample file `gams-setting-sample.el`.
   - GAMS program file name. If the GAMS system directory is not included in the PATH environment variable, you must set the full path to the GAMS program in this variable, like `c:/GAMS/42/gams.exe`.
 
 - `gams-process-command-option` ["logOption=3 pageWidth=100"]
-  - Command line options passed to GAMS.
+  - Command-line options passed to GAMS. GAMS mode adds `IDE=1` before these options to enable IDE log markers and create the LXI file for GAMS-LXI mode. Use `IDE=0` here or with `M-x gams-option` to override the default. GAMS mode does not change custom commands registered for a file.
 
 - `gams-user-data-file` ["~/.emacs.d/gams-user-data.txt"]
   - The name of the file in which user-specific data are stored, such as registered GAMS commands, command line options, statements, dollar control options, and items for the outline and identifier list buffers. This variable was formerly named `gams-statement-file`, which still works as an obsolete alias. If this file does not exist, data in the old default file `~/.emacs.d/gams-statement.txt` are read and saved to this file on the next save.

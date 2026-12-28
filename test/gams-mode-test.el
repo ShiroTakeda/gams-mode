@@ -1985,7 +1985,7 @@ name of the GAMS-LXI buffer, and `msg' is the last message."
       (gams-lxi)
       (should-not (get-buffer lxi-name))
       (should (eq (current-buffer) gms-buf))
-      (should (equal msg "The LXI file does not exist.  Run GAMS with the option IDE=1 to create it.")))))
+      (should (equal msg "The LXI file does not exist.  Rerun GAMS with IDE=1 (the GAMS mode default).")))))
 
 (ert-deftest gams-mode-test-lxi-old-file ()
   "A message is shown if the LXI file is older than the LST file."
@@ -1993,8 +1993,7 @@ name of the GAMS-LXI buffer, and `msg' is the last message."
     (set-file-times lxi (time-subtract (current-time) 60))
     (gams-lxi)
     (should-not (get-buffer lxi-name))
-    (should (string-match-p "older than the LST file\\.  Run GAMS with the option IDE=1"
-                            msg))
+    (should (equal msg "The LXI file is older than the LST file.  Rerun GAMS with IDE=1 (the GAMS mode default)."))
     ;; GAMS gives both files the same time.
     (set-file-times lxi (nth 5 (file-attributes lst)))
     (gams-lxi)

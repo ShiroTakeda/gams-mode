@@ -50,16 +50,11 @@ First-written:  <2001/10/26>
 
 [Prerequisite]
 
-  To use GAMS-LXI mode, you need to run GAMS with the option IDE=1.  Add it to the
-  variable `gams-process-command-option' in "~/.emacs.d/init.el":
+  GAMS mode supplies IDE=1 by default.  If you run GAMS outside GAMS mode,
+  pass IDE=1 to create the LXI file.
 
-    (setq gams-process-command-option "logOption=3 pageWidth=100 IDE=1")
-
-  or add it with the command `gams-option'.
-
-
-  Try to run GAMS on this file. After creating LST file, type C-cC-b. Then,
-  GAMS-LXI mode will start.
+  Run this file with C-c C-s.  When GAMS finishes, type C-c C-b to start
+  GAMS-LXI mode.
 
   Type `?' in the GAMS LXI mode for viewing the help.
 
