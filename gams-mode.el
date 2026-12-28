@@ -7339,14 +7339,14 @@ BUF is the name of the LST buffer.  FALIST is the list returned by
 `gams-lst-create-file-list'.  Each entry is inserted as a line, and
 the entry itself is stored in the text property `:data' of the line.
 Then turn on `gams-ifs-mode' and set `gams-ifs-lst-buffer' to BUF."
-  (setq buffer-read-only nil)
-  (erase-buffer)
-  (goto-char (point-min))
-  (insert (format "Include File Summary of %s\n" buf))
-  (insert "Key: [ENT]=open, [q]=quit, [b]=return to LST buffer\n")
-  (insert "---------------------------------------------------\n")
-  (insert "   SEQ   GLOBAL TYPE      PARENT   LOCAL  FILENAME\n")
-  (let (v-seq v-gol v-type v-pare v-loc v-fname f-list)
+  (let ((inhibit-read-only t)
+        v-seq v-gol v-type v-pare v-loc v-fname f-list)
+    (erase-buffer)
+    (goto-char (point-min))
+    (insert (format "Include File Summary of %s\n" buf))
+    (insert "Key: [ENT]=open, [q]=quit, [b]=return to LST buffer\n")
+    (insert "---------------------------------------------------\n")
+    (insert "   SEQ   GLOBAL TYPE      PARENT   LOCAL  FILENAME\n")
     (while falist
       (setq f-list (car falist))
       (setq v-seq (nth 0 f-list))
@@ -7372,7 +7372,6 @@ Then turn on `gams-ifs-mode' and set `gams-ifs-lst-buffer' to BUF."
        (line-beginning-position) (+ 1 (line-end-position)) :data f-list)
       (goto-char (point-max))
       (setq falist (cdr falist))))
-  (setq buffer-read-only t)
   (goto-char (point-min))
   (forward-line 2)
   (gams-ifs-mode)
@@ -7449,7 +7448,8 @@ The buffer is made by `gams-lst-file-summary'.
 
 \\{gams-ifs-mode-map}"
   (make-local-variable 'gams-ifs-lst-buffer)
-  (setq truncate-lines t))
+  (setq truncate-lines t)
+  (setq buffer-read-only t))
 
 (defun gams-lst-create-file-list ()
   "Return the list of include files in the current LST buffer.
@@ -15310,11 +15310,10 @@ See also the variable `gams-gamslib-command'."
   "Display the library of TYPE in the current buffer.
 TYPE is a library type such as `gam'.  The previous content is erased.
 If LIST is non-nil, display the items in LIST instead."
-  (setq buffer-read-only nil)
-  (setq truncate-lines t)
-  (erase-buffer)
-  (gams-modlib-display-sub type list)
-  (setq buffer-read-only t))
+  (let ((inhibit-read-only t))
+    (setq truncate-lines t)
+    (erase-buffer)
+    (gams-modlib-display-sub type list)))
 
 (defun gams-modlib-display-sub (type &optional list)
   "Insert the items of the library of TYPE.
@@ -15729,7 +15728,8 @@ sort and search the list, and extract models.
   (mapc
    'make-local-variable
    '(gams-modlib-marked-item-list))
-  (setq truncate-lines t))
+  (setq truncate-lines t)
+  (setq buffer-read-only t))
 
 (defun gams-modlib-show-next ()
   "Move to the next item and show its content.

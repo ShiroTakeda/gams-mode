@@ -719,11 +719,17 @@ they are already loaded in this Emacs."
         (kill-buffer gms)))))
 
 (ert-deftest gams-mode-test-ifs-buffer-after-mode ()
-  "The Include File Summary buffer keeps its text and read-only state."
+  "IFS mode enables read-only and the renderer can replace its text."
   (with-temp-buffer
     (gams-lst-file-summary-display-list
-     "x.lst" '(("1" "1" "INPUT" "0" "0" "x.gms")))
+     "old.lst" '(("1" "1" "INPUT" "0" "0" "old.gms")))
     (should (eq major-mode 'gams-ifs-mode))
+    (should buffer-read-only)
+    (gams-lst-file-summary-display-list
+     "x.lst" '(("1" "1" "INPUT" "0" "0" "x.gms")))
+    (save-excursion
+      (goto-char (point-min))
+      (should-not (search-forward "old.gms" nil t)))
     (should buffer-read-only)
     (should (equal gams-ifs-lst-buffer "x.lst"))
     (should (local-variable-p 'gams-ifs-lst-buffer))
@@ -731,6 +737,13 @@ they are already loaded in this Emacs."
     (should (search-forward "x.gms" nil t))
     (should (equal (get-text-property (point) :data)
                    '("1" "1" "INPUT" "0" "0" "x.gms")))))
+
+(ert-deftest gams-mode-test-view-modes-enable-read-only ()
+  "IFS and MODLIB are read-only even when entered directly."
+  (dolist (mode '(gams-ifs-mode gams-modlib-mode))
+    (with-temp-buffer
+      (funcall mode)
+      (should buffer-read-only))))
 
 (ert-deftest gams-mode-test-sid-tree-buffer-after-mode ()
   "The tree is made after the mode, also when the buffer is reused."
@@ -1731,6 +1744,19 @@ The current buffer was erased and put in GAMS-MODLIB mode."
       (should (equal (buffer-string) "important text\n"))
       (should (eq major-mode 'text-mode))
       (should-not (get-buffer "*gamslib*")))))
+
+(ert-deftest gams-mode-test-modlib-display-preserves-read-only ()
+  "Rendering works before and after entering MODLIB mode."
+  (let ((gams-modlib-gamslib nil)
+        (gams-modlib-gamslib-index nil))
+    (with-temp-buffer
+      (gams-modlib-display 'gam)
+      (should-not buffer-read-only)
+      (gams-modlib-mode)
+      (gams-modlib-display 'gam)
+      (should buffer-read-only)
+      (goto-char (point-min))
+      (should (search-forward "Description" nil t)))))
 
 ;;; The number of columns of a library (TODO 17-6-4).
 
