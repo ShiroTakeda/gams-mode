@@ -2115,6 +2115,39 @@ GAMS writes the number of a line before the item."
         (should (memq compilation-info-face
                       (if (listp face) face (list face))))))))
 
+(ert-deftest gams-mode-test-process-log-highlighting ()
+  "Highlight the visible source locations and error headings only."
+  (let ((noninteractive nil)
+        (global-font-lock-mode t))
+    (gams-mode-test--with-buffer
+      (gams-ps-mode)
+      (let ((lines '((("--- ") ("model.gms(97) 2 Mb" gams-ps-location-face))
+                     (("--- ") ("> my model.inc(63) 2 Mb 1 Error" gams-ps-location-face)
+                      ("[FIL:\"/tmp/my model.inc\",7,12]"))
+                     (("***" link) (" ")
+                      ("Error 409 in /tmp/my model.inc" gams-ps-error-face))
+                     (("***" link) (" ") ("Error 140" gams-ps-error-face)
+                      ("[ERR:\"/tmp/my model.inc\",7,12][LST:9]"))
+                     (("    Unrecognizable item - skip to find a new statement"))
+                     (("--- Starting execution: elapsed 0:00:00.007"))
+                     (("*** Status: Compilation error(s)")))))
+        (dolist (line lines)
+          (dolist (span line)
+            (insert (car span)))
+          (insert "\n"))
+        (font-lock-ensure)
+        (goto-char (point-min))
+        (dolist (line lines)
+          (dolist (span line)
+            (dotimes (_ (length (car span)))
+              (let* ((face (get-text-property (point) 'face))
+                     (faces (if (listp face) face (list face))))
+                (dolist (candidate '(gams-ps-location-face gams-ps-error-face link))
+                  (should (eq (not (null (memq candidate faces)))
+                              (eq candidate (cadr span))))))
+              (forward-char)))
+          (forward-line 1))))))
+
 (ert-deftest gams-mode-test-shift-tab ()
   "S-TAB cycles the headings in a GUI frame and in a terminal.
 GUI frames send `S-tab', and terminals send `backtab'."

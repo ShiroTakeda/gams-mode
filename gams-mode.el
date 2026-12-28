@@ -4159,13 +4159,14 @@ STATE is the event description supplied to the process sentinel."
   "Match a GAMS log line whose message matches MESSAGE-REGEXP.
 Groups 1 and 2 capture the file name and line number, preferably from
 an IDE=1 [FIL:...] marker, otherwise from the log line's prefix.
-Group 3 captures a positive column number from the marker, if available."
-  (concat "^--- +\\(?:>+ +\\)?\\(?:\\.+ +\\)*"
-          "\\(?:.+([0-9]+) +" message-regexp
-          " *\\[FIL:\"\\(?1:[^\"\n]+\\)\",\\(?2:[0-9]+\\),"
-          "\\(?:0\\|\\(?3:[1-9][0-9]*\\)\\)\\]"
-          "\\|\\(?1:.+\\)(\\(?2:[0-9]+\\)) +" message-regexp
-          "\\(?: *\\[FIL:.*\\]\\)?\\)$"))
+Group 3 captures a positive column number from the marker, if available.
+Group 4 captures the visible source location and its message."
+  (let ((prefix "\\(?:>+ +\\)?\\(?:\\.+ +\\)*"))
+    (concat "^--- +\\(?:\\(?4:" prefix ".+([0-9]+) +" message-regexp "\\)"
+            " *\\[FIL:\"\\(?1:[^\"\n]+\\)\",\\(?2:[0-9]+\\),"
+            "\\(?:0\\|\\(?3:[1-9][0-9]*\\)\\)\\]"
+            "\\|\\(?4:" prefix "\\(?1:.+\\)(\\(?2:[0-9]+\\)) +"
+            message-regexp "\\)\\(?: *\\[FIL:.*\\]\\)?\\)$")))
 
 (defvar gams-process-error-regexp
   (list (gams-process--message-regexp ".*Errors?") 1 2 3)
@@ -4333,6 +4334,28 @@ COMMAND is command line string."
     (set-marker (process-mark p) (1- (point)))
     (select-window sw)))
 
+(defface gams-ps-location-face
+  '((((class color) (background dark)) :foreground "green3" :underline t)
+    (((class color) (background light)) :foreground "darkgreen" :underline t)
+    (t :underline t))
+  "Face for source locations in the GAMS process log."
+  :group 'gams)
+
+(defface gams-ps-error-face
+  '((((class color) (background dark)) :foreground "tomato" :underline t)
+    (((class color) (background light)) :foreground "darkred" :underline t)
+    (t :underline t))
+  "Face for error headings in the GAMS process log."
+  :group 'gams)
+
+(defvar gams-ps-font-lock-keywords
+  `((,(car gams-process-note-regexp) (4 'gams-ps-location-face prepend))
+    (,(car gams-process-error-regexp) (4 'gams-ps-location-face prepend))
+    ("^\\(\\*\\*\\*\\) +\\(Error [0-9]+\\(?: in .+?\\)?\\)\\(?:\\[\\(?:ERR\\|LST\\):.*\\)?$"
+     (1 'link prepend)
+     (2 'gams-ps-error-face prepend)))
+  "Font Lock keywords for the GAMS process log.")
+
 (defvar gams-ps-mode-map (make-keymap) "Keymap used in GAMS process buffers.")
 (define-key gams-ps-mode-map "\C-c\C-l" 'gams-ps-back-to-gms)
 
@@ -4355,6 +4378,8 @@ COMMAND is command line string."
                                       (memq rule '(gams-error gams-note cucumber)))
                                     compilation-error-regexp-alist)))
   (compilation-minor-mode 1)
+  ;; Apply log faces after compilation has parsed and fontified its matches.
+  (font-lock-add-keywords nil gams-ps-font-lock-keywords 'append)
   ;; Compilation marks notes and errors with `font-lock-face'.
   (when global-font-lock-mode
     (font-lock-mode 1)))
