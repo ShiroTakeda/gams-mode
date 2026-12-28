@@ -1,4 +1,4 @@
-;;  This is a setting sample file for gams-mode.el
+;;  This is a setting sample file for gams-mode.el  -*- lexical-binding: t; -*-
 ;;
 ;;  First-written:	<2001/08/13>
 ;;  Author: Shiro Takeda

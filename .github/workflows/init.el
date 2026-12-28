@@ -1,3 +1,5 @@
+;;; init.el --- Initialize packages for CI  -*- lexical-binding: t; -*-
+
 (progn
   (require 'package)
   (push '("melpa" . "https://melpa.org/packages/") package-archives)
