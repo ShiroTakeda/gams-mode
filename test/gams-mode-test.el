@@ -1008,6 +1008,36 @@ In BODY, `gms-file' and `lst-file' are the names of the files."
              (with-current-buffer buf (set-buffer-modified-p nil))
              (kill-buffer buf)))))))
 
+(ert-deftest gams-mode-test-outline-hook-sees-source-buffer ()
+  "The Outline hook sees the LST buffer on every initialization path."
+  (gams-mode-test--with-ol-files "ol-hook-source"
+    (let* ((lst-buffer (find-file-noselect lst-file))
+           (gams-ol-view-item (copy-tree gams-ol-view-item))
+           (gams-user-outline-item-alist nil)
+           (gams-current-item-num "default")
+           (gams-ol-create-alist-done nil)
+           (gams-ol-item-alist gams-ol-item-alist)
+           (gams-ol-view-item-default gams-ol-view-item-default)
+           (gams-outline-item-alist gams-outline-item-alist)
+           seen selector
+           (gams-ol-mode-hook (list (lambda () (push gams-ol-lstbuf seen)))))
+      (unwind-protect
+          (progn
+            (switch-to-buffer lst-buffer)
+            (gams-outline)
+            (should (equal seen (list lst-buffer)))
+            (gams-ol-select-item)
+            (setq selector (current-buffer))
+            (gams-ol-toggle-inf)
+            (gams-ol-select-select)
+            (should (equal seen (list lst-buffer lst-buffer)))
+            (gams-ol-item)
+            (setq selector (current-buffer))
+            (gams-ol-item-change)
+            (should (equal seen (list lst-buffer lst-buffer lst-buffer))))
+        (when (buffer-live-p selector)
+          (kill-buffer selector))))))
+
 (ert-deftest gams-mode-test-outline-reopens-at-last-point ()
   "`gams-outline' opens the OUTLINE buffer where it was last quit."
   (gams-mode-test--with-ol-files "ol-reopen"

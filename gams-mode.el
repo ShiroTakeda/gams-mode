@@ -12861,8 +12861,7 @@ Type \\<gams-ol-mode-map>\\[gams-ol-help] in the GAMS-OUTLINE buffer for help."
           (switch-to-buffer buffname)
           ;; (recenter)
           ;; Start gams-ol-mode.
-          (gams-ol-mode)
-          (setq gams-ol-lstbuf lst-file-buf)
+          (gams-ol--start-mode lst-file-buf)
           ;; Go back to the point where the OL buffer was last quit.
           (when ol-point
             (goto-char (min ol-point (point-max)))
@@ -13103,12 +13102,9 @@ upper case.
 \\[gams-lst-scroll-page-double](\\[gams-lst-scroll-page-down-double])
     Scroll two buffers (LST-1 and LST-2) up (down) a page.
 
-The mode does not know the LST buffer from which the OUTLINE buffer is
-created: the callers store it in `gams-ol-lstbuf' after turning on
-the mode."
-  ;; `gams-ol-show' also sets this before the mode starts, and
-  ;; `kill-all-local-variables' keeps it.  It is set here too, so that the
-  ;; mode does not depend on `gams-ol-show'.
+When GAMS mode opens or rebuilds an OUTLINE buffer, it sets
+`gams-ol-lstbuf' to the source LST buffer before `gams-ol-mode-hook'
+runs."
   (setq truncate-lines t)
   (setq buffer-read-only t)
   (gams-update-font-lock-keywords "o" gams-ol-font-lock-level)
@@ -13133,6 +13129,13 @@ the mode."
       (font-lock-ensure)
     (if (equal gams-ol-font-lock-keywords nil)
         (font-lock-mode -1)))) ;;; ends.
+
+(defun gams-ol--start-mode (lst-buffer)
+  "Start `gams-ol-mode' with LST-BUFFER available to its hook."
+  (delay-mode-hooks
+    (gams-ol-mode)
+    (setq gams-ol-lstbuf lst-buffer))
+  (run-mode-hooks))
 
 (defsubst gams-ol-count-line ()
   "Return the current line number in the OUTLINE buffer."
@@ -14398,9 +14401,7 @@ types.  The select-item buffer is killed."
             (gams-ol-show ov-buff (gams-ol-convert (gams-ol-get-alist)))
             (switch-to-buffer ov-buff)
             (setq gams-ol-mark-flag nil)
-            ;; give lst buffer name.
-            (gams-ol-mode)
-            (setq gams-ol-lstbuf temp-buf))
+            (gams-ol--start-mode temp-buf))
           (gams-ol-show-key))
       ;; if outline buffer does not exists.
       (message "No outline buffer exists!")
@@ -14734,9 +14735,7 @@ The *Select item* buffer is killed."
             (gams-ol-show ov-buff (gams-ol-convert (gams-ol-get-alist)))
             (switch-to-buffer ov-buff)
             (setq gams-ol-mark-flag nil)
-            ;; give lst buffer name.
-            (gams-ol-mode)
-            (setq gams-ol-lstbuf temp-buf)
+            (gams-ol--start-mode temp-buf)
             (gams-ol-show-key))
         ;; if outline buffer does not exists.
         (message "No outline buffer exists!")
